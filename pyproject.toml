@@ -1,0 +1,38 @@
+[project]
+name = "kestrel-desktop"
+version = "0.1.0"
+description = "A local desktop copilot with voice, visual guidance and reusable routines"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+dependencies = [
+    "PySide6-Essentials==6.9.3",
+    "pynput==1.8.1",
+    "mss==10.1.0",
+    "numpy==2.2.6",
+    "opencv-python-headless==4.12.0.88",
+    "sounddevice==0.5.3",
+    "sherpa-onnx==1.12.39",
+    "sherpa-onnx-core==1.12.39",
+    "platformdirs>=4.3,<5",
+    "httpx==0.28.1",
+    "pyobjc-framework-Cocoa>=11,<13; sys_platform == 'darwin'",
+    "pyobjc-core>=11,<13; sys_platform == 'darwin'",
+    "pyobjc-framework-Vision>=11,<13; sys_platform == 'darwin'",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3,<9", "ruff==0.12.12"]
+package = ["pyinstaller>=6.16,<7"]
+
+[project.gui-scripts]
+kestrel = "kestrel.app:main"
+
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["kestrel"]
+
+[tool.ruff]
+line-length = 100

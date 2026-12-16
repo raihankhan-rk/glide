@@ -1,0 +1,236 @@
+"""The only operations that can reach the desktop."""
+
+from dataclasses import asdict, dataclass
+import re
+import sys
+
+POINTER = ("click", "double_click", "right_click", "move", "drag")
+MARKS = ("circle", "arrow", "box", "label")
+PAIRS = ("drag", "arrow", "box")
+KINDS = (*POINTER, *MARKS, "type", "key", "scroll", "wait", "ask", "done", "open")
+MAC_APPS = {
+    "safari": "com.apple.Safari",
+    "finder": "com.apple.finder",
+    "notes": "com.apple.Notes",
+    "calendar": "com.apple.iCal",
+    "mail": "com.apple.mail",
+    "maps": "com.apple.Maps",
+    "music": "com.apple.Music",
+    "calculator": "com.apple.calculator",
+    "textedit": "com.apple.TextEdit",
+    "chrome": "com.google.Chrome",
+    "firefox": "org.mozilla.firefox",
+    "photos": "com.apple.Photos",
+    "reminders": "com.apple.reminders",
+    "settings": "com.apple.systempreferences",
+    "messages": "com.apple.MobileSMS",
+}
+WIN_APPS = {"calculator": "calc.exe", "notepad": "notepad.exe", "paint": "mspaint.exe"}
+APPS = MAC_APPS if sys.platform == "darwin" else WIN_APPS if sys.platform == "win32" else {}
+PRIMARY = "cmd" if sys.platform == "darwin" else "ctrl"
+KEYS = {
+    "enter",
+    "space",
+    "tab",
+    "esc",
+    "left",
+    "right",
+    "up",
+    "down",
+    "backspace",
+    "delete",
+    "home",
+    "end",
+    "page_up",
+    "page_down",
+    "shift+tab",
+    "alt+left",
+    "alt+right",
+    "ctrl+tab",
+    "ctrl+shift+tab",
+    "cmd+space",
+    "win",
+    "cmd+tab",
+    "alt+tab",
+}
+for modifier in ("cmd", "ctrl"):
+    for key in (
+        "a",
+        "b",
+        "c",
+        "d",
+        "f",
+        "i",
+        "k",
+        "l",
+        "n",
+        "o",
+        "p",
+        "r",
+        "s",
+        "t",
+        "u",
+        "v",
+        "w",
+        "x",
+        "y",
+        "z",
+        "shift+z",
+        "shift+t",
+        "enter",
+        "left",
+        "right",
+        "up",
+        "down",
+        "=",
+        "-",
+        "0",
+    ):
+        KEYS.add(f"{modifier}+{key}")
+
+
+class Problem(Exception):
+    """A message that is safe to display verbatim."""
+
+
+@dataclass(frozen=True)
+class Action:
+    kind: str
+    text: str = ""
+    x: int | None = None
+    y: int | None = None
+    x2: int | None = None
+    y2: int | None = None
+    amount: int = 0
+
+    def __post_init__(self):
+        if self.kind not in KINDS or not isinstance(self.text, str) or len(self.text) > 1200:
+            raise Problem("Unsupported action. Try a smaller step.")
+        if any(not c.isprintable() and c != "\n" for c in self.text):
+            raise Problem("Unexpected control character.")
+        if self.kind in (*POINTER, *MARKS):
+            coords = (self.x, self.y)
+            if self.kind in PAIRS:
+                coords += (self.x2, self.y2)
+            if any(type(n) is not int or not 0 <= n <= 1000 for n in coords):
+                raise Problem("Target outside the screen.")
+        if self.kind == "key" and self.text not in KEYS:
+            raise Problem("Unsupported keyboard shortcut.")
+        if self.kind == "open" and self.text.lower() not in APPS:
+            raise Problem("Use the desktop to open that app.")
+        if self.kind == "type" and (not self.text or "\n" in self.text):
+            raise Problem("Type a single line at a time.")
+        if self.kind == "scroll" and (
+            type(self.amount) is not int or not 1 <= abs(self.amount) <= 12
+        ):
+            raise Problem("Scroll between 1 and 12 ticks.")
+
+    @classmethod
+    def parse(cls, value):
+        if not isinstance(value, dict):
+            raise Problem("Expected a single action.")
+        try:
+            return cls(**value)
+        except TypeError as exc:
+            raise Problem("Invalid action format.") from exc
+
+    def data(self):
+        return {
+            k: v
+            for k, v in asdict(self).items()
+            if v is not None and v != "" and (k != "amount" or v)
+        }
+
+    def describe(self):
+        if self.kind == "key":
+            return f"Press {self.text.replace('+', ' + ').title()}"
+        if self.kind == "type":
+            return f"Type “{self.text}”"
+        if self.kind == "scroll":
+            return f"Scroll {'up' if self.amount > 0 else 'down'} {abs(self.amount)}"
+        if self.kind in (*MARKS, "ask", "done"):
+            return self.text or self.kind.title()
+        return f"{self.kind.replace('_', ' ').capitalize()} {self.text}".strip()
+
+    def review(self, automatic=False, direct=False):
+        if self.kind in (*MARKS, "wait", "ask", "done"):
+            return False
+        if direct:
+            if self.kind == "key":
+                return self.text not in QUICK_KEYS
+            return self.kind not in ("scroll", "move", "open")
+        if self.kind in ("type", "key", "drag", "double_click", "right_click", "open"):
+            return True
+        if automatic and self.kind == "click":
+            return not self.text or bool(
+                re.search(
+                    r"send|post|buy|pay|order|delete|remove|trash|confirm|publish|upload|share|"
+                    r"allow|accept|submit|install|agree|save|sign|transfer|purchase|approve|subscribe|"
+                    r"password|continue|checkout|close|discard|replace|run|execute|connect|ok\b",
+                    self.text,
+                    re.I,
+                )
+            )
+        return not automatic
+
+
+QUICK_KEYS = {f"{PRIMARY}+{key}" for key in ("t", "f", "l", "=", "-", "0", "n")} | {
+    "ctrl+tab",
+    "ctrl+shift+tab",
+}
+SHORTCUTS = {
+    "new tab": "t",
+    "open a new tab": "t",
+    "open new tab": "t",
+    "undo": "z",
+    "redo": "shift+z",
+    "select all": "a",
+    "find": "f",
+    "address bar": "l",
+    "focus address bar": "l",
+    "zoom in": "=",
+    "zoom out": "-",
+    "reset zoom": "0",
+    "bold": "b",
+    "italic": "i",
+    "reopen tab": "shift+t",
+    "new window": "n",
+}
+
+
+def reflex(prompt: str) -> Action | None:
+    """Only exact user commands bypass inference. Do not parse model prose here."""
+    raw = prompt.strip()
+    cmd = raw.lower().rstrip(".!")
+    if cmd.startswith("open ") and cmd[5:] in APPS:
+        return Action("open", cmd[5:])
+    if cmd in SHORTCUTS:
+        return Action("key", f"{PRIMARY}+{SHORTCUTS[cmd]}")
+    if cmd in ("next tab", "previous tab", "switch apps"):
+        key = {
+            "next tab": "ctrl+tab",
+            "previous tab": "ctrl+shift+tab",
+            "switch apps": "cmd+tab" if PRIMARY == "cmd" else "alt+tab",
+        }[cmd]
+        return Action("key", key)
+    if cmd.startswith("press "):
+        key = (
+            cmd[6:].replace("command", "cmd").replace("control", "ctrl").replace("return", "enter")
+        )
+        key = re.sub(r"\s*\+\s*|\s+", "+", key)
+        if key in KEYS:
+            return Action("key", key)
+    if cmd.startswith("type "):
+        return Action("type", raw[5:])
+    match = re.fullmatch(r"(?:scroll )?(up|down)(?: (\d{1,2}))?", cmd)
+    if match:
+        return Action("scroll", amount=int(match[2] or 4) * (1 if match[1] == "up" else -1))
+    match = re.fullmatch(
+        r"(click|double click|right click|move|circle|label) (?:at )?(\d+)[, ]+(\d+)(?: (.*))?", cmd
+    )
+    if match:
+        return Action(match[1].replace(" ", "_"), match[4] or "", int(match[2]), int(match[3]))
+    match = re.fullmatch(r"(arrow|box) (\d+)[, ]+(\d+) (?:to )?(\d+)[, ]+(\d+)(?: (.*))?", cmd)
+    if match:
+        return Action(match[1], match[6] or "", *map(int, match.groups()[1:5]))
+    return None
