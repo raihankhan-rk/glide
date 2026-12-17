@@ -7,6 +7,8 @@ import sys
 import threading
 import time
 
+from contextlib import contextmanager
+
 import cv2
 import mss
 import numpy as np
@@ -209,15 +211,73 @@ def pin(widget, hide_from_capture=True):
         | AppKit.NSWindowCollectionBehaviorStationary
         | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary
     )
-    if hide_from_capture:
+    # GLIDE_SHOW_IN_CAPTURE=1 keeps Glide visible in screenshots and screen recordings of it.
+    if hide_from_capture and not os.environ.get("GLIDE_SHOW_IN_CAPTURE"):
         window.setSharingType_(AppKit.NSWindowSharingNone)
+
+
+class MacPointer:
+    """pynput's macOS pointer posts a move and returns before it lands, so a click or a position
+    read straight after uses the old spot. Warping is synchronous."""
+
+    def __init__(self):
+        import Quartz
+
+        self.q = Quartz
+        self.held = False
+
+    @property
+    def position(self):
+        point = self.q.CGEventGetLocation(self.q.CGEventCreate(None))
+        return point.x, point.y
+
+    @position.setter
+    def position(self, point):
+        q = self.q
+        q.CGWarpMouseCursorPosition(point)
+        # A warp pauses the real mouse for a quarter second unless it is re-attached.
+        q.CGAssociateMouseAndMouseCursorPosition(True)
+        # A warp sends no event; apps need one to update hover and drag state.
+        self.post(q.kCGEventLeftMouseDragged if self.held else q.kCGEventMouseMoved, point)
+
+    def post(self, kind, point, button=0, clicks=0):
+        event = self.q.CGEventCreateMouseEvent(None, kind, point, button)
+        if clicks:
+            self.q.CGEventSetIntegerValueField(event, self.q.kCGMouseEventClickState, clicks)
+        self.q.CGEventPost(self.q.kCGHIDEventTap, event)
+
+    def click(self, button, count=1):
+        q, point = self.q, self.position
+        right = button.name == "right"
+        down = q.kCGEventRightMouseDown if right else q.kCGEventLeftMouseDown
+        up = q.kCGEventRightMouseUp if right else q.kCGEventLeftMouseUp
+        for n in range(1, count + 1):
+            self.post(down, point, int(right), n)
+            self.post(up, point, int(right), n)
+
+    @contextmanager
+    def pressed(self, button):
+        self.post(self.q.kCGEventLeftMouseDown, self.position, 0, 1)
+        self.held = True
+        try:
+            yield
+        finally:
+            self.held = False
+            self.post(self.q.kCGEventLeftMouseUp, self.position, 0, 1)
+
+    def scroll(self, dx, dy):
+        q = self.q
+        q.CGEventPost(
+            q.kCGHIDEventTap,
+            q.CGEventCreateScrollWheelEvent(None, q.kCGScrollEventUnitLine, 2, dy, dx),
+        )
 
 
 class Desktop:
     def __init__(self):
         from pynput import keyboard, mouse
 
-        self.mouse = mouse.Controller()
+        self.mouse = MacPointer() if sys.platform == "darwin" else mouse.Controller()
         self.keyboard = keyboard.Controller()
         self.keys = keyboard.Key
         self.buttons = mouse.Button
@@ -241,15 +301,7 @@ class Desktop:
                 return
             ratio = 0.5 - math.cos(math.pi * step / steps) / 2
             dest = tuple(round(a + (b - a) * ratio) for a, b in zip(start, point))
-            if dragging and sys.platform == "darwin":
-                import Quartz
-
-                event = Quartz.CGEventCreateMouseEvent(
-                    None, Quartz.kCGEventLeftMouseDragged, dest, Quartz.kCGMouseButtonLeft
-                )
-                Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
-            else:
-                self.mouse.position = dest
+            self.mouse.position = dest
             if steps > 1:
                 stop.wait(duration / steps)
             if math.dist(self.mouse.position, dest) > 14:
@@ -260,14 +312,15 @@ class Desktop:
         source, monitor = screen()
 
         def grab():
-            return np.asarray(source.grab(monitor))[:, :, :3]
+            # Kept as BGRA: slicing the alpha off makes the colour match six times slower.
+            return np.asarray(source.grab(monitor))
 
         frame = grab()
         h, w = frame.shape[:2]
         x, y = round(action.x * (w - 1) / 1000), round(action.y * (h - 1) / 1000)
-        sample = np.median(frame[max(y - 2, 0) : y + 3, max(x - 2, 0) : x + 3], axis=(0, 1))
-        low = np.clip(sample - 26, 0, 255).astype(np.uint8)
-        high = np.clip(sample + 26, 0, 255).astype(np.uint8)
+        sample = np.median(frame[max(y - 2, 0) : y + 3, max(x - 2, 0) : x + 3, :3], axis=(0, 1))
+        low = np.append(np.clip(sample - 26, 0, 255), 0).astype(np.uint8)
+        high = np.append(np.clip(sample + 26, 0, 255), 255).astype(np.uint8)
 
         def targets(image):
             mask = cv2.inRange(image, low, high)

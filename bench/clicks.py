@@ -37,7 +37,8 @@ class Board(QWidget):
         self.started = None
         self.cells = []
         self.setStyleSheet("background:#f5f5f7")
-        self.setGeometry(QApplication.primaryScreen().geometry())
+        # The menu bar and Dock sit above ordinary windows, so stay inside the free area.
+        self.setGeometry(QApplication.primaryScreen().availableGeometry())
         self.shuffle()
 
     def grid(self):
@@ -59,11 +60,12 @@ class Board(QWidget):
         return QRectF(left + cell[0] * side + 3, top + cell[1] * side + 3, side - 6, side - 6)
 
     def points(self):
-        """Target centres in the 0..1000 space the model uses."""
+        """Target centres in the 0..1000 space the model uses, which spans the whole screen."""
+        screen = QApplication.primaryScreen().geometry()
         return [
             (
-                round(1000 * r.center().x() / (self.width() - 1)),
-                round(1000 * r.center().y() / (self.height() - 1)),
+                round(1000 * (self.x() + r.center().x() - screen.x()) / (screen.width() - 1)),
+                round(1000 * (self.y() + r.center().y() - screen.y()) / (screen.height() - 1)),
             )
             for r in map(self.rect, self.cells)
         ]
@@ -151,6 +153,8 @@ def main():
     board = Board(args.mode, args.targets)
     board.show()
     device = desktop.Desktop()
+    # The board is Glide's own window here, which the app refuses to control on macOS and Windows.
+    desktop.foreground = lambda: True
     stop = Event()
     result = {}
 
