@@ -799,6 +799,17 @@ def test_summary_can_finish_without_a_location(monkeypatch):
         assert task.settings.guide and not actions and notices == ["status"]
 
 
+def test_prefaced_summary_recovers_once_from_invalid_terminal_line(monkeypatch):
+    invalid = ["Here is a summary.", 'done "' + "a" * 1201 + '"', "click 5 5 Save"]
+    task, notices, actions = simulate(monkeypatch, script=[invalid, ['done "Short answer."']])
+    assert task.execute("What are the main points?") == "Short answer."
+    assert notices.count("status") == 3 and not actions
+    task, _, actions = simulate(monkeypatch, script=[invalid, invalid])
+    with pytest.raises(Problem, match="invalid command"):
+        task.execute("What are the main points?")
+    assert not actions
+
+
 def test_neighbor_is_distinct_from_the_hovered_control(monkeypatch):
     for question, expected in [
         ("What is the icon next to this?", 625),

@@ -385,15 +385,18 @@ class Run:
                     try:
                         action = Action.line(line)
                     except Problem as exc:
+                        invalid = str(exc)
                         # Haiku sometimes prefixes a summary with prose. Only a terminal
                         # answer can follow it, and only for a read-only general question.
                         if self.settings.guide and not batch and not hovered and not visual:
                             following = next(lines, "")
                             if following.lower().startswith(("done ", "ask ")):
                                 self.check()
-                                return Action.line(following).describe()
+                                try:
+                                    return Action.line(following).describe()
+                                except Problem as terminal_error:
+                                    invalid = str(terminal_error)
                         # Prose or a malformed line ends this look; nothing after it is trusted.
-                        invalid = str(exc)
                         done.append(
                             f"(Command rejected: {invalid} Use a supported command, one per "
                             "line, or ask for clarification. Do not repeat the rejected step.)"
