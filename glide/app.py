@@ -36,6 +36,11 @@ def background(fn, *args):
     Thread(target=fn, args=args, daemon=True).start()
 
 
+def seen_by(settings):
+    """Where a request's text went: the provider, and for a custom one, which endpoint."""
+    return (settings.provider, settings.base if settings.provider == "custom" else "")
+
+
 def read_settings():
     try:
         saved = json.loads(CONFIG.read_text(encoding="utf8"))
@@ -242,7 +247,7 @@ class Controller(QObject):
                 return
         if self.task:
             self.session.append(
-                (self.task.prompt, "User changed direction", self.task.settings.provider)
+                (self.task.prompt, "User changed direction", seen_by(self.task.settings))
             )
         self.cancel()
         self.bar.say()
@@ -261,7 +266,7 @@ class Controller(QObject):
             replace(self.settings),
             lambda e: self.notice.emit(task, e),
             # Earlier requests are only repeated to the provider that already saw them.
-            [{"request": q, "reply": a} for q, a, p in self.session if p == self.settings.provider][
+            [{"request": q, "reply": a} for q, a, p in self.session if p == seen_by(self.settings)][
                 -3:
             ],
             self.recording is not None,
@@ -356,7 +361,7 @@ class Controller(QObject):
             self.overlay.hide()
         elif self.recording is not None:
             self.recording.extend(task.steps)
-        self.session = (self.session + [(task.prompt, message, task.settings.provider)])[-30:]
+        self.session = (self.session + [(task.prompt, message, seen_by(task.settings))])[-30:]
         seconds = monotonic() - task.started
         took = f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.1f} s"
         if task.count:
