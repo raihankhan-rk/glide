@@ -6,13 +6,15 @@ mac = sys.platform == "darwin"
 backend = {"darwin": "darwin", "win32": "win32"}.get(sys.platform, "xorg")
 imports = [f"pynput.{device}._{backend}" for device in ("mouse", "keyboard")]
 imports += collect_submodules("keyring.backends")
+binaries = collect_dynamic_libs("sherpa_onnx")
 if mac:
     imports.extend(["AppKit", "Quartz", "ApplicationServices", "Vision", "Foundation"])
+    binaries.append(("build/GlideHome.dylib", "glide"))
 
 a = Analysis(
     ["launch.py"],
     datas=[("glide/call.html", "glide")],
-    binaries=collect_dynamic_libs("sherpa_onnx"),
+    binaries=binaries,
     hiddenimports=imports,
     excludes=["pytest", "tkinter"],
 )
