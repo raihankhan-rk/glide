@@ -8,8 +8,8 @@ not affiliated with OpenAI.
 It lives in a small pill under the notch. Press **Control + Option + Space**, tap the **right
 Option** key to talk, or say **"Hey Glide"**.
 
-> Developer preview. Built and tested on Linux; the macOS and Windows paths are written but have
-> not been run on real hardware yet. See [Status](#status).
+> Developer preview. Built and tested on Linux and run on a macOS virtual machine; the Windows path
+> is written but has not been run yet. See [Status](#status).
 
 ## Run it
 
@@ -70,6 +70,8 @@ its own hits and misses. Reproduce with `uv run python bench/clicks.py <mode>`.
 | --- | --- | --- |
 | `reflex`: one square lights up at a time, 15 s | **2,011 clicks/min**, 0 misses, 30 ms per click | The local chase reflex. No model in the loop. |
 | `burst`: 10 targets per look, 12 looks | **474 clicks/min**, 0 misses | Glide's streaming loop against a stand-in model server with 0.6 s to first token and 150 tokens/s. Not a real provider. |
+| `reflex` on a macOS arm64 VM, 1600×1200 | **1,657 clicks/min**, 0 misses, 36 ms per click | Same test on macOS. |
+| `burst` on the same macOS VM | **429 clicks/min**, 0 misses | Same test on macOS. |
 | `model` with Ollama `qwen3-vl:2b-instruct` on CPU | 1 of 3 targets, 22 s | A real but very small local model. Commands parsed and ran; accuracy and speed were poor. |
 
 Hosted-model speed has not been measured: no provider key was available when this was written.
@@ -112,11 +114,12 @@ A model can still click the wrong thing. Watch it, especially before anything is
 
 | Area | State |
 | --- | --- |
-| Engine, providers, benchmark, 38 tests | Run on Linux |
+| Engine, providers, benchmark, 41 tests | Run on Linux and macOS |
 | Pill, bubbles, settings, drawing layer | Run on Linux under a virtual display |
 | OpenRouter sign-in | Flow tested against a local stand-in, not against openrouter.ai |
 | Claude and OpenRouter requests | Request format follows their docs; not run with a real key |
-| macOS: menu-bar level window, hiding from capture, permissions, Vision OCR | Written, not run |
+| macOS: pill across Spaces, hiding from capture, permissions, shortcuts, pointer, Keychain, `Glide.app` build | Run on a macOS arm64 VM against a local stand-in model |
+| macOS: live microphone, a real Retina display, a hosted model | Not run |
 | Windows | Written, not run |
 | Wake phrase | Works on synthetic voices in testing; not tried with a live microphone |
 | Skydive's separate cursor and speaking mid-sentence | Not implemented. Glide moves your pointer and acts when you pause. |
