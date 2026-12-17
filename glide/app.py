@@ -994,10 +994,11 @@ class Controller(QObject):
         return content
 
     def choose(self, name):
-        if name == self.settings.provider:
-            return
         if name == "ollama":
+            # Reselecting Ollama refreshes models pulled since the last discovery.
             self.ollama = None
+        elif name == self.settings.provider:
+            return
         self.setting("provider", name)
         self.preferences()
 
