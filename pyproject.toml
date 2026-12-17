@@ -1,7 +1,7 @@
 [project]
-name = "kestrel-desktop"
-version = "0.1.0"
-description = "A local desktop copilot with voice, visual guidance and reusable routines"
+name = "glide"
+version = "0.2.0"
+description = "A fast desktop assistant you steer by voice or text, with hosted or local vision models"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
 dependencies = [
@@ -15,6 +15,7 @@ dependencies = [
     "sherpa-onnx-core==1.12.39",
     "platformdirs>=4.3,<5",
     "httpx==0.28.1",
+    "keyring>=25,<26",
     "pyobjc-framework-Cocoa>=11,<13; sys_platform == 'darwin'",
     "pyobjc-core>=11,<13; sys_platform == 'darwin'",
     "pyobjc-framework-Vision>=11,<13; sys_platform == 'darwin'",
@@ -25,14 +26,14 @@ dev = ["pytest>=8.3,<9", "ruff==0.12.12"]
 package = ["pyinstaller>=6.16,<7"]
 
 [project.gui-scripts]
-kestrel = "kestrel.app:main"
+glide = "glide.app:main"
 
 [build-system]
 requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["kestrel"]
+packages = ["glide"]
 
 [tool.ruff]
 line-length = 100

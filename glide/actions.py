@@ -4,10 +4,10 @@ from dataclasses import asdict, dataclass
 import re
 import sys
 
-POINTER = ("click", "double_click", "right_click", "move", "drag")
+POINTER = ("click", "double_click", "right_click", "move", "drag", "chase")
 MARKS = ("circle", "arrow", "box", "label")
 PAIRS = ("drag", "arrow", "box")
-KINDS = (*POINTER, *MARKS, "type", "key", "scroll", "wait", "ask", "done", "open")
+KINDS = (*POINTER, *MARKS, "type", "key", "scroll", "wait", "ask", "done", "say", "open")
 MAC_APPS = {
     "safari": "com.apple.Safari",
     "finder": "com.apple.finder",
@@ -148,30 +148,88 @@ class Action:
             return f"Type “{self.text}”"
         if self.kind == "scroll":
             return f"Scroll {'up' if self.amount > 0 else 'down'} {abs(self.amount)}"
-        if self.kind in (*MARKS, "ask", "done"):
+        if self.kind == "chase":
+            return f"Click every target like {self.text or 'this one'}"
+        if self.kind in (*MARKS, "ask", "done", "say"):
             return self.text or self.kind.title()
         return f"{self.kind.replace('_', ' ').capitalize()} {self.text}".strip()
 
-    def review(self, automatic=False, direct=False):
-        if self.kind in (*MARKS, "wait", "ask", "done"):
+    def review(self, confirm="risky", direct=False):
+        """Exact user commands never pause. Model steps pause when the target looks consequential."""
+        if direct or self.kind in (*MARKS, "wait", "ask", "done", "say", "move", "scroll"):
             return False
-        if direct:
-            if self.kind == "key":
-                return self.text not in QUICK_KEYS
-            return self.kind not in ("scroll", "move", "open")
-        if self.kind in ("type", "key", "drag", "double_click", "right_click", "open"):
+        if confirm == "all":
             return True
-        if automatic and self.kind == "click":
-            return not self.text or bool(
-                re.search(
-                    r"send|post|buy|pay|order|delete|remove|trash|confirm|publish|upload|share|"
-                    r"allow|accept|submit|install|agree|save|sign|transfer|purchase|approve|subscribe|"
-                    r"password|continue|checkout|close|discard|replace|run|execute|connect|ok\b",
-                    self.text,
-                    re.I,
-                )
-            )
-        return not automatic
+        return self.kind in ("click", "double_click", "right_click") and bool(
+            RISKY.search(self.text)
+        )
+
+    @classmethod
+    def line(cls, text):
+        """Parse one streamed command line. Anything else is rejected, never executed."""
+        text = text.strip()
+        verb, _, rest = text.partition(" ")
+        kind = VERBS.get(verb.lower())
+        rest = rest.strip()
+        if not kind:
+            raise Problem("Unsupported action. Try a smaller step.")
+        if kind in ("type", "done", "ask", "say"):
+            if len(rest) > 1 and rest[0] == rest[-1] == '"':
+                rest = rest[1:-1].replace('\\"', '"')
+            return cls(kind, rest)
+        if kind in ("key", "open"):
+            return cls(kind, rest.strip('"').lower())
+        if kind == "wait":
+            return cls(kind)
+        count = 4 if kind in PAIRS else 1 if kind == "scroll" else 2
+        match = re.match(r"((?:-?\d+[ ,]+){%d}-?\d+)(?:\s+(.*))?$" % (count - 1), rest)
+        if not match:
+            raise Problem("Invalid action format.")
+        numbers = [int(n) for n in re.split(r"[ ,]+", match[1])]
+        label = (match[2] or "").strip().strip('"')
+        if kind == "scroll":
+            return cls(kind, label, amount=numbers[0])
+        return cls(kind, label, *numbers)
+
+    def command(self):
+        """The line form, sent back to the model as its own history."""
+        verb = next(k for k, v in VERBS.items() if v == self.kind)
+        if self.kind in ("type", "done", "ask", "say"):
+            return f'{verb} "{self.text}"'
+        if self.kind in ("key", "open"):
+            return f"{verb} {self.text}"
+        if self.kind == "scroll":
+            return f"{verb} {self.amount}"
+        numbers = [n for n in (self.x, self.y, self.x2, self.y2) if n is not None]
+        return " ".join([verb, *map(str, numbers), self.text]).strip()
+
+
+VERBS = {
+    "click": "click",
+    "double": "double_click",
+    "right": "right_click",
+    "move": "move",
+    "drag": "drag",
+    "chase": "chase",
+    "scroll": "scroll",
+    "type": "type",
+    "key": "key",
+    "open": "open",
+    "wait": "wait",
+    "circle": "circle",
+    "arrow": "arrow",
+    "box": "box",
+    "label": "label",
+    "say": "say",
+    "ask": "ask",
+    "done": "done",
+}
+RISKY = re.compile(
+    r"send|post|buy|pay|order|delete|remove|trash|erase|confirm|publish|upload|share|"
+    r"allow|accept|submit|install|agree|sign|transfer|purchase|approve|subscribe|"
+    r"password|checkout|discard|replace|empty|format|reset|unsubscribe|log ?out",
+    re.I,
+)
 
 
 QUICK_KEYS = {f"{PRIMARY}+{key}" for key in ("t", "f", "l", "=", "-", "0", "n")} | {

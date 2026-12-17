@@ -7,7 +7,7 @@ import sys
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QPainter, QColor, QPixmap
 from PySide6.QtCore import Qt
-from kestrel.art import brand
+from glide.art import brand
 
 
 def app_icon(size):
@@ -15,7 +15,7 @@ def app_icon(size):
     icon.fill(Qt.transparent)
     p = QPainter(icon)
     p.setRenderHint(QPainter.Antialiasing)
-    p.setBrush(QColor("#1e1c2a"))
+    p.setBrush(QColor("#ffffff"))
     p.setPen(Qt.NoPen)
     p.drawRoundedRect(0, 0, size, size, size * 0.23, size * 0.23)
     padding = size // 10
@@ -27,7 +27,7 @@ def app_icon(size):
 def build():
     Path("build").mkdir(exist_ok=True)
     if sys.platform == "darwin":
-        target = Path("build/Kestrel.iconset")
+        target = Path("build/Glide.iconset")
         target.mkdir(exist_ok=True)
         for size in (16, 32, 128, 256, 512):
             for scale, suffix in ((1, ""), (2, "@2x")):
@@ -36,9 +36,9 @@ def build():
                     raise RuntimeError("Unable to write app icon")
         subprocess.run(["iconutil", "-c", "icns", str(target)], check=True)
     if sys.platform == "win32":
-        if not app_icon(256).save("build/Kestrel.ico"):
+        if not app_icon(256).save("build/Glide.ico"):
             raise RuntimeError("Unable to write app icon")
-    subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "Kestrel.spec"], check=True)
+    subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "Glide.spec"], check=True)
 
 
 if __name__ == "__main__":

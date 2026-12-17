@@ -1,6 +1,7 @@
 """Offline streaming ASR. Only the explicit install step connects to Hugging Face."""
 
 from hashlib import sha256
+import re
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from queue import Empty, Queue, Full
@@ -65,6 +66,17 @@ def install(progress, stop):
             finally:
                 dest.close()
                 temp.unlink(missing_ok=True)
+
+
+# The recogniser hears "hey" as hay, haig and worse, but gets "glide" right. So the phrase is
+# "glide" as the first or second word of an utterance, whatever the word before it was.
+WAKE = re.compile(r"^(?:o k |\w+ )?(?:glide|glyde)\b[ ,.!?]*")
+
+
+def wake(text):
+    """Return the command that follows the wake phrase, or None when it was not said."""
+    match = WAKE.search(text.lower())
+    return None if not match else text[match.end() :].strip()
 
 
 def load():

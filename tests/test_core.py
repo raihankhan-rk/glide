@@ -8,10 +8,10 @@ import cv2
 import numpy as np
 import pytest
 
-from kestrel import desktop, planner
-from kestrel.actions import Action, Problem, PRIMARY, reflex
-from kestrel.echo import Step, load_library, save_library
-from kestrel.engine import Run, Settings, stable
+from glide import desktop, providers, voice
+from glide.actions import Action, Problem, PRIMARY, reflex
+from glide.echo import Step, load_library, save_library
+from glide.engine import Run, Settings, stable
 
 
 def screen(offset=0):
@@ -21,7 +21,7 @@ def screen(offset=0):
     return frame
 
 
-def simulate(monkeypatch, *, guide=False, automatic=False, respond=None):
+def simulate(monkeypatch, *, guide=False, confirm="risky", respond=None, script=()):
     notices = []
     actions = []
     device = SimpleNamespace(
@@ -36,7 +36,9 @@ def simulate(monkeypatch, *, guide=False, automatic=False, respond=None):
 
     monkeypatch.setattr(desktop, "capture", screen)
     monkeypatch.setattr(desktop, "label_command", lambda *_: None)
-    task = Run(device, Settings(guide=guide, automatic=automatic), received)
+    looks = iter(script)
+    monkeypatch.setattr(providers, "stream", lambda *_: (line for line in next(looks, ())))
+    task = Run(device, Settings(guide=guide, confirm=confirm), received)
     return task, notices, actions
 
 
@@ -60,9 +62,203 @@ def test_reject_bad_actions(invalid):
         Action.parse(invalid)
 
 
-def test_model_allowlist():
+@pytest.mark.parametrize(
+    "line",
+    [
+        "rm -rf ~",
+        "click",
+        "click 10",
+        "click 1200 10 Off screen",
+        "Sure! I will click the button.",
+        "key ctrl+alt+delete",
+        "open Terminal",
+        'type "a\nb"',
+    ],
+)
+def test_streamed_lines_that_are_not_commands_never_run(line):
     with pytest.raises(Problem):
-        planner.check_model("qwen3-vl:235b-cloud")
+        Action.line(line)
+
+
+def test_streamed_lines_round_trip():
+    for line in (
+        "click 412 288 Compose button",
+        "double 10 20 File",
+        "drag 1 2 3 4 Tile",
+        "scroll -4",
+        'type "Hello, world"',
+        "key enter",
+        "chase 500 500 red square",
+        'done "All set"',
+    ):
+        assert Action.line(line).command() == line
+    assert Action.line("click 412, 288 Compose").x == 412
+
+
+def test_only_consequential_clicks_pause():
+    assert not Action.line("click 1 1 Compose button").review()
+    assert not Action.line('type "hello"').review()
+    assert Action.line("click 1 1 Send button").review()
+    assert Action.line("click 1 1 Delete forever").review()
+    assert Action.line('type "hello"').review("all")
+    assert not Action.line('type "hello"').review("all", direct=True)
+
+
+def test_one_look_runs_many_commands_then_looks_again(monkeypatch):
+    script = [
+        ["click 100 100 First", "click 200 200 Second", 'type "milk"', "key enter"],
+        ["click 300 300 Third", 'done "Added"'],
+    ]
+    task, notices, actions = simulate(monkeypatch, script=script)
+    assert task.execute("Add milk to the list") == "Added"
+    assert [a.kind for a in actions] == ["click", "click", "type", "key", "click"]
+    assert task.count == 5 and "approve" not in notices
+
+
+def test_prose_ends_the_look_and_nothing_after_it_runs(monkeypatch):
+    script = [
+        ["click 100 100 First", "Now I will delete everything", "click 5 5 Delete"],
+        ['done "ok"'],
+    ]
+    task, _, actions = simulate(monkeypatch, script=script)
+    assert task.execute("Tidy up") == "ok"
+    assert [a.text for a in actions] == ["First"]
+
+
+def test_moving_the_pointer_takes_over(monkeypatch):
+    task, _, actions = simulate(
+        monkeypatch, script=[["click 100 100 First", "click 200 200 Second"]]
+    )
+
+    def act(action, *args):
+        actions.append(action)
+        task.device.mouse.position = (0, 0)
+        task.busy = False
+        task.device.mouse.position = (400, 400) if len(actions) == 1 else (0, 0)
+
+    task.device.act = act
+    original = task.operate
+
+    def operate(action, frame, **kw):
+        reply = original(action, frame, **kw)
+        task.watch = (0, 0)
+        return reply
+
+    task.operate = operate
+    with pytest.raises(Problem, match="moved the pointer"):
+        task.execute("Click both")
+    assert len(actions) == 1
+
+
+def test_keys_stay_out_of_settings_and_plain_http_is_refused(monkeypatch, tmp_path):
+    from dataclasses import asdict
+
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-example-value")
+    settings = Settings()
+    assert providers.ready(settings)
+    assert "sk-or-example-value" not in str(asdict(settings))
+    assert providers.headers(settings)["Authorization"].endswith("sk-or-example-value")
+    path, data = providers.body(settings, "task", "aW1n")
+    assert path == "/chat/completions" and data["reasoning"] == {"effort": "none"}
+    claude = Settings(provider="anthropic")
+    path, data = providers.body(claude, "task", "aW1n")
+    assert path == "/messages" and data["messages"][0]["content"][0]["type"] == "image"
+    with pytest.raises(Problem):
+        providers.base_url(Settings(provider="custom", base="http://example.com/v1"))
+    assert providers.base_url(Settings(provider="custom", base="http://127.0.0.1:1234/v1/"))
+
+
+def test_stream_yields_lines_as_they_arrive_over_sse():
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import json
+    from threading import Thread
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            assert body["messages"][1]["content"][1]["image_url"]["url"].startswith("data:image")
+            self.send_response(200)
+            self.end_headers()
+            for piece in ("click 10", " 20 Go\ntype ", '"hi"\n', 'done "ok"'):
+                chunk = {"choices": [{"delta": {"content": piece}}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    Thread(target=server.handle_request, daemon=True).start()
+    settings = Settings(provider="custom", base=f"http://127.0.0.1:{server.server_port}/v1")
+    settings.models["custom"] = "test"
+    lines = list(providers.stream(screen(), "go", [], [], settings, Event()))
+    server.server_close()
+    assert lines == ["click 10 20 Go", 'type "hi"', 'done "ok"']
+
+
+def test_sign_in_uses_pkce_and_rejects_a_forged_callback(monkeypatch):
+    import httpx
+    from urllib.parse import parse_qs, urlparse
+
+    stored = {}
+    monkeypatch.setattr(providers, "store_key", lambda p, v: stored.update({p: v}))
+    seen = {}
+
+    def exchange(url, json, timeout):
+        seen.update(json)
+        return httpx.Response(200, json={"key": "sk-or-new"}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(providers.httpx, "post", exchange)
+
+    def browser(url):
+        query = parse_qs(urlparse(url).query)
+        assert query["code_challenge_method"] == ["S256"] and len(query["code_challenge"][0]) == 43
+        callback = query["callback_url"][0]
+        assert httpx.get(callback, params={"code": "evil", "state": "wrong"}).status_code == 400
+        httpx.get(callback, params={"code": "abc", "state": query["state"][0]})
+
+    from threading import Thread
+
+    providers.sign_in(Event(), lambda url: Thread(target=browser, args=(url,), daemon=True).start())
+    assert stored == {"openrouter": "sk-or-new"} and seen["code"] == "abc"
+    assert len(seen["code_verifier"]) >= 43
+
+
+def test_wake_phrase():
+    assert voice.wake("hey glide scroll down") == "scroll down"
+    assert voice.wake("hey glide") == ""
+    assert voice.wake("okay glide, new tab") == "new tab"
+    assert voice.wake("we should glide over this") is None
+    assert voice.wake("scroll down") is None
+
+
+def test_chase_clicks_each_target_as_it_moves(monkeypatch):
+    from glide.desktop import Desktop
+
+    spots = [(100, 100), (400, 300), (650, 120), (250, 420)]
+    clicks = []
+
+    class Mouse:
+        position = (0, 0)
+
+        def click(self, button):
+            clicks.append(self.position)
+
+    def grab(monitor):
+        frame = np.full((500, 800, 4), 240, np.uint8)
+        if len(clicks) < len(spots):
+            x, y = spots[len(clicks)]
+            frame[y - 15 : y + 15, x - 15 : x + 15, :3] = (107, 59, 255)
+        return frame
+
+    monitor = {"left": 0, "top": 0, "width": 800, "height": 500}
+    monkeypatch.setattr(desktop, "screen", lambda: (SimpleNamespace(grab=grab), monitor))
+    instance = Desktop.__new__(Desktop)
+    instance.mouse = Mouse()
+    instance.buttons = SimpleNamespace(left="left")
+    action = Action("chase", "red square", round(100 * 1000 / 799), round(100 * 1000 / 499))
+    assert instance.chase(action, Event(), lambda n: None, limit=5) == 4
+    assert all(abs(cx - x) <= 1 and abs(cy - y) <= 1 for (cx, cy), (x, y) in zip(clicks, spots))
 
 
 def test_reflex_only_for_exact_requests(monkeypatch):
@@ -76,8 +272,7 @@ def test_reflex_only_for_exact_requests(monkeypatch):
 
 
 def test_guide_is_input_free_even_for_model_clicks(monkeypatch):
-    task, notices, actions = simulate(monkeypatch, guide=True, automatic=True)
-    monkeypatch.setattr(planner, "plan", lambda *_: Action("click", "Continue", 575, 310))
+    task, notices, actions = simulate(monkeypatch, guide=True, script=[["click 575 310 Continue"]])
     task.execute("Find the button")
     task.execute("Type Example")
     task.execute("New tab")
@@ -90,8 +285,9 @@ def test_approvals_and_cancellation(monkeypatch):
         if event.kind == "approve":
             task.stop.set()
 
-    task, notices, actions = simulate(monkeypatch, automatic=True, respond=interrupt)
-    monkeypatch.setattr(planner, "plan", lambda *_: Action("click", "Send", 575, 310))
+    task, notices, actions = simulate(
+        monkeypatch, respond=interrupt, script=[["click 575 310 Send"]]
+    )
     with pytest.raises(Problem, match="Stopped"):
         task.execute("Complete this task")
     assert "approve" in notices
@@ -99,13 +295,13 @@ def test_approvals_and_cancellation(monkeypatch):
 
 
 def test_cancelled_model_cannot_inject_input(monkeypatch):
-    task, _, actions = simulate(monkeypatch, automatic=True)
+    task, _, actions = simulate(monkeypatch)
 
     def late(*args):
         task.stop.set()
-        return Action("click", "Details", 575, 310)
+        yield "click 575 310 Details"
 
-    monkeypatch.setattr(planner, "plan", late)
+    monkeypatch.setattr(providers, "stream", late)
     with pytest.raises(Problem, match="Stopped"):
         task.execute("Find more details")
     assert not actions
@@ -117,7 +313,6 @@ def test_recheck_target_after_approval(monkeypatch):
     monkeypatch.setattr(desktop, "capture", lambda: next(frames))
     with pytest.raises(Problem, match="changed"):
         task.execute("Click the blue button")
-    assert "approve" in notices
     assert not actions
 
 
@@ -158,7 +353,7 @@ def test_echo_walkthrough_and_live_slots(monkeypatch):
 
 def test_exact_color_and_duplicate(monkeypatch):
     task, notices, actions = simulate(monkeypatch)
-    monkeypatch.setattr(planner, "plan", lambda *_: pytest.fail("unexpected model call"))
+    monkeypatch.setattr(providers, "stream", lambda *_: pytest.fail("unexpected model call"))
     task.execute("Circle the blue button")
     assert "mark" in notices and actions == []
     frame = screen()
@@ -168,15 +363,14 @@ def test_exact_color_and_duplicate(monkeypatch):
 
 
 def test_repeat_guard(monkeypatch):
-    task, _, actions = simulate(monkeypatch, automatic=True)
-    monkeypatch.setattr(planner, "plan", lambda *_: Action("click", "Details", 575, 310))
+    task, _, actions = simulate(monkeypatch, script=[["click 575 310 Details"]] * 5)
     with pytest.raises(Problem, match="repeating"):
         task.execute("Find the price")
     assert len(actions) == 2
 
 
 def test_shortcut_releases_modifiers_on_cancellation():
-    from kestrel.desktop import Desktop
+    from glide.desktop import Desktop
 
     stop = Event()
     calls = []

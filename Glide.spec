@@ -1,10 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
 import sys
-from PyInstaller.utils.hooks import collect_dynamic_libs
+from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
 
 mac = sys.platform == "darwin"
 backend = {"darwin": "darwin", "win32": "win32"}.get(sys.platform, "xorg")
 imports = [f"pynput.{device}._{backend}" for device in ("mouse", "keyboard")]
+imports += collect_submodules("keyring.backends")
 if mac:
     imports.extend(["AppKit", "Quartz", "ApplicationServices", "Vision", "Foundation"])
 
@@ -16,18 +17,18 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 exe = EXE(
-    pyz, a.scripts, [], exclude_binaries=True, name="Kestrel", console=False,
-    upx=False, icon="build/Kestrel.ico" if sys.platform == "win32" else None,
+    pyz, a.scripts, [], exclude_binaries=True, name="Glide", console=False,
+    upx=False, icon="build/Glide.ico" if sys.platform == "win32" else None,
 )
-dist = COLLECT(exe, a.binaries, a.datas, name="Kestrel", upx=False)
+dist = COLLECT(exe, a.binaries, a.datas, name="Glide", upx=False)
 if mac:
     app = BUNDLE(
-        dist, name="Kestrel.app", bundle_identifier="dev.kestrel.desktop",
-        icon="build/Kestrel.icns",
+        dist, name="Glide.app", bundle_identifier="app.glide.desktop",
+        icon="build/Glide.icns",
         info_plist={
             "NSMicrophoneUsageDescription": "Transcribe spoken requests on this Mac while listening.",
             "NSHighResolutionCapable": True,
-            "CFBundleShortVersionString": "0.1.0",
+            "CFBundleShortVersionString": "0.2.0",
             "CFBundleVersion": "1",
         },
     )

@@ -1,0 +1,910 @@
+"""Glide desktop entry point. Widgets and focus changes stay on Qt's main thread."""
+
+from dataclasses import asdict, replace
+from functools import partial
+import json
+import sys
+from threading import Event, Thread
+from time import monotonic, perf_counter
+
+import numpy as np
+from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtGui import QIcon, QFont
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QLineEdit,
+    QMenu,
+    QSystemTrayIcon,
+    QWidget,
+)
+
+from . import desktop, providers, voice
+from .actions import POINTER, Problem
+from .art import Overlay, brand
+from .echo import DATA, load_library, save_library, write_local
+from .engine import Run, Settings
+from .providers import PROVIDERS
+from .widgets import Bar, Window, STYLE, button, group, label, row, stack
+
+CONFIG = DATA / "preferences.json"
+STOP_WORDS = ("stop", "cancel", "stop glide")
+
+
+def background(fn, *args):
+    Thread(target=fn, args=args, daemon=True).start()
+
+
+def read_settings():
+    try:
+        saved = json.loads(CONFIG.read_text(encoding="utf8"))
+        settings = Settings()
+        settings.models.update(
+            {k: v for k, v in saved.pop("models", {}).items() if k in PROVIDERS and type(v) is str}
+        )
+        settings = replace(settings, **saved)
+        if (
+            settings.provider in PROVIDERS
+            and settings.speed in (0, 0.12, 0.38)
+            and settings.confirm in ("risky", "all")
+            and all(type(v) is str for v in (settings.rules, settings.base, settings.hosts))
+            and type(settings.guide) is bool
+            and type(settings.wake) is bool
+        ):
+            return settings
+    except (TypeError, ValueError, AttributeError, OSError):
+        pass
+    return Settings()
+
+
+class Controller(QObject):
+    notice = Signal(object, object)
+    done = Signal(object, str, bool)
+    show_bar = Signal()
+    stop_all = Signal()
+    talk = Signal()
+    voice_update = Signal(object, str, bool)
+    volume = Signal(object, float)
+    report = Signal(str, bool)
+    transfer = Signal(object, str, bool, bool)
+
+    def __init__(self):
+        super().__init__()
+        self.settings = read_settings()
+        self.session = []
+        self.recording = None
+        self.task = self.pending = self.listener = None
+        self.mic = self.recognizer = self.installing = None
+        self.awake = self.once = False
+        self.ollama = None
+        self.target = desktop.foreground()
+        self.device = None
+        self.bar = Bar(self)
+        self.window = Window(self)
+        self.overlay = Overlay()
+        self.notice.connect(self.handle)
+        self.done.connect(self.finish)
+        self.show_bar.connect(self.toggle)
+        self.stop_all.connect(self.stop)
+        self.talk.connect(self.microphone)
+        self.voice_update.connect(self.speech)
+        self.volume.connect(self.level)
+        self.report.connect(self.reported)
+        self.transfer.connect(self.progress)
+        self.focus_timer = QTimer(self, interval=110)
+        self.focus_timer.timeout.connect(self.track)
+        self.focus_timer.start()
+        self.tray = None
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray = QSystemTrayIcon(QIcon(brand(64)))
+            menu = QMenu()
+            menu.addAction("Open Glide", self.summon)
+            menu.addAction("Settings…", self.preferences)
+            menu.addSeparator()
+            menu.addAction("Quit Glide", self.quit)
+            self.tray.setContextMenu(menu)
+            self.tray.setToolTip("Glide")
+            self.tray.show()
+        self.bar.show()
+        desktop.pin(self.bar)
+        self.placeholder()
+        if desktop.permissions()[0]:
+            self.listener = desktop.shortcuts(
+                self.show_bar.emit, self.stop_all.emit, self.takeover, self.talk.emit
+            )
+        if not providers.ready(self.settings):
+            self.summon()
+            self.bar.say("Choose a model to get started.", approve="")
+            self.preferences()
+        elif not all(desktop.permissions()):
+            self.summon()
+            self.bar.say("Glide needs Screen Recording and Accessibility. Open Settings to allow.")
+        if self.settings.wake and voice.available():
+            self.listen()
+
+    # ---- pill -----------------------------------------------------------------------------
+
+    def track(self):
+        self.target = desktop.foreground() or self.target
+        task = self.task
+        if task and task.watch is not None and not task.busy:
+            from math import dist
+
+            if dist(task.device.mouse.position, task.watch) > 36:
+                task.stop.set()
+
+    def takeover(self):
+        task = self.task
+        if task and not task.device.writing and self.pending is None:
+            task.stop.set()
+
+    def toggle(self):
+        if self.bar.open > 0.5 and not self.task and self.bar.isActiveWindow():
+            self.minimize()
+        else:
+            self.summon()
+
+    def minimize(self):
+        self.cancel()
+        self.bar.say()
+        self.bar.expand(False)
+        desktop.restore(self.target)
+
+    def summon(self):
+        self.bar.expand()
+        self.bar.show()
+        self.bar.raise_()
+        self.bar.activateWindow()
+        self.bar.edit.setFocus()
+        # Open the connection now so the first look does not pay for it.
+        background(providers.warm, replace(self.settings))
+
+    def cancel(self):
+        self.overlay.hide()
+        if self.task:
+            self.task.stop.set()
+            self.task = None
+            self.bar.say("Stopped.")
+        self.pending = None
+        self.refresh()
+
+    def stop(self):
+        self.cancel()
+        if self.settings.wake:
+            self.awake = self.once = False
+            self.refresh()
+        else:
+            self.end_voice()
+        if self.installing:
+            self.installing.set()
+            self.installing = None
+            self.window.say("Download cancelled.")
+
+    def quit(self):
+        self.stop()
+        self.end_voice()
+        if self.listener:
+            self.listener.stop()
+        QApplication.quit()
+
+    def store(self):
+        try:
+            write_local(CONFIG, asdict(self.settings))
+        except OSError:
+            self.window.say("Could not save preferences.", True)
+
+    def refresh(self):
+        self.bar.working(bool(self.task), bool(self.mic and (self.awake or self.once)))
+        self.placeholder()
+
+    def placeholder(self, text=""):
+        self.bar.edit.setPlaceholderText(
+            text
+            or (
+                "Listening…"
+                if self.mic and (self.awake or self.once)
+                else "Show me how to…"
+                if self.settings.guide
+                else "Control computer"
+            )
+        )
+
+    def submit(self):
+        prompt = self.bar.edit.text().strip()
+        if not prompt:
+            self.bar.edit.setFocus()
+            return
+        self.bar.edit.clear()
+        if self.pending and self.pending.kind == "input":
+            self.pending.value = prompt
+            self.approve()
+            return
+        self.start(prompt)
+
+    # ---- running a request ----------------------------------------------------------------
+
+    def start(self, prompt, routine=None):
+        started = monotonic()
+        if prompt.casefold() in STOP_WORDS:
+            self.cancel()
+            return
+        if routine is None and prompt.lower().startswith("echo "):
+            try:
+                library = load_library()
+                routine = next(
+                    (v for k, v in library.items() if k.casefold() == prompt[5:].casefold()), None
+                )
+                if not routine:
+                    raise Problem("No Echo by that name.")
+            except Problem as exc:
+                self.bar.say(str(exc), True)
+                return
+        if self.task:
+            self.session.append((self.task.prompt, "User changed direction"))
+        self.cancel()
+        self.bar.say()
+        self.target = desktop.foreground() or self.target
+        if self.device is None:
+            try:
+                self.device = desktop.Desktop()
+            except Exception:
+                self.bar.say("Could not reach the mouse and keyboard. Check OS permissions.", True)
+                return
+        self.bar.expand()
+        desktop.restore(self.target)
+        task = Run(
+            self.device,
+            replace(self.settings),
+            lambda e: self.notice.emit(task, e),
+            [{"request": q, "reply": a} for q, a in self.session[-3:]],
+            self.recording is not None,
+        )
+        task.prompt = prompt
+        task.target = self.target
+        task.started = started
+        self.task = task
+        self.refresh()
+        self.placeholder(prompt)
+        QTimer.singleShot(
+            80 if sys.platform in ("darwin", "win32") else 0, partial(self.launch, task, routine)
+        )
+
+    def launch(self, task, routine):
+        if self.task is not task:
+            return
+        if task.target and not task.settings.guide and desktop.foreground() != task.target:
+            self.finish(task, "Couldn’t focus the last app. Click it, then ask again.", True)
+            return
+        task.target = desktop.foreground()
+        background(self.run, task, routine)
+
+    def run(self, task, routine):
+        try:
+            reply = task.execute(task.prompt, routine)
+            self.done.emit(task, reply, False)
+        except Problem as exc:
+            self.done.emit(task, str(exc), True)
+        except Exception:
+            self.done.emit(task, "Desktop unavailable. Check permissions and your display.", True)
+
+    def handle(self, task, event):
+        if self.task is not task or task.stop.is_set():
+            return
+        if event.kind == "clear":
+            self.overlay.hide()
+            task.target = desktop.foreground() or task.target
+        elif event.kind == "mark":
+            self.overlay.mark(event.action)
+            self.bar.raise_()
+        elif event.kind in ("status", "acted"):
+            self.placeholder(event.message + "…" if event.kind == "status" else event.message)
+        elif event.kind == "say":
+            self.bar.say(event.message)
+        elif event.kind == "input":
+            self.pending = event
+            self.bar.say("Echo needs the text for this step. Type it above and press Return.")
+            self.bar.activateWindow()
+            self.bar.edit.setFocus()
+            return
+        else:
+            if event.kind == "approve" and event.action.kind in POINTER:
+                self.overlay.mark(event.action, True)
+                self.bar.raise_()
+            self.bar.say(
+                event.message + ("?" if event.kind == "approve" else ""),
+                approve="Next step" if event.kind == "next" else "Approve",
+            )
+            self.pending = event
+            return
+        event.ready.set()
+
+    def approve(self):
+        if not self.pending or not self.task:
+            return
+        event = self.pending
+        self.overlay.hide()
+        self.bar.say()
+        if event.kind != "next":
+            desktop.restore(self.task.target)
+        QTimer.singleShot(85, partial(self.resume, self.task, event))
+
+    def resume(self, task, event):
+        if self.task is not task or event is not self.pending:
+            return
+        if event.kind != "next" and task.target and desktop.foreground() != task.target:
+            self.cancel()
+            self.bar.say("The active app changed. Try again.", True)
+            return
+        self.pending = None
+        event.ready.set()
+
+    def finish(self, task, message, error):
+        if self.task is not task:
+            return
+        self.task = self.pending = None
+        if error:
+            self.overlay.hide()
+        elif self.recording is not None:
+            self.recording.extend(task.steps)
+        self.session = (self.session + [(task.prompt, message)])[-30:]
+        seconds = monotonic() - task.started
+        took = f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.1f} s"
+        if task.count:
+            took += f"   ·   {task.count} action{'s' if task.count > 1 else ''}"
+        self.bar.say(message, error, "" if error else took)
+        self.refresh()
+
+    # ---- settings window ------------------------------------------------------------------
+
+    def preferences(self):
+        self.window.fill(
+            [
+                ("Model", self.model_page()),
+                ("Voice", self.voice_page()),
+                ("Control", self.control_page()),
+                ("Echo", self.echo_page()),
+                ("History", self.history_page()),
+            ]
+        )
+        self.window.show()
+        self.window.raise_()
+        self.window.activateWindow()
+        if self.ollama is None:
+            background(self.find_local)
+
+    def rebuild(self):
+        if self.window.isVisible():
+            self.preferences()
+
+    def find_local(self):
+        self.ollama = providers.local_models() or ()
+        self.report.emit("", False)
+
+    def reported(self, message, error):
+        self.rebuild()
+        self.window.say(message, error)
+        self.refresh()
+
+    def model_page(self):
+        content = QWidget()
+        layout = stack(content, 4, 8, 12)
+        chosen = self.settings.provider
+        pick = row(spacing=6)
+        for name, info in PROVIDERS.items():
+            pick.addWidget(
+                button(
+                    info["name"],
+                    partial(self.choose, name),
+                    role="chosen" if name == chosen else "soft",
+                    width=0,
+                    height=34,
+                )
+            )
+        layout.addLayout(pick)
+        info = PROVIDERS[chosen]
+        rows = []
+        saved = bool(providers.key(chosen))
+        if chosen == "openrouter":
+            rows.append(
+                row(
+                    label("Connected" if saved else "Not connected", "good" if saved else "hint"),
+                    None,
+                    button(
+                        "Sign in with OpenRouter",
+                        self.sign_in,
+                        role="soft" if saved else "primary",
+                        width=0,
+                        height=32,
+                    ),
+                )
+            )
+        if chosen == "custom":
+            base = QLineEdit(self.settings.base, placeholderText="https://api.openai.com/v1")
+            base.editingFinished.connect(lambda: self.setting("base", base.text().strip()))
+            rows.append(row(label("Endpoint", "hint"), base, spacing=12))
+        if chosen != "ollama":
+            secret = QLineEdit(
+                placeholderText="Saved in your keychain" if saved else "Paste an API key"
+            )
+            secret.setEchoMode(QLineEdit.Password)
+            save = button(
+                "Save", lambda: self.save_key(secret.text()), role="soft", width=0, height=32
+            )
+            secret.returnPressed.connect(save.click)
+            items = [label("API key", "hint"), secret, save]
+            if saved:
+                items.append(
+                    button("Remove", lambda: self.save_key(""), role="danger", width=0, height=32)
+                )
+            rows.append(row(*items, spacing=8))
+        model = QComboBox()
+        model.setEditable(True)
+        options = list(info["models"])
+        if chosen == "ollama" and self.ollama:
+            options = sorted(set(options) | set(self.ollama))
+        model.addItems(options)
+        model.setCurrentText(self.settings.models.get(chosen, ""))
+        model.lineEdit().setPlaceholderText("Model name")
+        model.currentTextChanged.connect(self.model)
+        rows.append(row(label("Model", "hint"), model, spacing=12))
+        if chosen == "openrouter":
+            hosts = QLineEdit(self.settings.hosts, placeholderText="Any host (default)")
+            hosts.setToolTip("Limit requests to these OpenRouter hosts, comma separated.")
+            hosts.editingFinished.connect(lambda: self.setting("hosts", hosts.text().strip()))
+            rows.append(row(label("Hosts", "hint"), hosts, spacing=12))
+        rows.append(
+            row(
+                label("", "hint"),
+                None,
+                button("Test speed", self.test, role="soft", width=0, height=32),
+            )
+        )
+        layout.addWidget(group(*rows))
+        notes = {
+            "openrouter": "One sign-in or key reaches fast vision models from OpenAI, Anthropic, "
+            "Google and others. Usage is billed to your OpenRouter credits.",
+            "anthropic": "Use an API key from the Claude Console. Anthropic does not let other "
+            "apps use a Claude subscription sign-in, so Glide does not offer one.",
+            "custom": "Any endpoint that speaks the OpenAI chat format with image input: OpenAI, "
+            "Groq, LM Studio, vLLM and similar. The key is optional for servers on this computer.",
+            "ollama": "Runs on this computer, so nothing leaves it. Install Ollama, then run "
+            "“ollama pull” for the model you pick. Expect seconds per look without a fast GPU."
+            + (
+                ""
+                if self.ollama is None
+                else "\nOllama is running."
+                if self.ollama
+                else "\nOllama is not running."
+            ),
+        }
+        layout.addWidget(label(notes[chosen], "hint", True))
+        if chosen != "ollama":
+            layout.addWidget(
+                label(
+                    "While a request runs, screenshots go to this provider. Keys are kept in the "
+                    "system keychain, never in Glide’s files.",
+                    "small",
+                    True,
+                )
+            )
+        layout.addStretch()
+        return content
+
+    def choose(self, name):
+        self.setting("provider", name)
+        self.preferences()
+
+    def setting(self, name, value):
+        setattr(self.settings, name, value)
+        self.store()
+        self.refresh()
+
+    def model(self, name):
+        self.settings.models[self.settings.provider] = name.strip()
+        self.store()
+
+    def save_key(self, value):
+        try:
+            if value and len(value.strip()) < 8:
+                raise Problem("That does not look like a key.")
+            providers.store_key(self.settings.provider, value.strip())
+            self.reported("Key saved in your keychain." if value else "Key removed.", False)
+        except Problem as exc:
+            self.window.say(str(exc), True)
+
+    def sign_in(self):
+        self.window.say("Finish signing in in your browser…")
+        self.signing = Event()
+
+        def work(stop):
+            try:
+                providers.sign_in(stop)
+                self.report.emit("Connected to OpenRouter.", False)
+            except Problem as exc:
+                self.report.emit(str(exc), True)
+            except Exception:
+                self.report.emit("Sign-in failed. Check your connection.", True)
+
+        background(work, self.signing)
+
+    def test(self):
+        self.window.say("Asking the model…")
+        settings = replace(self.settings, guide=False)
+
+        def work():
+            frame = np.full((720, 1280, 3), 245, np.uint8)
+            started = perf_counter()
+            try:
+                lines = providers.stream(
+                    frame, 'Reply with exactly: done "ready"', [], [], settings, Event()
+                )
+                first = next(lines, None)
+                took = perf_counter() - started
+                lines.close()
+                if first is None:
+                    raise Problem("The model returned nothing.")
+                self.report.emit(f"First command after {took * 1000:.0f} ms.", False)
+            except Problem as exc:
+                self.report.emit(str(exc), True)
+
+        background(work)
+
+    def voice_page(self):
+        content = QWidget()
+        layout = stack(content, 4, 8, 12)
+        installed = voice.available()
+        wake = QCheckBox("Listen for “Hey Glide”")
+        wake.setChecked(self.settings.wake)
+        wake.setEnabled(installed)
+        wake.toggled.connect(self.wake)
+        layout.addWidget(
+            group(
+                row(
+                    label("English voice pack", ""),
+                    None,
+                    label("Installed", "good") if installed else label("74 MB", "hint"),
+                    button(
+                        "Repair" if installed else "Download",
+                        self.download,
+                        role="soft" if installed else "primary",
+                        width=0,
+                        height=32,
+                    ),
+                ),
+                wake,
+            )
+        )
+        layout.addWidget(
+            label(
+                "Speech is recognised on this computer and no audio is sent anywhere. With the "
+                "wake phrase on, the microphone stays open and only words after “Hey Glide” are "
+                "used. Without it, tap the right Option key or the microphone to talk.",
+                "hint",
+                True,
+            )
+        )
+        layout.addStretch()
+        return content
+
+    def wake(self, value):
+        self.setting("wake", value)
+        self.awake = self.once = False
+        if value:
+            self.listen()
+        else:
+            self.end_voice()
+
+    def control_page(self):
+        content = QWidget()
+        layout = stack(content, 4, 8, 12)
+        speed = row(label("Pointer", ""), None)
+        for text, value in [("Instant", 0), ("Swift", 0.12), ("Gentle", 0.38)]:
+            speed.addWidget(
+                button(
+                    text,
+                    partial(self.option, "speed", value),
+                    role="chosen" if value == self.settings.speed else "soft",
+                    width=0,
+                    height=32,
+                )
+            )
+        confirm = row(label("Ask before", ""), None)
+        for text, value in [("Risky steps", "risky"), ("Every step", "all")]:
+            confirm.addWidget(
+                button(
+                    text,
+                    partial(self.option, "confirm", value),
+                    role="chosen" if value == self.settings.confirm else "soft",
+                    width=0,
+                    height=32,
+                )
+            )
+        guide = QCheckBox("Guide me instead: point and explain, never click or type")
+        guide.setChecked(self.settings.guide)
+        guide.toggled.connect(partial(self.setting, "guide"))
+        layout.addWidget(group(speed, confirm, guide))
+        layout.addWidget(
+            label(
+                "Risky steps are clicks on things like Send, Pay, Delete or Install. Glide never "
+                "types passwords or payment details; it hands those to you.",
+                "hint",
+                True,
+            )
+        )
+        rules = QLineEdit(self.settings.rules, maxLength=500)
+        rules.setPlaceholderText("For example: always use Safari, reply in British English")
+        rules.editingFinished.connect(lambda: self.setting("rules", rules.text().strip()))
+        layout.addWidget(group(label("Standing instructions", ""), rules))
+        keys = [
+            ("Control + Option + Space", "Open or minimise Glide"),
+            ("Tap right Option", "Start or stop talking"),
+            ("Esc twice", "Stop everything"),
+            ("Move the mouse or type", "Take over from Glide"),
+        ]
+        if sys.platform != "darwin":
+            keys = [(k.replace("Option", "Alt"), v) for k, v in keys]
+        layout.addWidget(group(*[row(label(k, ""), None, label(v, "hint")) for k, v in keys]))
+        if sys.platform == "darwin":
+            layout.addWidget(
+                button(
+                    "Allow Screen Recording and Accessibility…",
+                    self.access,
+                    role="soft",
+                    width=0,
+                    height=34,
+                )
+            )
+        layout.addStretch()
+        return content
+
+    def option(self, name, value):
+        self.setting(name, value)
+        self.preferences()
+
+    def access(self):
+        desktop.permissions(True)
+        self.window.say("After changing Mac permissions, quit and reopen Glide.")
+
+    def echo_page(self):
+        content = QWidget()
+        layout = stack(content, 4, 8, 12)
+        layout.addWidget(
+            label(
+                "Teach Glide a routine once and replay it by name. Echo finds each target again "
+                "after windows move, and asks for new text every time instead of saving yours.",
+                "hint",
+                True,
+            )
+        )
+        try:
+            library = load_library()
+        except Problem as exc:
+            layout.addWidget(label(str(exc), "error", True))
+            library = {}
+        recording = self.recording is not None
+        rows = [
+            row(
+                label(
+                    f"Recording   ·   {len(self.recording)} steps" if recording else "New Echo", ""
+                ),
+                None,
+                button(
+                    "Discard" if recording else "Start teaching",
+                    self.teach,
+                    role="soft",
+                    width=0,
+                    height=32,
+                ),
+            )
+        ]
+        if recording and self.recording:
+            name = QLineEdit(placeholderText="Name this Echo", maxLength=48)
+            save = button(
+                "Save",
+                lambda: self.save_echo(name.text(), self.recording),
+                role="primary",
+                width=0,
+                height=32,
+            )
+            rows.append(row(name, save, spacing=8))
+            rows.append(
+                label(
+                    "Saving keeps small grey crops of each target, which can include nearby text.",
+                    "small",
+                    True,
+                )
+            )
+        layout.addWidget(group(*rows))
+        if library:
+            layout.addWidget(
+                group(
+                    *[
+                        row(
+                            label(name, "", True),
+                            None,
+                            label(f"{len(steps)} steps", "small"),
+                            button("", partial(self.play, name), "play", tip="Run"),
+                            button("", partial(self.delete_echo, name), "trash", tip="Delete"),
+                        )
+                        for name, steps in library.items()
+                    ]
+                )
+            )
+        layout.addStretch()
+        return content
+
+    def teach(self):
+        self.recording = [] if self.recording is None else None
+        self.preferences()
+        if self.recording is not None:
+            self.window.say("Teaching. Ask Glide to do each step, then come back here to save.")
+
+    def play(self, name):
+        self.window.hide()
+        self.start("Echo " + name)
+
+    def save_echo(self, name, steps):
+        try:
+            data = load_library()
+            name = name.strip()
+            if not name or name.casefold() in {key.casefold() for key in data}:
+                raise Problem("Give this Echo a unique name.")
+            data[name] = steps
+            save_library(data)
+            self.recording = None
+            self.preferences()
+        except (OSError, Problem):
+            self.window.say("Use a unique name and check local storage.", True)
+
+    def delete_echo(self, name):
+        try:
+            data = load_library()
+            data.pop(name, None)
+            save_library(data)
+            self.preferences()
+        except (OSError, Problem):
+            self.window.say("Could not remove this Echo.", True)
+
+    def history_page(self):
+        content = QWidget()
+        layout = stack(content, 4, 8, 12)
+        if not self.session:
+            layout.addWidget(label("Requests and replies appear here until you quit.", "hint"))
+        else:
+            layout.addLayout(row(None, button("Clear", self.reset, "trash", "soft", 0, 32)))
+        for prompt, answer in reversed(self.session):
+            layout.addWidget(group(label(prompt, "", True), label(answer, "hint", True)))
+        layout.addStretch()
+        return content
+
+    def reset(self):
+        self.session.clear()
+        self.preferences()
+
+    # ---- voice ----------------------------------------------------------------------------
+
+    def download(self):
+        if self.installing:
+            return
+        self.window.say("Starting download…")
+        self.installing = Event()
+        background(self.fetch, self.installing)
+
+    def fetch(self, stop):
+        try:
+            voice.install(lambda m: self.transfer.emit(stop, m, False, False), stop)
+            self.transfer.emit(stop, "Voice pack installed.", True, False)
+        except Exception:
+            self.transfer.emit(
+                stop, "Download failed. Check your connection and storage.", True, True
+            )
+
+    def progress(self, stop, text, done, error):
+        if self.installing is not stop:
+            return
+        if done:
+            self.installing = None
+            self.rebuild()
+        self.window.say(text, error)
+
+    def microphone(self):
+        """The mic button and the right Option tap: talk until toggled off."""
+        if self.mic and (self.awake or self.once):
+            self.awake = self.once = False
+            if not self.settings.wake:
+                self.end_voice()
+            self.refresh()
+            return
+        if not voice.available():
+            self.preferences()
+            self.window.tabs.setCurrentIndex(1)
+            self.window.say("Download the voice pack to talk to Glide.")
+            return
+        self.awake = True
+        self.bar.expand()
+        self.listen()
+
+    def listen(self):
+        if not self.mic:
+            self.mic = Event()
+            background(self.audio, self.mic)
+        self.refresh()
+
+    def audio(self, stop):
+        def emit(text, final):
+            self.voice_update.emit(stop, text, final)
+
+        try:
+            if self.recognizer is None:
+                self.recognizer = voice.load()
+            if not stop.is_set():
+                voice.listen(self.recognizer, emit, lambda v: self.volume.emit(stop, v), stop)
+        except Exception:
+            emit("", True)
+
+    def end_voice(self):
+        if self.mic:
+            self.mic.set()
+            self.mic = None
+        self.awake = self.once = False
+        self.refresh()
+
+    def level(self, stop, value):
+        if stop is self.mic and (self.awake or self.once):
+            self.bar.orb.level = value
+
+    def speech(self, stop, text, final):
+        if stop is not self.mic:
+            return
+        if not text:
+            self.end_voice()
+            self.bar.say("Check microphone access and the voice pack.", True)
+            return
+        if not (self.awake or self.once):
+            # Wake mode: ignore everything that does not start with the phrase.
+            command = voice.wake(text)
+            if command is None:
+                return
+            self.bar.expand()
+            self.placeholder(command or "Listening…")
+            if not final:
+                return
+            if not command:
+                self.once = True
+                self.refresh()
+                return
+            text = command
+        if text in STOP_WORDS:
+            self.stop()
+        elif final:
+            self.once = False
+            if self.pending and self.pending.kind == "input":
+                self.pending.value = text
+                self.approve()
+            else:
+                self.start(text)
+        else:
+            self.placeholder(text)
+
+
+def main():
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(-4)
+    app = QApplication(sys.argv)
+    app.setQuitOnLastWindowClosed(False)
+    app.setApplicationName("Glide")
+    app.setWindowIcon(QIcon(brand(128)))
+    font = QFont()
+    font.setFamilies(["SF Pro Text", "Inter", "Helvetica Neue", "Segoe UI", "DejaVu Sans"])
+    app.setFont(font)
+    app.setStyleSheet(STYLE)
+    controller = Controller()
+    app.aboutToQuit.connect(controller.stop)
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

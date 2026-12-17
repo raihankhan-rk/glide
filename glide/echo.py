@@ -12,7 +12,7 @@ from platformdirs import user_data_path
 
 from .actions import Action, POINTER, Problem
 
-DATA = user_data_path("Kestrel", appauthor=False)
+DATA = user_data_path("Glide", appauthor=False)
 
 
 def write_local(path: Path, value):

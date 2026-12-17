@@ -4,6 +4,7 @@ import math
 import os
 import re
 import sys
+import threading
 import time
 
 import cv2
@@ -168,12 +169,41 @@ def primary(source):
     return next((m for m in source.monitors[1:] if m["top"] == m["left"] == 0), source.monitors[1])
 
 
+_local = threading.local()
+
+
+def screen():
+    """One capture handle per thread; opening a new one costs more than the grab itself."""
+    if not hasattr(_local, "source"):
+        _local.source = mss.mss()
+        _local.monitor = primary(_local.source)
+    return _local.source, _local.monitor
+
+
 def capture():
     if not permissions()[1]:
-        raise Problem("Enable Screen Recording for Kestrel, then relaunch.")
-    with mss.mss() as source:
-        frame = np.asarray(source.grab(primary(source)))
-    return cv2.cvtColor(frame, cv2.COLOR_BGRA2BGR)
+        raise Problem("Enable Screen Recording for Glide, then relaunch.")
+    source, monitor = screen()
+    return cv2.cvtColor(np.asarray(source.grab(monitor)), cv2.COLOR_BGRA2BGR)
+
+
+def pin(widget, hide_from_capture=True):
+    """Keep a window above the menu bar on every Space, and out of Glide's own screenshots."""
+    if sys.platform != "darwin":
+        return
+    import AppKit
+    import objc
+
+    view = objc.objc_object(c_void_p=int(widget.winId()))
+    window = view.window()
+    window.setLevel_(AppKit.NSStatusWindowLevel)
+    window.setCollectionBehavior_(
+        AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces
+        | AppKit.NSWindowCollectionBehaviorStationary
+        | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary
+    )
+    if hide_from_capture:
+        window.setSharingType_(AppKit.NSWindowSharingNone)
 
 
 class Desktop:
@@ -187,8 +217,7 @@ class Desktop:
         self.writing = False
 
     def here(self, kind):
-        with mss.mss() as source:
-            m = primary(source)
+        m = screen()[1]
         x, y = self.mouse.position
         return Action(
             kind,
@@ -219,6 +248,56 @@ class Desktop:
             if math.dist(self.mouse.position, dest) > 14:
                 raise Problem("Pointer moved. You have control.")
 
+    def chase(self, action, stop, progress, limit=45):
+        """Click look-alike targets as they appear, with no model in the loop."""
+        source, monitor = screen()
+
+        def grab():
+            return np.asarray(source.grab(monitor))[:, :, :3]
+
+        frame = grab()
+        h, w = frame.shape[:2]
+        x, y = round(action.x * (w - 1) / 1000), round(action.y * (h - 1) / 1000)
+        sample = np.median(frame[max(y - 2, 0) : y + 3, max(x - 2, 0) : x + 3], axis=(0, 1))
+        low = np.clip(sample - 26, 0, 255).astype(np.uint8)
+        high = np.clip(sample + 26, 0, 255).astype(np.uint8)
+
+        def targets(image):
+            mask = cv2.inRange(image, low, high)
+            count, _, stats, centres = cv2.connectedComponentsWithStats(mask, connectivity=4)
+            return mask, [(stats[i, cv2.CC_STAT_AREA], centres[i]) for i in range(1, count)]
+
+        mask, found = targets(frame)
+        if not found or cv2.countNonZero(mask) > 0.04 * h * w:
+            raise Problem("That target does not stand out enough to chase.")
+        smallest = 0.35 * max(area for area, _ in found)
+        sx, sy = monitor["width"] / w, monitor["height"] / h
+        hits, last, clicked = 0, None, 0.0
+        start = seen = time.perf_counter()
+        while not stop.is_set() and time.perf_counter() - start < limit and hits < 5000:
+            if last and math.dist(self.mouse.position, last) > 36:
+                raise Problem("You moved the pointer, so I stopped.")
+            now = time.perf_counter()
+            best = None
+            for area, (cx, cy) in targets(grab())[1]:
+                point = (round(cx * sx) + monitor["left"], round(cy * sy) + monitor["top"])
+                # The app may not have redrawn since the last click; give it a moment.
+                stale = last and math.dist(point, last) < 6 and now - clicked < 0.12
+                if area >= smallest and not stale and (best is None or area > best[0]):
+                    best = (area, point)
+            if best:
+                self.mouse.position = last = best[1]
+                self.mouse.click(self.buttons.left)
+                hits += 1
+                clicked = seen = time.perf_counter()
+                if hits % 25 == 0:
+                    progress(hits)
+            elif now - seen > 1.5:
+                break
+            else:
+                time.sleep(0.002)
+        return hits
+
     def shortcut(self, keys, stop):
         held = []
         try:
@@ -239,12 +318,11 @@ class Desktop:
             open_app(action.text)
             return
         if not permissions()[0]:
-            raise Problem("Allow Accessibility access for Kestrel, then relaunch.")
+            raise Problem("Allow Accessibility access for Glide, then relaunch.")
         if sys.platform in ("darwin", "win32") and not foreground():
             raise Problem("Select the app to control and try again.")
         if action.kind in POINTER:
-            with mss.mss() as source:
-                monitor = primary(source)
+            monitor = screen()[1]
 
             def pixel(x, y):
                 return (
@@ -278,17 +356,24 @@ class Desktop:
                 self.writing = False
 
 
-def shortcuts(summon, cancel, takeover):
-    """Only shortcut state is retained. Ordinary keys can interrupt an active plan."""
+def shortcuts(summon, cancel, takeover, talk):
+    """Only shortcut state is retained. Ordinary keys can interrupt an active plan.
+
+    Control + Option/Alt + Space opens Glide. A lone tap of the right Option/Alt key starts or
+    stops listening. Escape twice within a second stops everything.
+    """
     from pynput.keyboard import Key, Listener
 
-    modifiers = {Key.ctrl, Key.ctrl_l, Key.ctrl_r, Key.alt, Key.alt_l, Key.alt_r}
+    control = {Key.ctrl, Key.ctrl_l, Key.ctrl_r}
+    option = {Key.alt, Key.alt_l, Key.alt_r, Key.alt_gr}
     held = set()
     last_escape = 0
+    lone = False
 
     def press(key):
-        nonlocal last_escape
-        if key in modifiers:
+        nonlocal last_escape, lone
+        lone = key in (Key.alt_r, Key.alt_gr) and not held
+        if key in control | option:
             held.add(key)
         elif key == Key.esc:
             now = time.monotonic()
@@ -297,15 +382,18 @@ def shortcuts(summon, cancel, takeover):
                 last_escape = 0
             else:
                 last_escape = now
-        elif (
-            key == Key.space
-            and held.intersection({Key.ctrl, Key.ctrl_l, Key.ctrl_r})
-            and held.intersection({Key.alt, Key.alt_l, Key.alt_r})
-        ):
+        elif key == Key.space and held & control and held & option:
             summon()
         else:
             takeover()
 
-    listener = Listener(on_press=press, on_release=lambda key: held.discard(key))
+    def release(key):
+        nonlocal lone
+        held.discard(key)
+        if lone and key in (Key.alt_r, Key.alt_gr):
+            talk()
+        lone = False
+
+    listener = Listener(on_press=press, on_release=release)
     listener.start()
     return listener

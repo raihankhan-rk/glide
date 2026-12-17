@@ -1,0 +1,229 @@
+"""One cancellable task at a time. Commands run as the model streams them."""
+
+from dataclasses import dataclass, field
+from math import dist
+from threading import Event, Lock
+
+import cv2
+
+from . import desktop, providers
+from .actions import Action, MARKS, POINTER, Problem, reflex
+from .echo import Step, canvas, patch
+
+# A steered run must wait for an interrupted drag or chord to release its inputs.
+_input_lock = Lock()
+QUIET = ("status", "acted", "say")
+
+
+@dataclass
+class Settings:
+    provider: str = "openrouter"
+    models: dict = field(
+        default_factory=lambda: {
+            k: (v["models"] or ("",))[0] for k, v in providers.PROVIDERS.items()
+        }
+    )
+    base: str = ""
+    hosts: str = ""
+    speed: float = 0
+    guide: bool = False
+    confirm: str = "risky"
+    rules: str = ""
+    wake: bool = False
+
+
+@dataclass
+class Notice:
+    kind: str
+    message: str = ""
+    action: Action | None = None
+    ready: Event = field(default_factory=Event)
+    value: str = ""
+
+
+def stable(before, after, action):
+    if before.shape != after.shape:
+        return False
+    if action.kind in POINTER:
+        a, b = canvas(before), canvas(after)
+        points = [(action.x, action.y)]
+        if action.kind == "drag":
+            points.append((action.x2, action.y2))
+        for point in points:
+            if cv2.absdiff(patch(a, *point)[0], patch(b, *point)[0]).mean() > 15:
+                return False
+    else:
+        size = (160, 100)
+        if cv2.absdiff(cv2.resize(before, size), cv2.resize(after, size)).mean() > 9:
+            return False
+    return True
+
+
+class Run:
+    def __init__(self, device, settings, notify, history=None, teach=False):
+        self.device = device
+        self.settings = settings
+        self.notify = notify
+        self.history = list(history or [])
+        self.teach = teach
+        self.stop = Event()
+        self.steps = []
+        self.busy = False
+        self.watch = None
+        self.target = None
+        self.prompt = ""
+        self.marked = False
+        self.count = 0
+
+    def signal(self, kind, message="", action=None):
+        """Status updates do not wait for the interface; decisions and drawings do."""
+        self.check()
+        event = Notice(kind, message, action)
+        self.notify(event)
+        if kind in QUIET:
+            return ""
+        while not event.ready.wait(0.03):
+            self.check()
+        self.check()
+        return event.value
+
+    def check(self):
+        if self.stop.is_set():
+            raise Problem("Stopped.")
+
+    def see(self):
+        if self.marked:
+            self.signal("clear")
+            self.marked = False
+            if self.stop.wait(0.034):
+                self.check()
+        return desktop.capture()
+
+    def guard(self):
+        """The user's hand on the mouse always wins."""
+        if self.watch is not None and dist(self.device.mouse.position, self.watch) > 36:
+            self.stop.set()
+            raise Problem("You moved the pointer, so I stopped.")
+
+    def operate(self, action, frame, *, direct=False, replay=False):
+        self.check()
+        if action.kind in ("ask", "done"):
+            return action.text or "Done"
+        if action.kind == "say":
+            self.signal("say", action.text)
+            return None
+        if action.kind == "wait":
+            self.stop.wait(0.4)
+            self.check()
+            return None
+        if self.settings.guide or action.kind in MARKS:
+            if action.kind in (*POINTER, *MARKS):
+                self.signal("mark", action.describe(), action)
+                self.marked = True
+            if replay:
+                self.signal("next", action.describe(), action)
+                return None
+            return action.describe() if self.settings.guide else None
+        scroll_origin = self.device.mouse.position if action.kind == "scroll" else None
+        if replay and action.kind == "type":
+            action = Action("type", self.signal("input", "What should I type?"))
+        elif action.review(self.settings.confirm, direct):
+            self.signal("approve", action.describe(), action)
+            self.marked = True
+            self.watch = None
+        if self.teach and action.kind in POINTER:
+            self.stop.wait(0.15)
+            frame = self.see()
+        elif frame is not None:
+            if not stable(frame, self.see(), action):
+                raise Problem("The screen changed. Try again on the new view.")
+        elif self.marked:
+            self.see()
+        self.check()
+        self.guard()
+        self.busy = True
+        try:
+            with _input_lock:
+                self.check()
+                if scroll_origin and not direct:
+                    self.device.move(scroll_origin, self.settings.speed, self.stop)
+                if action.kind == "chase":
+                    self.count += self.device.chase(
+                        action, self.stop, lambda n: self.signal("status", f"{n} clicks")
+                    )
+                else:
+                    self.device.act(action, self.settings.speed, self.stop)
+                    self.count += 1
+        finally:
+            self.watch = self.device.mouse.position
+            self.busy = False
+        self.check()
+        if self.teach:
+            self.steps.append(Step.learn(action, frame))
+        self.signal("acted", action.describe())
+        return None
+
+    def execute(self, prompt, routine=None):
+        self.watch = self.device.mouse.position
+        if routine:
+            for i, step in enumerate(routine):
+                self.signal("status", f"Echo   ·   {i + 1} of {len(routine)}")
+                frame = self.see() if step.anchors else None
+                self.operate(step.resolve(frame), None, replay=True)
+                self.stop.wait(0.18)
+            self.check()
+            return "Walkthrough finished" if self.settings.guide else "Echo finished"
+        command = prompt.lower().rstrip(".!")
+        if command in ("click here", "double click here", "right click here", "circle here"):
+            self.watch = None
+            action = self.device.here(command.removesuffix(" here").replace(" ", "_"))
+        else:
+            action = reflex(prompt)
+        if action:
+            reply = self.operate(action, None, direct=True)
+            return reply or action.kind.replace("_", " ").capitalize() + " complete"
+        done, previous, strikes = [], None, 0
+        for turn in range(30):
+            frame = self.see()
+            self.watch = self.device.mouse.position
+            self.signal("status", "Looking" if not turn else "Checking")
+            if not turn:
+                action = desktop.color_command(frame, prompt) or desktop.label_command(
+                    frame, prompt
+                )
+                if action:
+                    return self.operate(action, frame) or action.describe()
+            batch, junk = [], False
+            lines = providers.stream(frame, prompt, self.history, done, self.settings, self.stop)
+            try:
+                for line in lines:
+                    self.guard()
+                    try:
+                        action = Action.line(line)
+                    except Problem:
+                        # Prose or a malformed line ends this look; nothing after it is trusted.
+                        done.append(f"(ignored, not a command: {line[:80]})")
+                        junk = True
+                        break
+                    # Only the first command is checked against the screenshot it was planned on;
+                    # later ones in the same look land on a screen the earlier ones changed.
+                    reply = self.operate(action, None if batch else frame)
+                    if reply:
+                        return reply
+                    batch.append(action.command())
+                    done.append(batch[-1])
+                    if len(batch) >= 60:
+                        break
+            finally:
+                lines.close()
+            self.check()
+            if not batch:
+                strikes += 1
+                if not junk or strikes > 1:
+                    raise Problem("No usable answer from the model. Try rephrasing.")
+            if batch and batch == previous:
+                raise Problem("This step keeps repeating. Give me a different direction.")
+            previous = batch
+            # Let the app redraw before the next look.
+            self.stop.wait(0.5 if any(b.startswith("open") for b in batch) else 0.12)
+        raise Problem("Reached 30 looks. Check progress before continuing.")
