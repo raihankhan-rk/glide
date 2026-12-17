@@ -495,6 +495,8 @@ class Controller(QObject):
         if name != self.settings.provider:
             # Earlier requests stay with the provider that saw them.
             self.session.clear()
+        if name == "ollama":
+            self.ollama = None
         self.setting("provider", name)
         self.preferences()
 
