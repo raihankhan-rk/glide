@@ -829,6 +829,21 @@ def test_home_pauses_glide_and_live_voice_runs_through_review(monkeypatch):
     controller.on_live(session, "next", None)
     controller.on_live(session, "next", None)
     assert [job.ident for job in served] == ["id", "two"]
+    # Stop drops what is queued and tells the model; the quiet timeout ends the session
+    # without taking another task's approval bubble away.
+    answered = []
+    session.answer = lambda *a: answered.append(a[0])
+    controller.task = SimpleNamespace(job=served[0], stop=Event(), busy=False, watch=None)
+    controller.calls = [("four", ["wait"], None)]
+    controller.cancel()
+    assert controller.calls == [] and answered == ["four"]
+    controller.task = SimpleNamespace(job=None, busy=True, watch=None)
+    controller.pending, controller.heard_at = SimpleNamespace(kind="approve"), -1000.0
+    controller.bar.say("Click Send?", approve="Approve")
+    controller.track()
+    assert controller.stream is None and controller.bar.text.text() == "Click Send?"
+    controller.task = controller.pending = None
+    controller.stream = session
     # Ending the session stops its unfinished step; talking to a paused Glide resumes it.
     stopped = []
     with monkeypatch.context() as patch:

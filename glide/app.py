@@ -174,12 +174,12 @@ class Controller(QObject):
                 self.bar.say("Your phone is connected to Glide.")
             self.rebuild()
         # A forgotten live session would keep sending the microphone and screen to Google.
-        # Only a live step's own approval counts as quiet; other tasks keep theirs.
-        waiting = self.pending is not None and hasattr(self.task and self.task.job, "ident")
-        quiet = not self.task or waiting
+        quiet = not self.task or self.pending is not None
         if self.stream and quiet and monotonic() - self.heard_at > QUIET:
             self.end_live()
-            self.bar.say(f"Live voice ended after {QUIET} seconds of quiet.")
+            # Another task's approval may still be showing; leave its bubble alone.
+            if self.pending is None:
+                self.bar.say(f"Live voice ended after {QUIET} seconds of quiet.")
         task = self.task
         if task and task.watch is not None and not task.busy:
             from math import dist
@@ -225,6 +225,10 @@ class Controller(QObject):
                 self.task.job.settle("Stopped by the user or by a newer request.", True)
             self.task = None
             self.bar.say("Stopped.")
+            # Stopping a live step also drops the ones queued behind it.
+            calls, self.calls = self.calls, []
+            for call in calls if self.stream else ():
+                background(self.stream.answer, call[0], "Stopped by the user.", True)
         self.pending = None
         self.refresh()
 
@@ -545,7 +549,9 @@ class Controller(QObject):
             self.calls = [call for call in self.calls if call[0] not in value]
             job = self.task and self.task.job
             if job and getattr(job, "ident", None) in value:
+                calls, self.calls = self.calls, []  # the model's other calls still stand
                 self.cancel()
+                self.calls = calls
         elif kind == "error":
             self.end_live()
             self.bar.expand()
