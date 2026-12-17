@@ -29,7 +29,7 @@ if mac:
         info_plist={
             "NSMicrophoneUsageDescription": "Transcribe spoken requests on this Mac while listening.",
             "NSHighResolutionCapable": True,
-            "CFBundleShortVersionString": "0.3.0",
+            "CFBundleShortVersionString": "0.4.0",
             "CFBundleVersion": "1",
         },
     )

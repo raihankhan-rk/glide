@@ -8,7 +8,7 @@ from threading import Event, Thread
 from time import monotonic, perf_counter
 
 import numpy as np
-from PySide6.QtCore import QObject, Qt, QTimer, Signal
+from PySide6.QtCore import QMetaObject, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QFont
 from PySide6.QtWidgets import (
     QApplication,
@@ -76,10 +76,12 @@ class Controller(QObject):
     report = Signal(str, bool)
     transfer = Signal(object, str, bool, bool)
     remote = Signal(str, str)
+    agent = Signal(object)
 
-    def __init__(self):
+    def __init__(self, served=False):
         super().__init__()
         self.settings = read_settings()
+        self.agent.connect(self.serve)
         self.session = []
         self.draft = ""
         self.recording = None
@@ -129,7 +131,9 @@ class Controller(QObject):
             self.listener = desktop.shortcuts(
                 self.show_bar.emit, self.stop_all.emit, self.takeover, self.talk.emit
             )
-        if not providers.ready(self.settings):
+        if served:
+            pass  # a coding agent is the model; nothing has to be chosen first
+        elif not providers.ready(self.settings):
             self.summon()
             self.bar.say("Choose a model to get started.", approve="")
             self.preferences()
@@ -189,6 +193,8 @@ class Controller(QObject):
         self.overlay.hide()
         if self.task:
             self.task.stop.set()
+            if self.task.job:
+                self.task.job.settle("Stopped by the user or by a newer request.", True)
             self.task = None
             self.bar.say("Stopped.")
         self.pending = None
@@ -254,12 +260,22 @@ class Controller(QObject):
 
     # ---- running a request ----------------------------------------------------------------
 
-    def start(self, prompt, routine=None):
+    def serve(self, job):
+        """A coding agent asked for something. Runs on the main thread."""
+        self.window.hide()
+        before = self.task
+        self.start(job.prompt, script=job.script)
+        if self.task and self.task is not before:
+            self.task.job = job
+        else:
+            job.settle(self.bar.text.text() or "Could not start.", True)
+
+    def start(self, prompt, routine=None, script=None):
         started = monotonic()
         if prompt.casefold() in STOP_WORDS:
             self.cancel()
             return
-        if routine is None and prompt.lower().startswith("echo "):
+        if routine is None and not script and prompt.lower().startswith("echo "):
             try:
                 library = load_library()
                 routine = next(
@@ -303,21 +319,22 @@ class Controller(QObject):
         self.refresh()
         self.placeholder(prompt)
         QTimer.singleShot(
-            80 if sys.platform in ("darwin", "win32") else 0, partial(self.launch, task, routine)
+            80 if sys.platform in ("darwin", "win32") else 0,
+            partial(self.launch, task, routine, script),
         )
 
-    def launch(self, task, routine):
+    def launch(self, task, routine, script=None):
         if self.task is not task:
             return
         if task.target and not task.settings.guide and desktop.foreground() != task.target:
             self.finish(task, "Couldn’t focus the last app. Click it, then ask again.", True)
             return
         task.target = desktop.foreground()
-        background(self.run, task, routine)
+        background(self.run, task, routine, script)
 
-    def run(self, task, routine):
+    def run(self, task, routine, script=None):
         try:
-            reply = task.execute(task.prompt, routine)
+            reply = task.execute(task.prompt, routine, script)
             self.done.emit(task, reply, False)
         except Problem as exc:
             self.done.emit(task, str(exc), True)
@@ -383,12 +400,15 @@ class Controller(QObject):
         if self.task is not task:
             return
         self.task = self.pending = None
+        if task.job:
+            task.job.settle(message, error)
         if error:
             self.overlay.hide()
         elif self.recording is not None:
             self.recording.extend(task.steps)
             self.rebuild()
-        self.session = (self.session + [(task.prompt, message, seen_by(task.settings))])[-30:]
+        if not (task.job and task.job.script):
+            self.session = (self.session + [(task.prompt, message, seen_by(task.settings))])[-30:]
         seconds = monotonic() - task.started
         took = f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.1f} s"
         if task.count:
@@ -1094,6 +1114,10 @@ class Controller(QObject):
 
 
 def main():
+    served = sys.argv[1:2] == ["mcp"]
+    if served:
+        # stdout carries the protocol; anything else printed must not land in it.
+        wire, sys.stdout = sys.stdout, sys.stderr
     if sys.platform == "win32":
         import ctypes
 
@@ -1108,7 +1132,23 @@ def main():
     font.setFamilies([".AppleSystemUIFont", "Inter", "Helvetica Neue", "Segoe UI", "DejaVu Sans"])
     app.setFont(font)
     app.setStyleSheet(STYLE)
-    controller = Controller()
+    controller = Controller(served)
+    if served:
+        from .mcp import Server
+
+        server = Server(
+            controller.agent.emit,
+            controller.stop_all.emit,
+            lambda: providers.ready(controller.settings),
+            sink=wire,
+        )
+
+        def listen():
+            server.serve()
+            # The agent closed the connection.
+            QMetaObject.invokeMethod(app, "quit", Qt.QueuedConnection)
+
+        background(listen)
     app.aboutToQuit.connect(controller.stop)
     app.aboutToQuit.connect(controller.hang)
     sys.exit(app.exec())

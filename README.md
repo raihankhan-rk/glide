@@ -107,6 +107,29 @@ then changes; a paired phone holds its own key and Glide stores only the key's h
 unpairs every phone. The computer has to be awake and unlocked; on macOS Glide keeps it awake
 while calls are on.
 
+### Drive Glide from Claude Code, Codex or Cursor
+
+`glide mcp` makes Glide a [Model Context Protocol](https://modelcontextprotocol.io) server, so a
+coding agent you already pay for can see and use your desktop with no extra API key. Quit any
+other running Glide first, then add this to the agent's MCP settings (`.mcp.json` for Claude
+Code, `.cursor/mcp.json` for Cursor):
+
+```json
+{ "mcpServers": { "glide": { "command": "uv", "args": ["run", "--locked", "--no-dev", "--directory", "/path/to/glide", "python", "launch.py", "mcp"] } } }
+```
+
+With the built app, use `/Applications/Glide.app/Contents/MacOS/Glide` with `["mcp"]` instead.
+
+| Tool | Does |
+| --- | --- |
+| `glide_see` | Screenshot of the main display |
+| `glide_act` | Runs a batch of Glide commands (click, type, key, scroll, drag, open, marks) and returns a fresh screenshot |
+| `glide_do` | Hands a whole task to the model chosen in Glide's Settings |
+| `glide_stop` | Stops the run and releases the mouse and keyboard |
+
+Agent commands go through the same checks as Glide's own model: risky clicks wait for Approve
+on the pill, moving the mouse stops the run, and no tool can approve for you.
+
 | Shortcut | Does |
 | --- | --- |
 | Control + Option + Space | Open or minimise Glide |
@@ -136,13 +159,14 @@ A model can still click the wrong thing. Watch it, especially before anything is
 
 | Area | State |
 | --- | --- |
-| Engine, providers, benchmark, 43 tests | Run on Linux and macOS |
+| Engine, providers, benchmark, 47 tests | Run on Linux and macOS |
 | Pill, bubbles, settings, drawing layer | Run on Linux under a virtual display |
 | OpenRouter sign-in | Flow tested against a local stand-in, not against openrouter.ai |
 | Claude and OpenRouter requests | Request format follows their docs; not run with a real key |
 | macOS: pill across Spaces, hiding from capture, permissions, shortcuts, pointer, Keychain, `Glide.app` build | Run on a macOS arm64 VM against a local stand-in model |
 | macOS: live microphone, a real Retina display, a hosted model | Not run |
 | Call Glide: pairing, live screen, text, voice, approvals | Run on Linux and on macOS with a phone-sized Chrome, on the local address and through a real Cloudflare tunnel; voice with Chrome's fake microphone. Not run on a real phone. |
+| MCP server | Run on Linux with a scripted client: 8 clicks plus the follow-up screenshot in 225 ms. Not run with a real coding agent or on macOS. |
 | Windows | Written, not run |
 | Wake phrase | Works on synthetic voices in testing; not tried with a live microphone |
 | Skydive's separate cursor and speaking mid-sentence | Not implemented. Glide moves your pointer and acts when you pause. |

@@ -567,3 +567,72 @@ def test_call_server_frees_the_slot_when_a_worker_cannot_start(monkeypatch):
         assert server.room.acquire(blocking=False)
     finally:
         server.server_close()
+
+
+def test_mcp_server_lists_tools_runs_commands_and_refuses_bad_ones(monkeypatch):
+    from io import StringIO
+
+    from glide import mcp
+
+    monkeypatch.setattr(mcp, "picture", lambda: {"type": "image", "data": "", "mimeType": "x"})
+    jobs, stops = [], []
+
+    def submit(job):
+        jobs.append(job)
+        job.settle("Ran it", False)
+
+    calls = [
+        {"id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}},
+        {"method": "notifications/initialized"},
+        {"id": 2, "method": "tools/list"},
+        {"id": 3, "method": "nope"},
+    ]
+    source = StringIO("".join(json.dumps(c) + "\n" for c in calls) + "not json\n")
+    sink = StringIO()
+    server = mcp.Server(submit, lambda: stops.append(1), lambda: False, source, sink)
+    server.serve()
+    replies = [json.loads(line) for line in sink.getvalue().splitlines()]
+    assert replies[0]["result"]["protocolVersion"] == "2024-11-05"
+    assert [t["name"] for t in replies[1]["result"]["tools"]] == [
+        "glide_see",
+        "glide_act",
+        "glide_do",
+        "glide_stop",
+    ]
+    assert replies[2]["error"]["code"] == -32601 and replies[3]["error"]["code"] == -32700
+
+    content = server.call("glide_act", {"commands": 'click 10 20 Save\n\ntype "hi"'})
+    assert jobs[0].script == ["click 10 20 Save", 'type "hi"']
+    assert [c["type"] for c in content] == ["text", "image"]
+    assert len(server.call("glide_act", {"commands": "wait", "screenshot": False})) == 1
+    # One bad line stops the whole batch before anything runs, and agents get no user-only verbs.
+    for bad in ("click 10 20 Save\nrm -rf", 'done "ok"', "chase 5 5 dot", "", "wait\n" * 61):
+        with pytest.raises(Problem):
+            server.call("glide_act", {"commands": bad})
+    with pytest.raises(Problem):
+        server.call("glide_do", {"request": "open notes"})  # no model chosen
+    with pytest.raises(Problem):
+        server.call("glide_approve", {})
+    assert len(jobs) == 2
+    server.call("glide_stop", {})
+    assert stops == [1]
+
+
+def test_agent_commands_are_reviewed_like_a_models():
+    class Device:
+        mouse = SimpleNamespace(position=(0, 0))
+        acted = []
+
+        def act(self, action, speed, stop):
+            self.acted.append(action.kind)
+
+    seen = []
+
+    def notify(event):
+        seen.append(event.kind)
+        event.ready.set()
+
+    run = Run(Device(), Settings(), notify)
+    run.see = lambda: np.zeros((100, 160, 3), np.uint8)
+    assert run.execute("", script=["click 10 10 Delete account", "key enter"]) == "Ran 2 commands"
+    assert "approve" in seen and Device.acted == ["click", "key"]

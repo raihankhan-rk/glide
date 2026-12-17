@@ -74,6 +74,7 @@ class Run:
         self.prompt = ""
         self.marked = False
         self.count = 0
+        self.job = None
 
     def signal(self, kind, message="", action=None):
         """Status updates do not wait for the interface; decisions and drawings do."""
@@ -165,8 +166,15 @@ class Run:
         self.signal("acted", action.describe())
         return None
 
-    def execute(self, prompt, routine=None):
+    def execute(self, prompt, routine=None, script=None):
         self.watch = self.device.mouse.position
+        if script:
+            # Commands from a coding agent: reviewed like a model's, never like the user's own.
+            frame = self.see()
+            for line in script:
+                self.operate(Action.line(line), frame)
+                frame = None
+            return f"Ran {len(script)} command{'s' if len(script) > 1 else ''}"
         if routine:
             for i, step in enumerate(routine):
                 self.signal("status", f"Echo   ·   {i + 1} of {len(routine)}")
