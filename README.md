@@ -102,10 +102,14 @@ open while you talk:
 - your microphone streams in 20 ms pieces and the screen is sent whenever it changes, so the
   model already has both when you stop speaking and nothing is uploaded at that point,
 - it answers out loud, and talking over it cuts it off,
-- when it wants something done it sends Glide's own commands, many per call. They are checked
-  against the screenshot it was looking at and wait for your approval exactly as any other
-  model's do; it cannot approve for itself,
+- when it wants something done it hands the request to the model you chose on the Model tab,
+  which looks at one fresh screenshot and does the clicking. Live models hear and talk fast
+  but aim badly once they have seen more than one screenshot (8 of 8 targets with one, 0 to 1
+  of 8 with two, in our runs). Steps wait for your approval exactly as usual; the live model
+  cannot approve for itself. With no model chosen, the live model sends the commands itself,
 - typing in the pill during a session joins the same conversation.
+
+The same Gemini key works on the Model tab ("Gemini"), so one key covers both.
 
 While a session is open your microphone audio and screenshots go to Google. It ends when you
 tap the key again, press Esc twice, or after 45 seconds of quiet. The wake phrase is still
@@ -184,7 +188,8 @@ A model can still click the wrong thing. Watch it, especially before anything is
 | Area | State |
 | --- | --- |
 | Engine, providers, benchmark, 50 tests | Run on Linux; the first 45 also on macOS |
-| Live voice | Run on Linux against a local stand-in that speaks Google's documented messages: 32 clicks in 4 calls, 1.06 s after a typed request, 0 misses. Not run against Google, with a microphone or speaker, or on macOS. |
+| Live voice | Run against Google's service on Linux with a recorded voice: the spoken reply started 0.6 to 0.8 s after speech ended; a request reached Glide's hands 0.34 s after it was typed, and the first click landed at 2.0 s with `gemini-3.5-flash` (40 clicks, 0 misses in 12 s). Also run on macOS against a local stand-in. Not run with a real microphone or speaker. |
+| Gemini as the model | Run against Google's service: first command 2.1 to 2.5 s after the request, 8 of 8 targets. |
 | Glide Home | Run on Linux. macOS permission lines not run. |
 | Pill, bubbles, settings, drawing layer | Run on Linux under a virtual display |
 | OpenRouter sign-in | Flow tested against a local stand-in, not against openrouter.ai |

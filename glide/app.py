@@ -488,6 +488,8 @@ class Controller(QObject):
                 self.settings.rules,
                 lambda kind, value: self.spoken.emit(session, kind, value),
                 os.environ.get("GLIDE_LIVE_URL"),
+                # Live models aim badly once they have seen more than one screenshot.
+                hands=providers.ready(self.settings),
             )
         except Problem as exc:
             self.bar.say(str(exc), True)
@@ -533,9 +535,13 @@ class Controller(QObject):
         elif kind == "next" and self.calls:
             self.on_live(session, "act", self.calls.pop(0))
         elif kind == "act":
-            ident, lines, frame = value
-            job = Job(f"Live   ·   {len(lines)} command{'s' if len(lines) > 1 else ''}", lines)
-            job.frame, job.ident = frame, ident
+            ident, work, frame = value
+            if isinstance(work, str):  # a task for Glide's own model
+                job = Job(work)
+            else:
+                job = Job(f"Live   ·   {len(work)} command{'s' if len(work) > 1 else ''}", work)
+                job.frame = frame
+            job.ident = ident
             self.serve(job)
 
             def reply():
@@ -922,6 +928,7 @@ class Controller(QObject):
             "Google and others. Usage is billed to your OpenRouter credits.",
             "anthropic": "Use an API key from the Claude Console. Anthropic does not let other "
             "apps use a Claude subscription sign-in, so Glide does not offer one.",
+            "gemini": "Use an API key from Google AI Studio. The same key runs live voice.",
             "custom": "Any endpoint that speaks the OpenAI chat format with image input: OpenAI, "
             "Groq, LM Studio, vLLM and similar. The key is optional for servers on this computer.",
             "ollama": "Runs on this computer, so nothing leaves it. Install Ollama, then run "
@@ -967,6 +974,9 @@ class Controller(QObject):
             if value and len(value.strip()) < 8:
                 raise Problem("That does not look like a key.")
             providers.store_key(owner or self.settings.provider, value.strip())
+            if owner == "gemini" and value and not providers.ready(self.settings):
+                self.settings.provider = "gemini"  # the same key gives live voice its hands
+                self.store()
             self.reported("Key saved in your keychain." if value else "Key removed.", False)
         except Problem as exc:
             self.window.say(str(exc), True)
@@ -1070,8 +1080,8 @@ class Controller(QObject):
         layout.addWidget(
             label(
                 "Live voice keeps one connection open to Google, which hears you and sees your "
-                "screen as you talk, so Glide answers out loud and acts without waiting for you "
-                "to finish. Talk over it to interrupt. While it is on, your microphone audio and "
+                "screen as you talk, so Glide answers out loud within a second and hands what "
+                "you ask for to the model on the Model tab. Talk over it to interrupt. While it is on, your microphone audio and "
                 "screenshots go to Google; it ends when you tap the microphone again, press Esc "
                 f"twice, or after {QUIET} seconds of quiet. Get a key at aistudio.google.com.",
                 "hint",

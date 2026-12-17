@@ -699,6 +699,16 @@ def test_live_session_plays_the_documented_protocol(monkeypatch):
     assert config["tools"][0]["functionDeclarations"][0]["name"] == "act"
     assert "use Safari" in config["systemInstruction"]["parts"][0]["text"]
     assert live.setup("m", handle="h")["setup"]["sessionResumption"] == {"handle": "h"}
+    # With a model chosen, the live model only talks and hands the work over in words.
+    talker = live.setup("m", hands=True)["setup"]
+    assert talker["tools"][0]["functionDeclarations"][0]["name"] == "do"
+    handed = []
+    helper = live.Session("k", "", "", lambda *e: handed.append(e), dial=lambda u: None, hands=True)
+    helper.asked = True
+    helper.called({"id": "d", "name": "do", "args": {"request": "open Mail"}})
+    helper.called({"id": "e", "name": "act", "args": {"commands": "key enter"}})
+    assert handed == [("act", ("d", "open Mail", None))]
+    assert providers.body(Settings(provider="gemini"), "x", "y")[1]["reasoning_effort"] == "none"
     # The key rides in the address, so a test endpoint has to be this computer.
     with pytest.raises(Problem):
         live.endpoint("wss://example.com/live")
@@ -818,6 +828,8 @@ def test_home_pauses_glide_and_live_voice_runs_through_review(monkeypatch):
     assert typed == ["open mail"] and controller.task is None
     # What the live model asks for becomes an agent job: reviewed, never run directly.
     monkeypatch.setattr(controller, "serve", served.append)
+    controller.on_live(session, "act", ("words", "open Mail", None))
+    assert served.pop().script is None  # a task in words goes to Glide's own model
     controller.on_live(session, "act", ("id", ["click 1 1 Send"], None))
     assert served[0].script == ["click 1 1 Send"] and served[0].ident == "id"
     # Calls that arrive together take turns; a cancelled one never starts.

@@ -35,6 +35,12 @@ PROVIDERS = {
         "env": "ANTHROPIC_API_KEY",
         "models": ("claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"),
     },
+    "gemini": {
+        "name": "Gemini",
+        "base": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "env": "GEMINI_API_KEY",
+        "models": ("gemini-3.5-flash", "gemini-4-hydrogen", "gemini-3.8-flash"),
+    },
     "custom": {
         "name": "OpenAI-compatible",
         "base": "",
@@ -49,8 +55,8 @@ PROVIDERS = {
     },
 }
 SERVICE = "Glide"
-# Where each key may come from in the environment. Gemini is only used for live voice.
-KEYS = {**{name: info["env"] for name, info in PROVIDERS.items()}, "gemini": "GEMINI_API_KEY"}
+# Where each key may come from in the environment. Live voice shares the Gemini key.
+KEYS = {name: info["env"] for name, info in PROVIDERS.items()}
 
 SYSTEM = """You operate the user's computer for them. You get their request and one screenshot.
 Reply with commands only, one per line. Each line runs the instant you finish writing it, so
@@ -288,6 +294,9 @@ def body(settings, text, image):
             },
         ],
     }
+    if settings.provider == "gemini":
+        # Left to think, these models spend seconds, and often the whole reply, before acting.
+        data["reasoning_effort"] = "none"
     if settings.provider == "openrouter":
         data["reasoning"] = {"effort": "none"}
         if settings.hosts.strip():
