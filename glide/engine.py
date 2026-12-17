@@ -43,7 +43,8 @@ LOCATION = re.compile(
 VISUAL_REQUEST = re.compile(
     r"\b(?:where|which (?:button|icon|link|menu|tab)|mark|point (?:to|out|at)|"
     r"circle|highlight|underline|show me|guide me|next to|hovering|what should I do|"
-    r"(?:what|which)\b.*\b(?:click|select|choose|tap|press|pick))\b",
+    r"(?:what|which)(?: one| option| control| button| item)? "
+    r"(?:do|should|can|would) I (?:need to )?(?:click|select|choose|tap|press|pick))\b",
     re.I,
 )
 FOLLOW_UP = re.compile(

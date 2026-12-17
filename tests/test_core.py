@@ -790,6 +790,20 @@ def test_control_questions_retry_a_text_only_answer(monkeypatch, question):
     assert notices.count("mark") == 1 and not actions
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What happens if I press Escape?",
+        "Which key should I press to cancel?",
+        "What happens if I click Cancel?",
+    ],
+)
+def test_explanations_do_not_require_a_visual_target(monkeypatch, question):
+    task, notices, actions = simulate(monkeypatch, script=[['done "The dialog closes."']])
+    assert task.execute(question) == "The dialog closes."
+    assert task.settings.guide and not actions and notices == ["status"]
+
+
 def test_summary_can_finish_without_a_location(monkeypatch):
     for prefix in ([], ["This is a general summary question with no single target."]):
         task, notices, actions = simulate(
