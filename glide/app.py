@@ -94,6 +94,7 @@ class Controller(QObject):
         self.spoken.connect(self.on_live)
         self.checked.connect(self.surveyed)
         self.stream = None
+        self.calls = []  # live tool calls waiting for the one before them
         self.heard_at = 0.0
         self.first = ""
         self.paused = False
@@ -171,7 +172,9 @@ class Controller(QObject):
                 self.bar.say("Your phone is connected to Glide.")
             self.rebuild()
         # A forgotten live session would keep sending the microphone and screen to Google.
-        quiet = not self.task or self.pending is not None
+        # Only a live step's own approval counts as quiet; other tasks keep theirs.
+        waiting = self.pending is not None and hasattr(self.task and self.task.job, "ident")
+        quiet = not self.task or waiting
         if self.stream and quiet and monotonic() - self.heard_at > QUIET:
             self.end_live()
             self.bar.say(f"Live voice ended after {QUIET} seconds of quiet.")
@@ -491,6 +494,7 @@ class Controller(QObject):
 
     def end_live(self):
         session, self.stream = self.stream, None
+        self.calls = []
         if session:
             session.close()
         # Its unfinished step ends with it, including one still waiting for approval.
@@ -517,6 +521,11 @@ class Controller(QObject):
             self.placeholder(value)
         elif kind == "said" and not self.task or kind == "notice":
             self.bar.say(value)
+        elif kind == "act" and self.task and hasattr(self.task.job, "ident"):
+            # Calls that arrive together take turns, so none of them cancels another.
+            self.calls.append(value)
+        elif kind == "next" and self.calls:
+            self.on_live(session, "act", self.calls.pop(0))
         elif kind == "act":
             ident, lines, frame = value
             job = Job(f"Live   ·   {len(lines)} command{'s' if len(lines) > 1 else ''}", lines)
@@ -526,12 +535,14 @@ class Controller(QObject):
             def reply():
                 job.ready.wait()
                 session.answer(ident, job.reply, job.error)
+                self.spoken.emit(session, "next", None)
 
             background(reply)
         elif kind == "cancel":
             # The user spoke over a step the model had just asked for.
+            self.calls = [call for call in self.calls if call[0] not in value]
             job = self.task and self.task.job
-            if job and set(getattr(job, "ident", ())) & set(value):
+            if job and getattr(job, "ident", None) in value:
                 self.cancel()
         elif kind == "error":
             self.end_live()

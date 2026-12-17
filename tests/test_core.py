@@ -741,9 +741,8 @@ def test_live_session_plays_the_documented_protocol(monkeypatch):
     assert kinds[0] == "ready" and kinds[-2:] == ["error", "closed"] and wire.closed
     assert ("heard", "open mail") in events and ("said", "Done.") in events
     assert ("cancel", ["b"]) in events
-    # Calls that arrive together are one batch, so neither cancels the other.
-    acts = [value for kind, value in events if kind == "act"]
-    assert [a[:2] for a in acts] == [(["b", "c"], ["click 5 5 Mail", "key enter"])]
+    acts = [value[:2] for kind, value in events if kind == "act"]
+    assert acts == [("b", ["click 5 5 Mail"]), ("c", ["key enter"])]
     assert "setup" in wire.sent[0]
     # A command outside the fixed set is refused to the model and never reaches the desktop.
     # So is anything the model tries before the user has asked for something.
@@ -753,11 +752,10 @@ def test_live_session_plays_the_documented_protocol(monkeypatch):
 
     session.socket = wire
     session.stop.clear()
-    session.answer(["b", "c"], "Ran 2 commands", False)
+    session.answer("b", "Ran 1 command", False)
     assert "video" in wire.sent[-2]["realtimeInput"]
     answers = wire.sent[-1]["toolResponse"]["functionResponses"]
-    assert [a["id"] for a in answers] == ["b", "c"]
-    assert answers[0]["response"] == {"result": "Ran 2 commands"}
+    assert answers == [{"id": "b", "name": "act", "response": {"result": "Ran 1 command"}}]
     # Without Screen Recording the words still go out.
     monkeypatch.setattr(desktop, "capture", lambda: 1 / 0)
     session.text("hello")
@@ -820,8 +818,17 @@ def test_home_pauses_glide_and_live_voice_runs_through_review(monkeypatch):
     assert typed == ["open mail"] and controller.task is None
     # What the live model asks for becomes an agent job: reviewed, never run directly.
     monkeypatch.setattr(controller, "serve", served.append)
-    controller.on_live(session, "act", (["id"], ["click 1 1 Send"], None))
-    assert served[0].script == ["click 1 1 Send"] and served[0].ident == ["id"]
+    controller.on_live(session, "act", ("id", ["click 1 1 Send"], None))
+    assert served[0].script == ["click 1 1 Send"] and served[0].ident == "id"
+    # Calls that arrive together take turns; a cancelled one never starts.
+    controller.task = SimpleNamespace(job=served[0], busy=False, watch=None)
+    controller.on_live(session, "act", ("two", ["key enter"], None))
+    controller.on_live(session, "act", ("three", ["wait"], None))
+    controller.on_live(session, "cancel", ["three"])
+    controller.task = None
+    controller.on_live(session, "next", None)
+    controller.on_live(session, "next", None)
+    assert [job.ident for job in served] == ["id", "two"]
     # Ending the session stops its unfinished step; talking to a paused Glide resumes it.
     stopped = []
     with monkeypatch.context() as patch:

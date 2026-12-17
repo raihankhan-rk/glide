@@ -211,12 +211,12 @@ class Session:
         finally:
             desktop.release()
 
-    def answer(self, idents, reply, error):
+    def answer(self, ident, reply, error):
         """Give the model the outcome of its commands, after the screen they left behind."""
         if not self.stop.wait(0.15):  # let the app redraw
             self.glance()
         outcome = {"error": reply} if error else {"result": reply}
-        answers = [{"id": ident, "name": "act", "response": outcome} for ident in idents]
+        answers = [{"id": ident, "name": "act", "response": outcome}]
         self.send({"toolResponse": {"functionResponses": answers}})
 
     def close(self):
@@ -295,7 +295,8 @@ class Session:
                     return ""
                 if "toolCallCancellation" in message:
                     self.emit("cancel", message["toolCallCancellation"].get("ids") or [])
-                self.called((message.get("toolCall") or {}).get("functionCalls") or [])
+                for call in (message.get("toolCall") or {}).get("functionCalls") or []:
+                    self.called(call)
                 self.content(message.get("serverContent") or {})
         except Exception as exc:
             if self.stop.is_set():
@@ -313,18 +314,7 @@ class Session:
                 pass
         return ""
 
-    def called(self, calls):
-        """Calls that arrive together run as one batch, so none of them cancels another."""
-        idents, lines = [], []
-        for call in calls:
-            parsed = self.parse(call)
-            if parsed:
-                idents.append(call.get("id"))
-                lines += parsed
-        if idents:
-            self.emit("act", (idents, lines, self.frame))
-
-    def parse(self, call):
+    def called(self, call):
         ident = call.get("id")
         try:
             if call.get("name") != "act":
@@ -332,7 +322,7 @@ class Session:
             if not self.asked:
                 # Something on screen must not be able to start work on its own.
                 raise Problem("The user has not asked for anything. Wait for them to speak.")
-            return script((call.get("args") or {}).get("commands", ""))
+            lines = script((call.get("args") or {}).get("commands", ""))
         except Problem as exc:
             self.send(
                 {
@@ -343,7 +333,9 @@ class Session:
                     }
                 }
             )
-            return None
+            return
+        # Each call keeps the screenshot it was planned on, however long it waits its turn.
+        self.emit("act", (ident, lines, self.frame))
 
     def content(self, content):
         for part in (content.get("modelTurn") or {}).get("parts") or []:
