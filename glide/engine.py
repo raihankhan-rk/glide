@@ -39,6 +39,11 @@ LOCATION = re.compile(
     r"(?:the )?[“\"]?([\w &+-]{1,48}?)[”\"]? (?:button|tab|link|menu|icon)(?: is)?[?!.]*$",
     re.I,
 )
+VISUAL_REQUEST = re.compile(
+    r"\b(?:where|which (?:button|icon|link|menu|tab)|mark|point (?:to|out|at)|"
+    r"circle|highlight|underline|show me|guide me|next to|hovering|what should I (?:do|click))\b",
+    re.I,
+)
 FOLLOW_UP = re.compile(
     r"(?:(?:can|could|would) you )?(?:please )?"
     r"(?:(?:mark|circle|show me|point to)(?: it| that)?|where(?: is|['’]s) (?:it|that))",
@@ -405,7 +410,7 @@ class Run:
                     if self.settings.guide and action.kind == "done" and not last_mark:
                         if pointer and hovered:
                             self.operate(replace(pointer, text="Here"), None)
-                        else:
+                        elif VISUAL_REQUEST.search(prompt):
                             if unmarked_answer:
                                 break
                             unmarked_answer = action.text or "I couldn't find a target."

@@ -778,6 +778,12 @@ def test_help_defaults_to_drawing_even_for_text_only_responses(monkeypatch):
     assert not actions and "mark" not in notices and notices.count("status") == 3
 
 
+def test_summary_can_finish_without_a_location(monkeypatch):
+    task, notices, actions = simulate(monkeypatch, script=[['done "Two dates and a venue."']])
+    assert task.execute("What are the main points on this page?") == "Two dates and a venue."
+    assert task.settings.guide and not actions and notices == ["status"]
+
+
 def test_neighbor_is_distinct_from_the_hovered_control(monkeypatch):
     for question, expected in [
         ("What is the icon next to this?", 625),

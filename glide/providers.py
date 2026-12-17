@@ -431,7 +431,8 @@ Avoid repeated arrow keys or blind clicks."""
 
 
 GUIDE = """You are Glide. Give visual guidance only. Never operate the computer.
-Output one command per line. Your FIRST line must draw the relevant visible target.
+Output one command per line. For help with a specific target, draw it on the first line.
+For a summary or general question with no single target, answer directly with done "answer".
 Use the coordinate system supplied with the request. The top left is 0 0.
 point X Y short label           circle X Y short label
 highlight X1 Y1 X2 Y2 label     box X1 Y1 X2 Y2 label
@@ -452,7 +453,7 @@ def context(prompt, history, done, settings, pointer=None, pixels=None):
     state = {
         "platform": sys.platform,
         "apps open can launch": list(APPS),
-        "mode": "Guide only. Draw first." if settings.guide else "Act.",
+        "mode": "Guide only. Mark relevant targets." if settings.guide else "Act.",
         "user preferences": settings.rules,
         "earlier requests": history[-4:],
     }
