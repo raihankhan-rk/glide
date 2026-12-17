@@ -66,7 +66,15 @@ def align_mark(frame, action):
         target = desktop.label_command(frame, f"point to {label}")
     except Problem:
         return action
-    return replace(action, x=target.x, y=target.y) if target else action
+    if not target:
+        return action
+    # A matching word elsewhere on the page may describe an entirely different control.
+    height, width = frame.shape[:2]
+    dx = (target.x - action.x) * width / 1000
+    dy = (target.y - action.y) * height / 1000
+    if dx * dx + dy * dy > 20**2:
+        return action
+    return replace(action, x=target.x, y=target.y)
 
 
 class ScreenChanged(Problem):

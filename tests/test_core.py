@@ -818,7 +818,9 @@ def test_guide_aligns_marks_to_named_controls_and_preserves_uncertainty(monkeypa
     marks = []
     task, _, actions = simulate(
         monkeypatch,
-        script=[["point 921 563 Apply button", 'done "Start registration."']],
+        script=[
+            ["point 782 744 Apply button", "point 921 563 Apply", 'done "Start registration."']
+        ],
         respond=lambda event: marks.append(event.action) if event.kind == "mark" else None,
     )
 
@@ -828,7 +830,14 @@ def test_guide_aligns_marks_to_named_controls_and_preserves_uncertainty(monkeypa
 
     monkeypatch.setattr(desktop, "label_command", match)
     task.execute("Where is it?")
-    assert marks == [Action("point", "Apply button", 775, 741)] and not actions
+    assert (
+        marks
+        == [
+            Action("point", "Apply button", 775, 741),
+            Action("point", "Apply", 921, 563),
+        ]
+        and not actions
+    )
     task, notices, actions = simulate(monkeypatch, script=[['ask "Which button?"']])
     assert task.execute("Where is it?") == "Which button?"
     assert "mark" not in notices and not actions
