@@ -94,6 +94,7 @@ class Controller(QObject):
         self.spoken.connect(self.on_live)
         self.checked.connect(self.surveyed)
         self.stream = None
+        self.calls = []  # live tool calls waiting for the one before them
         self.heard_at = 0.0
         self.first = ""
         self.paused = False
@@ -173,7 +174,10 @@ class Controller(QObject):
                 self.bar.say("Your phone is connected to Glide.")
             self.rebuild()
         # A forgotten live session would keep sending the microphone and screen to Google.
-        if self.stream and not self.task and monotonic() - self.heard_at > QUIET:
+        # Only a live step's own approval counts as quiet; other tasks keep theirs.
+        waiting = self.pending is not None and hasattr(self.task and self.task.job, "ident")
+        quiet = not self.task or waiting
+        if self.stream and quiet and monotonic() - self.heard_at > QUIET:
             self.end_live()
             self.bar.say(f"Live voice ended after {QUIET} seconds of quiet.")
         task = self.task
@@ -304,7 +308,10 @@ class Controller(QObject):
             # Typed words join the conversation the live model is already in.
             self.heard_at = monotonic()
             self.placeholder(prompt)
-            background(self.stream.text, prompt)
+            if self.stream.ready:
+                background(self.stream.text, prompt)
+            else:
+                self.first = f"{self.first} {prompt}".strip()  # sent once connected
             return
         self.start(prompt)
 
@@ -489,8 +496,12 @@ class Controller(QObject):
 
     def end_live(self):
         session, self.stream = self.stream, None
+        self.calls = []
         if session:
             session.close()
+        # Its unfinished step ends with it, including one still waiting for approval.
+        if self.task and hasattr(self.task.job, "ident"):
+            self.cancel()
         if self.settings.wake and voice.available() and not self.paused:
             self.listen()
         self.refresh()
@@ -512,6 +523,11 @@ class Controller(QObject):
             self.placeholder(value)
         elif kind == "said" and not self.task or kind == "notice":
             self.bar.say(value)
+        elif kind == "act" and self.task and hasattr(self.task.job, "ident"):
+            # Calls that arrive together take turns, so none of them cancels another.
+            self.calls.append(value)
+        elif kind == "next" and self.calls:
+            self.on_live(session, "act", self.calls.pop(0))
         elif kind == "act":
             ident, lines, frame = value
             job = Job(f"Live   ·   {len(lines)} command{'s' if len(lines) > 1 else ''}", lines)
@@ -521,10 +537,12 @@ class Controller(QObject):
             def reply():
                 job.ready.wait()
                 session.answer(ident, job.reply, job.error)
+                self.spoken.emit(session, "next", None)
 
             background(reply)
         elif kind == "cancel":
             # The user spoke over a step the model had just asked for.
+            self.calls = [call for call in self.calls if call[0] not in value]
             job = self.task and self.task.job
             if job and getattr(job, "ident", None) in value:
                 self.cancel()
@@ -1293,7 +1311,7 @@ class Controller(QObject):
     def microphone(self):
         """The mic button and the right Option tap: talk until toggled off."""
         if self.paused:
-            return
+            self.unpause()
         if self.stream:
             self.end_live()
             return

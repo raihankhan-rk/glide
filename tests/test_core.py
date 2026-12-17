@@ -708,6 +708,11 @@ def test_live_session_plays_the_documented_protocol(monkeypatch):
     wire = Wire(
         [
             {"setupComplete": {}},
+            {
+                "toolCall": {
+                    "functionCalls": [{"id": "z", "name": "act", "args": {"commands": "wait"}}]
+                }
+            },
             {"serverContent": {"inputTranscription": {"text": "open "}}},
             {"serverContent": {"inputTranscription": {"text": "mail"}}},
             {
@@ -718,11 +723,8 @@ def test_live_session_plays_the_documented_protocol(monkeypatch):
             {
                 "toolCall": {
                     "functionCalls": [
-                        {
-                            "id": "b",
-                            "name": "act",
-                            "args": {"commands": "click 5 5 Mail\nkey enter"},
-                        }
+                        {"id": "b", "name": "act", "args": {"commands": "click 5 5 Mail"}},
+                        {"id": "c", "name": "act", "args": {"commands": "key enter"}},
                     ]
                 }
             },
@@ -739,21 +741,27 @@ def test_live_session_plays_the_documented_protocol(monkeypatch):
     assert kinds[0] == "ready" and kinds[-2:] == ["error", "closed"] and wire.closed
     assert ("heard", "open mail") in events and ("said", "Done.") in events
     assert ("cancel", ["b"]) in events
-    ident, lines, _ = next(value for kind, value in events if kind == "act")
-    assert (ident, lines) == ("b", ["click 5 5 Mail", "key enter"])
+    acts = [value[:2] for kind, value in events if kind == "act"]
+    assert acts == [("b", ["click 5 5 Mail"]), ("c", ["key enter"])]
     assert "setup" in wire.sent[0]
     # A command outside the fixed set is refused to the model and never reaches the desktop.
-    refused = next(m["toolResponse"] for m in wire.sent if "toolResponse" in m)
-    assert refused["functionResponses"][0]["id"] == "a"
-    assert "error" in refused["functionResponses"][0]["response"]
+    # So is anything the model tries before the user has asked for something.
+    refused = [m["toolResponse"]["functionResponses"][0] for m in wire.sent if "toolResponse" in m]
+    assert [r["id"] for r in refused] == ["z", "a"]
+    assert all("error" in r["response"] for r in refused)
 
     session.socket = wire
     session.stop.clear()
-    session.answer("b", "Ran 2 commands", False)
+    session.answer("b", "Ran 1 command", False)
     assert "video" in wire.sent[-2]["realtimeInput"]
-    assert wire.sent[-1]["toolResponse"]["functionResponses"][0]["response"] == {
-        "result": "Ran 2 commands"
-    }
+    answers = wire.sent[-1]["toolResponse"]["functionResponses"]
+    assert answers == [{"id": "b", "name": "act", "response": {"result": "Ran 1 command"}}]
+    # Without Screen Recording the words still go out.
+    monkeypatch.setattr(desktop, "capture", lambda: 1 / 0)
+    session.text("hello")
+    assert wire.sent[-1] == {"realtimeInput": {"text": "hello"}}
+    with pytest.raises(Problem):
+        providers.base_url(Settings(provider="custom", base="http://[::1"))
 
 
 def test_health_reports_what_works_and_what_does_not(monkeypatch):
@@ -796,16 +804,15 @@ def test_home_pauses_glide_and_live_voice_runs_through_review(monkeypatch):
     controller.window.hide()
     controller.pause()
     assert controller.paused and not controller.bar.isVisible()
-    # The talk key must not open the microphone while Glide is paused.
-    monkeypatch.setattr(app.voice, "available", lambda: True)
-    controller.microphone()
-    assert controller.mic is None and not controller.awake and not controller.bar.isVisible()
     controller.summon()
     assert not controller.paused and controller.bar.isVisible()
 
     typed, served = [], []
-    session = SimpleNamespace(text=typed.append, close=lambda: typed.append("closed"))
+    session = SimpleNamespace(text=typed.append, close=lambda: typed.append("closed"), ready=False)
     controller.stream = session
+    controller.ask("and then")  # still connecting: kept, not dropped
+    assert typed == [] and controller.first == "and then"
+    session.ready = True
     monkeypatch.setattr(app, "background", lambda fn, *args: fn(*args) if args else None)
     controller.ask("open mail")
     assert typed == ["open mail"] and controller.task is None
@@ -813,6 +820,27 @@ def test_home_pauses_glide_and_live_voice_runs_through_review(monkeypatch):
     monkeypatch.setattr(controller, "serve", served.append)
     controller.on_live(session, "act", ("id", ["click 1 1 Send"], None))
     assert served[0].script == ["click 1 1 Send"] and served[0].ident == "id"
+    # Calls that arrive together take turns; a cancelled one never starts.
+    controller.task = SimpleNamespace(job=served[0], busy=False, watch=None)
+    controller.on_live(session, "act", ("two", ["key enter"], None))
+    controller.on_live(session, "act", ("three", ["wait"], None))
+    controller.on_live(session, "cancel", ["three"])
+    controller.task = None
+    controller.on_live(session, "next", None)
+    controller.on_live(session, "next", None)
+    assert [job.ident for job in served] == ["id", "two"]
+    # Ending the session stops its unfinished step; talking to a paused Glide resumes it.
+    stopped = []
+    with monkeypatch.context() as patch:
+        patch.setattr(controller, "cancel", lambda: stopped.append(1))
+        controller.task = SimpleNamespace(job=served[0], busy=False, watch=None)
+        controller.end_live()
+        controller.task = None
+    assert stopped and controller.stream is None
+    controller.paused, controller.stream = True, session
+    controller.microphone()
+    assert not controller.paused
+    controller.stream = session
     controller.on_live(session, "error", "Gemini did not accept the key.")
     assert controller.stream is None and typed[-1] == "closed"
     assert "key" in controller.bar.text.text()

@@ -163,6 +163,8 @@ class Session:
         self.shown = 0.0
         self.speaker = Speaker()
         self.heard = self.said = ""
+        self.ready = False
+        self.asked = False  # the user has spoken or typed in this turn
         self.fresh = True
 
     # ---- sending --------------------------------------------------------------------------
@@ -179,11 +181,10 @@ class Session:
             return False
 
     def text(self, prompt):
-        try:
-            self.look(True)
-        finally:
-            desktop.release()
-        return self.send({"realtimeInput": {"text": prompt}})
+        self.glance()
+        self.asked = True
+        if not self.send({"realtimeInput": {"text": prompt}}) and not self.stop.is_set():
+            self.emit("notice", "Glide did not get that. Try again.")
 
     def look(self, force=False):
         """Send the screen when it has changed, at most once a second unless forced."""
@@ -201,21 +202,22 @@ class Session:
             if self.send({"realtimeInput": {"video": {"data": data, "mimeType": "image/jpeg"}}}):
                 self.frame, self.sent, self.shown = frame, small, now
 
+    def glance(self):
+        """A fresh screenshot if one can be had; the words that follow are sent either way."""
+        try:
+            self.look(True)
+        except Exception:
+            pass
+        finally:
+            desktop.release()
+
     def answer(self, ident, reply, error):
         """Give the model the outcome of its commands, after the screen they left behind."""
         if not self.stop.wait(0.15):  # let the app redraw
-            try:
-                self.look(True)
-            finally:
-                desktop.release()
+            self.glance()
         outcome = {"error": reply} if error else {"result": reply}
-        self.send(
-            {
-                "toolResponse": {
-                    "functionResponses": [{"id": ident, "name": "act", "response": outcome}]
-                }
-            }
-        )
+        answers = [{"id": ident, "name": "act", "response": outcome}]
+        self.send({"toolResponse": {"functionResponses": answers}})
 
     def close(self):
         self.stop.set()
@@ -281,6 +283,7 @@ class Session:
             for raw in socket:
                 message = json.loads(raw)
                 if "setupComplete" in message:
+                    self.ready = True
                     Thread(target=self.eyes, args=(pumps,), daemon=True).start()
                     if self.sound:
                         Thread(target=self.ears, args=(pumps,), daemon=True).start()
@@ -303,6 +306,7 @@ class Session:
                 raise Problem("Gemini did not accept the key. Check it in Settings.") from None
             return f"Gemini Live ended the session: {detail[:160]}" if detail else ""
         finally:
+            self.ready = False
             pumps.set()
             try:
                 socket.close()
@@ -315,6 +319,9 @@ class Session:
         try:
             if call.get("name") != "act":
                 raise Problem("Unknown tool.")
+            if not self.asked:
+                # Something on screen must not be able to start work on its own.
+                raise Problem("The user has not asked for anything. Wait for them to speak.")
             lines = script((call.get("args") or {}).get("commands", ""))
         except Problem as exc:
             self.send(
@@ -327,6 +334,7 @@ class Session:
                 }
             )
             return
+        # Each call keeps the screenshot it was planned on, however long it waits its turn.
         self.emit("act", (ident, lines, self.frame))
 
     def content(self, content):
@@ -341,11 +349,14 @@ class Session:
             if self.fresh:
                 self.heard, self.fresh = "", False
             self.heard += heard
+            self.asked = True
             self.emit("heard", self.heard.strip())
         said = (content.get("outputTranscription") or {}).get("text")
         if said:
             self.said += said
             self.emit("said", self.said.strip())
+        if content.get("turnComplete"):
+            self.asked = False
         if content.get("turnComplete") or content.get("interrupted"):
             self.said, self.fresh = "", True
 
@@ -401,6 +412,8 @@ class Session:
                         # cuts in.
                         if self.speaker.active() and level < 0.05:
                             samples = np.zeros_like(samples)
+                        elif level > 0.02:
+                            self.asked = True  # the transcript can trail the model's first step
                         data = base64.b64encode(pcm(samples, rate)).decode()
                         self.send(
                             {
