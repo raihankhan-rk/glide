@@ -543,7 +543,7 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     )
     monkeypatch.setitem(sys.modules, "pynput.keyboard", keyboard)
     monkeypatch.setattr(desktop, "permissions", lambda: (True, True))
-    monkeypatch.setattr(desktop, "pin", lambda *a: None)
+    monkeypatch.setattr(desktop, "pin", lambda *a, **k: None)
     monkeypatch.setattr(desktop, "restore", lambda *a: None)
     monkeypatch.setattr(providers, "ready", lambda s: True)
     monkeypatch.setattr(app, "read_settings", lambda: Settings(wake=True))
@@ -957,7 +957,7 @@ def test_settings_button_opens_the_window(monkeypatch):
     from glide import app
 
     monkeypatch.setattr(desktop, "shortcuts", lambda *a: None)
-    monkeypatch.setattr(desktop, "pin", lambda *a: None)
+    monkeypatch.setattr(desktop, "pin", lambda *a, **k: None)
     monkeypatch.setattr(providers, "ready", lambda s: True)
     monkeypatch.setattr(providers, "key", lambda provider: "")
     monkeypatch.setattr(providers, "local_models", lambda: ())
@@ -1063,12 +1063,21 @@ def test_phone_approval_only_counts_for_the_step_it_showed(monkeypatch):
     from glide import app
 
     monkeypatch.setattr(desktop, "shortcuts", lambda *a: None)
-    monkeypatch.setattr(desktop, "pin", lambda *a: None)
+    hidden = set()
+
+    def pin(widget, hide_from_capture=True):
+        if hide_from_capture:
+            hidden.add(widget)
+
+    monkeypatch.setattr(desktop, "pin", pin)
+    monkeypatch.setattr(desktop, "unseen", hidden.add)
     monkeypatch.setattr(providers, "ready", lambda s: True)
     monkeypatch.setattr(providers, "local_models", lambda: ())
     monkeypatch.setattr(app, "read_settings", Settings)
     qt = QApplication.instance() or QApplication([])
     controller = app.Controller()
+    assert controller.overlay not in hidden
+    assert controller.bar in hidden and controller.window in hidden
     approved = []
     monkeypatch.setattr(controller, "approve", lambda: approved.append(controller.step))
     controller.call = SimpleNamespace(tell=lambda **k: None, live=lambda: False, close=lambda: 0)
@@ -1356,7 +1365,7 @@ def test_home_pauses_glide_and_live_voice_runs_through_review(monkeypatch):
     from glide import app
 
     monkeypatch.setattr(desktop, "shortcuts", lambda *a: None)
-    monkeypatch.setattr(desktop, "pin", lambda *a: None)
+    monkeypatch.setattr(desktop, "pin", lambda *a, **k: None)
     monkeypatch.setattr(providers, "ready", lambda s: True)
     monkeypatch.setattr(providers, "local_models", lambda: ())
     monkeypatch.setattr(app, "read_settings", Settings)

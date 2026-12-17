@@ -174,7 +174,8 @@ class Controller(QObject):
             self.tray.show()
         self.bar.show()
         desktop.pin(self.bar)
-        desktop.pin(self.overlay)
+        # Call Glide captures guide marks and approval targets with the desktop.
+        desktop.pin(self.overlay, hide_from_capture=False)
         # Settings shows the pairing code, which a phone already on a call must not read.
         desktop.unseen(self.window)
         self.placeholder()
