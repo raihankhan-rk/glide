@@ -1480,6 +1480,9 @@ class Controller(QObject):
         if not (self.awake or self.once):
             # Wake mode: ignore everything that does not start with the phrase.
             command = voice.wake(text)
+            if command in STOP_WORDS and self.task:
+                self.stop()
+                return
             if command is None or not final:
                 return
             if self.settings.live and providers.key("gemini"):

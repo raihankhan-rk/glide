@@ -377,6 +377,13 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     assert c.task is None
     b.mic.click()
     assert not c.awake
+    with monkeypatch.context() as patch:
+        stopped = []
+        patch.setattr(c, "task", object())
+        patch.setattr(c, "stop", lambda: stopped.append(True))
+        c.voice_update.emit(c.mic, c.voice_turn, "hey glide open safari", False)
+        c.voice_update.emit(c.mic, c.voice_turn, "hey glide stop", False)
+        assert stopped == [True]
     for key in ("ctrl", "alt_l", "shift", "space"):
         c.listener.on_press(key)
     assert not c.awake and b.focus_requested
