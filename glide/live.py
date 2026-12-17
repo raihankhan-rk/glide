@@ -181,10 +181,7 @@ class Session:
             return False
 
     def text(self, prompt):
-        try:
-            self.look(True)
-        finally:
-            desktop.release()
+        self.glance()
         self.asked = True
         if not self.send({"realtimeInput": {"text": prompt}}) and not self.stop.is_set():
             self.emit("notice", "Glide did not get that. Try again.")
@@ -205,13 +202,19 @@ class Session:
             if self.send({"realtimeInput": {"video": {"data": data, "mimeType": "image/jpeg"}}}):
                 self.frame, self.sent, self.shown = frame, small, now
 
+    def glance(self):
+        """A fresh screenshot if one can be had; the words that follow are sent either way."""
+        try:
+            self.look(True)
+        except Exception:
+            pass
+        finally:
+            desktop.release()
+
     def answer(self, idents, reply, error):
         """Give the model the outcome of its commands, after the screen they left behind."""
         if not self.stop.wait(0.15):  # let the app redraw
-            try:
-                self.look(True)
-            finally:
-                desktop.release()
+            self.glance()
         outcome = {"error": reply} if error else {"result": reply}
         answers = [{"id": ident, "name": "act", "response": outcome} for ident in idents]
         self.send({"toolResponse": {"functionResponses": answers}})
