@@ -272,10 +272,17 @@ SITE_NAMES = {
     "git hub": "github",
     "g mail": "gmail",
     "gmail.com": "gmail",
-    **{
-        url.removeprefix("https://").removeprefix("www.").rstrip("/"): site
-        for site, url in SITES.items()
-    },
+}
+# Match complete addresses separately from spoken names. An explicit hostname
+# such as https://github/ may refer to an entirely different server.
+SITE_ADDRESSES = {
+    address: site
+    for site, url in SITES.items()
+    for address in (
+        url.rstrip("/"),
+        url.removeprefix("https://").rstrip("/"),
+        url.removeprefix("https://www.").rstrip("/"),
+    )
 }
 LAUNCH = r"(?:open(?: up)?|launch|start|go to|navigate to|visit)"
 BROWSER = "|".join(BROWSERS)
@@ -302,8 +309,7 @@ def launch_command(cmd: str) -> Action | None:
         browser, target = browser_first.groups()
     elif match := re.fullmatch(rf"(.+?) (?:in|on|using) ({BROWSER})", target):
         target, browser = match.groups()
-    target = target.removeprefix("https://").removeprefix("www.").removesuffix("/")
-    site = SITE_NAMES.get(target, target)
+    site = SITE_ADDRESSES.get(target.removesuffix("/")) or SITE_NAMES.get(target, target)
     if site not in SITES or site not in APPS:
         return None
     if not launch and not browser and site != "youtube":

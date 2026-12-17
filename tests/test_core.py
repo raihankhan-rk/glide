@@ -307,6 +307,7 @@ def test_browser_and_site_are_one_local_operation(monkeypatch):
         "Please launch Safari and then visit youtube.com",
         "Could you open You Tube on Safari for me?",
         "YouTube in Safari",
+        "Open https://www.youtube.com/ in Safari",
     ):
         ran.clear()
         task.execute(prompt)
@@ -314,12 +315,18 @@ def test_browser_and_site_are_one_local_operation(monkeypatch):
         assert Action.line(ran[0].command()) == ran[0]
         assert Action.parse(ran[0].data()) == ran[0]
     assert reflex("open GitHub in Google Chrome") == Action("open", "github in chrome")
+    assert reflex("open https://github.com/ in Safari") == Action("open", "github in safari")
     assert reflex("go to www.youtube.com") == Action("open", "youtube")
     for prompt in (
         "Open Safari and go to YouTube and play music",
         "Open Safari and delete history",
         "Open YouTube in Terminal",
         "Open youtube.com.example.org in Safari",
+        "Open https://github/ in Safari",
+        "Open https://github in Chrome",
+        "Open www.google",
+        "Open github/ in Safari",
+        "Open Safari and go to https://youtube/",
         "Open YouTube in Safari or Firefox",
         "Open U2 in Safari",
     ):
