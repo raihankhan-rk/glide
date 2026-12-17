@@ -1,6 +1,6 @@
 """Native light controls. All text from models and users is rendered as plain text."""
 
-from PySide6.QtCore import Qt, QEasingCurve, QRect, QRectF, QSize, QVariantAnimation
+from PySide6.QtCore import Qt, QEasingCurve, QRect, QRectF, QSize, QVariantAnimation, Signal
 from PySide6.QtGui import QPainter, QRegion
 from PySide6.QtWidgets import (
     QApplication,
@@ -139,6 +139,7 @@ def restyle(btn, role):
 class Bar(QWidget):
     """The pill under the notch. A small orb at rest; a text bar when called."""
 
+    changed = Signal()
     MARGIN = 14
     WIDTH = 500
     HEIGHT = 44
@@ -278,6 +279,7 @@ class Bar(QWidget):
             # Also reverses a collapse that is still animating.
             self.expand()
         self.arrange()
+        self.changed.emit()
 
     def working(self, busy, listening=False):
         self.send.setVisible(not busy)

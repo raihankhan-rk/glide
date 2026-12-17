@@ -1,6 +1,6 @@
 [project]
 name = "glide"
-version = "0.2.0"
+version = "0.3.0"
 description = "A fast desktop assistant you steer by voice or text, with hosted or local vision models"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
@@ -19,6 +19,7 @@ dependencies = [
     "pyobjc-framework-Cocoa>=11,<13; sys_platform == 'darwin'",
     "pyobjc-core>=11,<13; sys_platform == 'darwin'",
     "pyobjc-framework-Vision>=11,<13; sys_platform == 'darwin'",
+    "segno>=1.6,<2",
 ]
 
 [dependency-groups]

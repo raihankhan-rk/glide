@@ -98,6 +98,24 @@ def brand(size):
     return pix
 
 
+def code(text, size=188):
+    """A QR code for a link, as an image."""
+    import segno
+
+    rows = [list(row) for row in segno.make(text, error="m").matrix]
+    cell = max(1, size // (len(rows) + 4))
+    side = cell * (len(rows) + 4)
+    pix = QPixmap(side, side)
+    pix.fill(Qt.white)
+    p = QPainter(pix)
+    for y, row in enumerate(rows):
+        for x, dark in enumerate(row):
+            if dark:
+                p.fillRect((x + 2) * cell, (y + 2) * cell, cell, cell, QColor("#1d1d1f"))
+    p.end()
+    return pix
+
+
 def card(p, rect, radius):
     """A white surface with a soft drop shadow drawn inside the window's transparent margin."""
     p.setRenderHint(QPainter.Antialiasing)

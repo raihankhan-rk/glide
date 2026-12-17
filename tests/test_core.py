@@ -1,6 +1,7 @@
 """Synthetic desktops keep the test suite offline and independent of real user input."""
 
 from dataclasses import replace
+import json
 from threading import Event
 from types import SimpleNamespace
 
@@ -459,3 +460,63 @@ def test_settings_button_opens_the_window(monkeypatch):
     controller.window.hide()
     controller.bar.hide()
     qt.processEvents()
+
+
+def phone(call, path, key="", data=None, method=None):
+    from urllib.error import HTTPError
+    from urllib.request import Request, urlopen
+
+    request = Request(f"http://127.0.0.1:{call.port}{path}", data=data, method=method)
+    if key:
+        request.add_header("Authorization", f"Bearer {key}")
+    try:
+        with urlopen(request, timeout=30) as response:
+            return response.status, response.read()
+    except HTTPError as error:
+        return error.code, b""
+
+
+def test_call_pairs_one_phone_per_code_and_needs_its_key(tmp_path, monkeypatch):
+    from glide import call as calls
+
+    monkeypatch.setattr(calls, "PHONES", tmp_path / "phones.json")
+    monkeypatch.setattr(calls.Call, "tunnel", lambda self: None)
+    monkeypatch.setattr(calls.sys, "platform", "linux")
+    sent = []
+    frame = np.full((90, 160, 3), 200, np.uint8)
+    call = calls.Call(lambda *a: sent.append(a), anywhere=True, port=0, snap=lambda: frame)
+    try:
+        assert phone(call, "/")[0] == 200
+        for path in ("/state", "/frame"):
+            assert phone(call, path)[0] == 401
+            assert phone(call, path, "guess")[0] == 401
+        for path in ("/ask", "/approve", "/stop", "/audio"):
+            assert phone(call, path, "guess", b"{}")[0] == 401
+        assert phone(call, "/pair", data=b'{"code": "wrong"}')[0] == 403
+        code = call.code
+        status, body = phone(call, "/pair", data=json.dumps({"code": code}).encode())
+        key = json.loads(body)["key"]
+        assert status == 200 and call.code != code
+        assert phone(call, "/pair", data=json.dumps({"code": code}).encode())[0] == 403
+        # Only a hash of the key is stored.
+        assert key not in (tmp_path / "phones.json").read_text()
+
+        call.tell(busy=True, status="Looking…", approve="Approve", text="Click Delete?")
+        state = json.loads(phone(call, "/state?v=0", key)[1])
+        assert state["approve"] == "Approve" and state["busy"] and call.live()
+        status, picture = phone(call, "/frame?v=0", key)
+        assert status == 200 and picture[:2] == b"\xff\xd8"
+
+        assert phone(call, "/ask", key, b'{"text": " open notes "}')[0] == 204
+        assert phone(call, "/ask", key, b'{"text": ""}')[0] == 400
+        assert phone(call, "/approve", key, b"")[0] == 204
+        assert phone(call, "/stop", key, b"")[0] == 204
+        assert [s for s in sent if s[0] != "ready"] == [
+            ("ask", "open notes"),
+            ("approve", ""),
+            ("stop", ""),
+        ]
+        call.forget()
+        assert phone(call, "/state", key)[0] == 401
+    finally:
+        call.close()

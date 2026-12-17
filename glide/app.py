@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QLabel,
     QLineEdit,
     QMenu,
     QSystemTrayIcon,
@@ -22,7 +23,8 @@ from PySide6.QtWidgets import (
 
 from . import desktop, providers, voice
 from .actions import POINTER, Problem
-from .art import Overlay, brand
+from .art import Overlay, brand, code
+from .call import Call, tunnel_ready
 from .echo import DATA, load_library, save_library, write_local
 from .engine import Run, Settings
 from .providers import PROVIDERS
@@ -73,6 +75,7 @@ class Controller(QObject):
     volume = Signal(object, float)
     report = Signal(str, bool)
     transfer = Signal(object, str, bool, bool)
+    remote = Signal(str, str)
 
     def __init__(self):
         super().__init__()
@@ -84,6 +87,8 @@ class Controller(QObject):
         self.mic = self.recognizer = self.installing = None
         self.awake = self.once = False
         self.ollama = None
+        self.call = None
+        self.on_call = False
         self.target = desktop.foreground()
         self.device = None
         self.bar = Bar(self)
@@ -98,6 +103,8 @@ class Controller(QObject):
         self.volume.connect(self.level)
         self.report.connect(self.reported)
         self.transfer.connect(self.progress)
+        self.remote.connect(self.phoned)
+        self.bar.changed.connect(self.mirror)
         self.focus_timer = QTimer(self, interval=110)
         self.focus_timer.timeout.connect(self.track)
         self.focus_timer.start()
@@ -133,6 +140,13 @@ class Controller(QObject):
 
     def track(self):
         self.target = desktop.foreground() or self.target
+        if self.call and self.call.live() != self.on_call:
+            self.on_call = not self.on_call
+            if self.tray:
+                self.tray.setToolTip("Glide   ·   phone connected" if self.on_call else "Glide")
+            if self.on_call and not self.task and self.bar.bubble.isHidden():
+                self.bar.say("Your phone is connected to Glide.")
+            self.rebuild()
         task = self.task
         if task and task.watch is not None and not task.busy:
             from math import dist
@@ -194,6 +208,7 @@ class Controller(QObject):
         self.end_voice()
         if self.listener:
             self.listener.stop()
+        self.hang()
         QApplication.quit()
 
     def store(self):
@@ -217,6 +232,7 @@ class Controller(QObject):
                 else "Control computer"
             )
         )
+        self.mirror()
 
     def submit(self):
         prompt = self.bar.edit.text().strip()
@@ -224,6 +240,9 @@ class Controller(QObject):
             self.bar.edit.setFocus()
             return
         self.bar.edit.clear()
+        self.ask(prompt)
+
+    def ask(self, prompt):
         if self.pending and self.pending.kind == "input":
             self.pending.value = prompt
             self.approve()
@@ -319,7 +338,7 @@ class Controller(QObject):
             self.placeholder(event.message)
         elif event.kind == "input":
             self.pending = event
-            self.bar.say("Echo needs the text for this step. Type it above and press Return.")
+            self.bar.say("Echo needs the text for this step. Type it and press Return.")
             self.bar.activateWindow()
             self.bar.edit.setFocus()
             return
@@ -327,11 +346,11 @@ class Controller(QObject):
             if event.kind == "approve" and event.action.kind in POINTER:
                 self.overlay.mark(event.action, True)
                 self.bar.raise_()
+            self.pending = event
             self.bar.say(
                 event.message + ("?" if event.kind == "approve" else ""),
                 approve="Next step" if event.kind == "next" else "Approve",
             )
-            self.pending = event
             return
         event.ready.set()
 
@@ -373,6 +392,158 @@ class Controller(QObject):
         self.bar.say(message, error, "" if error else took)
         self.refresh()
 
+    # ---- calls from a phone ---------------------------------------------------------------
+
+    def mirror(self):
+        """Keep the phone showing what the pill shows."""
+        if not self.call:
+            return
+        bar = self.bar
+        shown = not bar.bubble.isHidden()
+        waiting = bool(self.pending and self.pending.kind != "input")
+        self.call.tell(
+            busy=bool(self.task),
+            status=bar.edit.placeholderText() if self.task else "",
+            text=bar.text.text() if shown else "",
+            error=shown and bar.text.objectName() == "error",
+            meta=bar.meta.text() if shown else "",
+            approve=bar.accept.text() if shown and waiting else "",
+        )
+
+    def phoned(self, kind, text):
+        """A paired phone asked for something. Runs on the main thread."""
+        if not self.call:
+            return
+        if kind == "ready":
+            self.rebuild()
+        elif kind == "ask":
+            # Settings would sit in front of the app Glide has to work in.
+            self.window.hide()
+            self.ask(text)
+        elif kind == "approve":
+            self.approve()
+        elif kind == "stop":
+            self.cancel()
+
+    def dial(self, anywhere):
+        self.hang()
+        try:
+            self.call = Call(self.remote.emit, anywhere)
+        except OSError:
+            self.window.say("Could not start listening for calls.", True)
+            return
+        self.mirror()
+        self.preferences()
+
+    def hang(self):
+        if self.call:
+            self.call.close()
+            self.call = None
+            self.on_call = False
+            if self.tray:
+                self.tray.setToolTip("Glide")
+
+    def call_page(self):
+        content = QWidget()
+        layout = stack(content, 4, 8, 12)
+        call = self.call
+        if not call:
+            layout.addWidget(
+                label(
+                    "Call Glide from your phone: ask by voice or text, watch this screen live, "
+                    "and approve risky steps from wherever you are. Nothing to install on the "
+                    "phone; it opens as a web page.",
+                    "hint",
+                    True,
+                )
+            )
+
+            def choice(title, hint, anywhere, role):
+                words = QWidget()
+                lines = stack(words, 0, 0, 2)
+                lines.addWidget(label(title, ""))
+                lines.addWidget(label(hint, "small", True))
+                go = button("Turn on", partial(self.dial, anywhere), role=role, width=0, height=32)
+                return row(words, go), go
+
+            ready = bool(tunnel_ready())
+            far, go = choice(
+                "From anywhere",
+                "Encrypted, through a Cloudflare tunnel. Voice and text."
+                if ready
+                else "Needs cloudflared. Install it, then reopen Settings.",
+                True,
+                "primary" if ready else "soft",
+            )
+            go.setEnabled(ready)
+            near, _ = choice(
+                "On this network",
+                "Not encrypted, so only for a network you trust. Text only.",
+                False,
+                "soft",
+            )
+            layout.addWidget(group(far, near))
+        else:
+            link = call.invite()
+            if link:
+                picture = QLabel()
+                picture.setPixmap(code(link))
+                picture.setAlignment(Qt.AlignCenter)
+                state = (
+                    label("A phone is connected", "good")
+                    if self.on_call
+                    else label("Scan with your phone's camera", "hint")
+                )
+                state.setAlignment(Qt.AlignCenter)
+                layout.addWidget(group(picture, state))
+            else:
+                layout.addWidget(group(label(call.problem or "Getting an address…", "hint", True)))
+            paired = len(call.known)
+            layout.addWidget(
+                group(
+                    row(
+                        label(
+                            "No phone paired yet"
+                            if not paired
+                            else f"{paired} phone{'s' if paired > 1 else ''} paired",
+                            "",
+                        ),
+                        None,
+                        button("Forget", self.unpair, role="soft", width=0, height=32),
+                    ),
+                    row(
+                        label("Calls are on", ""),
+                        None,
+                        button("Turn off", self.hang_up, role="danger", width=0, height=32),
+                    ),
+                )
+            )
+            layout.addWidget(
+                label(
+                    "Each code pairs one phone, then changes. A paired phone can see this screen "
+                    "and ask Glide to act on it, so pair only your own. "
+                    + (
+                        "The screen travels through Cloudflare's network to reach your phone. "
+                        if call.anywhere
+                        else ""
+                    )
+                    + "Calls stop when Glide quits, and this computer must be awake and unlocked.",
+                    "hint",
+                    True,
+                )
+            )
+        layout.addStretch()
+        return content
+
+    def unpair(self):
+        if self.call:
+            self.call.forget()
+        self.preferences()
+
+    def hang_up(self):
+        self.hang()
+        self.preferences()
+
     # ---- settings window ------------------------------------------------------------------
 
     def preferences(self):
@@ -388,6 +559,7 @@ class Controller(QObject):
                 ("Voice", self.voice_page()),
                 ("Control", self.control_page()),
                 ("Echo", self.echo_page()),
+                ("Call", self.call_page()),
                 ("History", self.history_page()),
             ]
         )
@@ -931,6 +1103,7 @@ def main():
     app.setStyleSheet(STYLE)
     controller = Controller()
     app.aboutToQuit.connect(controller.stop)
+    app.aboutToQuit.connect(controller.hang)
     sys.exit(app.exec())
 
 

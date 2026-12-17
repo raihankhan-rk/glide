@@ -88,6 +88,25 @@ appears at a time; those are comparable to `reflex`, not to `burst`.
 - **Echo**: teach a routine once and replay it by name. Echo finds each target again after
   windows move, and asks for fresh text each time instead of saving what you typed.
 
+### Call Glide
+
+Use your computer from your phone. In Settings > Call, turn calls on and scan the code with the
+phone's camera. The phone opens a web page (nothing to install) where you can:
+
+- ask by text or voice; speech is recognised on the computer by the same offline voice pack,
+- watch the computer's screen while Glide works (tap it to zoom),
+- approve or stop risky steps, and interrupt at any time.
+
+| Mode | How it connects | Notes |
+| --- | --- | --- |
+| From anywhere | An encrypted [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/); needs `cloudflared` installed (`brew install cloudflared`) | Voice and text. The address changes each time calls are turned on. |
+| On this network | Plain http to the computer's local address | Text only, and not encrypted: use it on a network you trust, or over a VPN such as Tailscale. |
+
+Calls are off until you turn them on and end when Glide quits. Each code pairs one phone and
+then changes; a paired phone holds its own key and Glide stores only the key's hash. "Forget"
+unpairs every phone. The computer has to be awake and unlocked; on macOS Glide keeps it awake
+while calls are on.
+
 | Shortcut | Does |
 | --- | --- |
 | Control + Option + Space | Open or minimise Glide |
@@ -108,18 +127,22 @@ appears at a time; those are comparable to `reflex`, not to `burst`.
 - `open` only launches apps on a short allowlist.
 - Custom endpoints must be https, or http on this computer.
 
+- A paired phone can see the screen and ask Glide to act, exactly as someone at the keyboard
+  can. In "From anywhere" mode the screen and audio pass through Cloudflare's network.
+
 A model can still click the wrong thing. Watch it, especially before anything is sent.
 
 ## Status
 
 | Area | State |
 | --- | --- |
-| Engine, providers, benchmark, 41 tests | Run on Linux and macOS |
+| Engine, providers, benchmark, 43 tests | Run on Linux and macOS |
 | Pill, bubbles, settings, drawing layer | Run on Linux under a virtual display |
 | OpenRouter sign-in | Flow tested against a local stand-in, not against openrouter.ai |
 | Claude and OpenRouter requests | Request format follows their docs; not run with a real key |
 | macOS: pill across Spaces, hiding from capture, permissions, shortcuts, pointer, Keychain, `Glide.app` build | Run on a macOS arm64 VM against a local stand-in model |
 | macOS: live microphone, a real Retina display, a hosted model | Not run |
+| Call Glide: pairing, live screen, text, voice, approvals | Run on Linux with a phone-sized Chrome, on the local address and through a real Cloudflare tunnel. Not run on a real phone or on macOS. |
 | Windows | Written, not run |
 | Wake phrase | Works on synthetic voices in testing; not tried with a live microphone |
 | Skydive's separate cursor and speaking mid-sentence | Not implemented. Glide moves your pointer and acts when you pause. |

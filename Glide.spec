@@ -11,6 +11,7 @@ if mac:
 
 a = Analysis(
     ["launch.py"],
+    datas=[("glide/call.html", "glide")],
     binaries=collect_dynamic_libs("sherpa_onnx"),
     hiddenimports=imports,
     excludes=["pytest", "tkinter"],
@@ -28,7 +29,7 @@ if mac:
         info_plist={
             "NSMicrophoneUsageDescription": "Transcribe spoken requests on this Mac while listening.",
             "NSHighResolutionCapable": True,
-            "CFBundleShortVersionString": "0.2.0",
+            "CFBundleShortVersionString": "0.3.0",
             "CFBundleVersion": "1",
         },
     )
