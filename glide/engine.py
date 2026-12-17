@@ -177,7 +177,8 @@ class Run:
                 action = Action.line(line)
                 shown += self.settings.guide and action.kind not in MARKS
                 self.operate(action, frame)
-                frame = None
+                if action.kind not in ("wait", "say", *MARKS):
+                    frame = None
             if shown:
                 return f"Guide mode is on: {shown} of {len(script)} commands were shown, not run."
             return f"Ran {len(script)} command{'s' if len(script) > 1 else ''}"

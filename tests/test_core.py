@@ -653,6 +653,9 @@ def test_agent_commands_are_reviewed_like_a_models():
     run.job = SimpleNamespace(frame=np.full((100, 160, 3), 255, np.uint8))
     with pytest.raises(Problem, match="screen changed"):
         run.execute("", script=["click 10 10 Save"])
+    run.stop.wait = lambda seconds: None
+    with pytest.raises(Problem, match="screen changed"):
+        run.execute("", script=["wait", "circle 5 5 here", "click 10 10 Save"])
 
     # An agent's exact command is not the user's own, so "every step" still asks.
     seen.clear()
