@@ -21,8 +21,9 @@ GUIDANCE = re.compile(
     r"^(?:(?:hey )?glide[, ]+)?(?:please[, ]+)?(?:(?:can|could|would|will) you )?(?:please[, ]+)?"
     r"(?:what|where|which|how (?:do I|can I|should I|to|does|would I)|"
     r"show me|tell me|explain|help me (?:understand|find|with|locate)|"
-    r"point (?:at|to|out)|guide me|circle|highlight|underline|"
-    r"mark(?! .*\b(?:as )?(?:read|unread|done|complete|spam)\b))\b",
+    r"point (?:at|to|out)|guide me|circle|"
+    r"(?:highlight|underline)(?! .*\b(?:selected|selection|in (?:red|yellow|green|blue))\b)|"
+    r"mark(?! .*\b(?:as|read|unread|done|complete|spam|important)\b))\b",
     re.I,
 )
 HOVER = re.compile(

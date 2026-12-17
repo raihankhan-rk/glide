@@ -729,6 +729,21 @@ def test_hover_question_cannot_click_even_if_model_tries(monkeypatch):
     assert "mark" in notices and not actions
 
 
+def test_editing_requests_respect_the_users_guide_setting(monkeypatch):
+    for prompt in (
+        "Mark this message as important",
+        "Please mark this issue as resolved",
+        "Underline the selected text",
+    ):
+        for guide in (False, True):
+            task, notices, actions = simulate(
+                monkeypatch, guide=guide, script=[["click 575 310 Edit"], ['done "Edited"']]
+            )
+            task.execute(prompt)
+            assert bool(actions) == (not guide)
+            assert ("mark" in notices) == guide
+
+
 def test_help_defaults_to_drawing_even_for_text_only_responses(monkeypatch):
     marks = []
 
