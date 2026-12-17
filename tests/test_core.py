@@ -759,7 +759,9 @@ def test_mcp_server_lists_tools_runs_commands_and_refuses_bad_ones(monkeypatch):
     assert len(jobs) == before and server.seen is shot
 
 
-def test_agent_commands_are_reviewed_like_a_models():
+def test_agent_commands_are_reviewed_like_a_models(monkeypatch):
+    monkeypatch.setattr(desktop, "capture", lambda: np.zeros((100, 160, 3), np.uint8))
+
     class Device:
         mouse = SimpleNamespace(position=(0, 0))
         acted = []
@@ -774,13 +776,11 @@ def test_agent_commands_are_reviewed_like_a_models():
         event.ready.set()
 
     run = Run(Device(), Settings(), notify)
-    run.see = lambda: np.zeros((100, 160, 3), np.uint8)
     assert run.execute("", script=["click 10 10 Delete account", "key enter"]) == "Ran 2 commands"
     assert "approve" in seen and Device.acted == ["click", "key"]
 
     # The agent planned on a screenshot that no longer matches the screen.
     run = Run(Device(), Settings(), notify)
-    run.see = lambda: np.zeros((100, 160, 3), np.uint8)
     run.job = SimpleNamespace(frame=np.full((100, 160, 3), 255, np.uint8))
     with pytest.raises(Problem, match="screen changed"):
         run.execute("", script=["click 10 10 Save"])
@@ -918,6 +918,7 @@ def test_live_session_plays_the_documented_protocol(monkeypatch):
 def test_health_reports_what_works_and_what_does_not(monkeypatch):
     from glide import health
 
+    monkeypatch.setattr(desktop, "permissions", lambda: (True, True))
     monkeypatch.setattr(desktop, "capture", screen)
     monkeypatch.setattr(health, "microphone", lambda: "")
     monkeypatch.setattr(voice, "available", lambda: False)
@@ -936,6 +937,11 @@ def test_health_reports_what_works_and_what_does_not(monkeypatch):
     assert all(c.state != "bad" for c in checks)
     assert health.summary(checks) == "Everything Glide needs is working."
     assert not any("secret-key" in c.detail for c in checks)
+
+    monkeypatch.setattr(desktop, "permissions", lambda: (True, False))
+    checks = {c.name: c for c in health.survey(Settings(), True, "off", probe=False)}
+    assert checks["Screen Recording"].state == "bad"
+    assert checks["Screen Recording"].go == "access"
 
 
 def test_home_pauses_glide_and_live_voice_runs_through_review(monkeypatch):
