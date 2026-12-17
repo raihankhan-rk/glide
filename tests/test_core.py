@@ -502,6 +502,11 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     c = app.Controller()
     b = c.bar
     assert c.mic and not c.awake and not b.orb.timer.isActive()
+    assert b.quick_mic.isVisible()
+    c.voice_update.emit(c.mic, c.voice_turn, "hey glide open", False)
+    assert b.live_dot.isVisible() and not c.awake and not c.task
+    c.voice_update.emit(c.mic, c.voice_turn, "ordinary conversation", True)
+    assert not c.task and not b.voice_chip.isVisible()
     for key in ("ctrl", "alt_r", "space", "space"):
         c.listener.on_press(key)
     for key in ("space", "alt_r", "ctrl"):
@@ -556,6 +561,9 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     b.edit.setText("my draft")
     c.voice_update.emit(c.mic, c.voice_turn, "hey glide open safari", True)
     assert c.task.spoken and c.task.prompt == "open safari"
+    assert b.heard.isVisible() and b.heard.text() == "open safari"
+    assert b.progress.isVisible() and not b.heard_timer.isActive()
+    assert b.stop_work.isVisible() and not b.live_dot.isVisible()
     c.finish(c.task, "Open complete", False)
     b.slide(1.0)
     assert b.reply_heard.isVisible() and b.reply_heard.text() == "open safari"

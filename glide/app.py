@@ -120,6 +120,8 @@ class Controller(QObject):
         self.calls = []  # live tool calls waiting for the one before them
         self.heard_at = 0.0
         self.mic_deadline = 0.0
+        # Show audio feedback on a tentative wake phrase without granting it command authority.
+        self.wake_preview_until = 0.0
         self.first = ""
         self.paused = False
         self.checks = None
@@ -193,6 +195,9 @@ class Controller(QObject):
 
     def track(self):
         self.target = desktop.foreground() or self.target
+        if self.wake_preview_until and monotonic() >= self.wake_preview_until:
+            self.wake_preview_until = 0.0
+            self.refresh()
         if self.mic_deadline and monotonic() >= self.mic_deadline:
             self.mic_deadline = 0.0
             self.bar.voice_status("Check mic")
@@ -268,6 +273,7 @@ class Controller(QObject):
         self.refresh()
 
     def stop(self):
+        self.wake_preview_until = 0.0
         self.cancel()
         if self.mic_test:
             self.mic_test.reject()
@@ -314,13 +320,21 @@ class Controller(QObject):
             self.listen()
         self.rebuild()
 
+    @property
+    def listening(self):
+        return bool(
+            self.stream or (self.mic and (self.awake or self.once or self.wake_preview_until))
+        )
+
     def refresh(self):
         # Keep takeover detection responsive, but avoid polling the OS nine times a
         # second just to remember the last application when nothing is happening.
         interval = 110 if self.task or self.stream else 500
         if self.focus_timer.interval() != interval:
             self.focus_timer.setInterval(interval)
-        listening = bool(self.stream or (self.mic and (self.awake or self.once)))
+        if not self.mic or self.awake or self.once:
+            self.wake_preview_until = 0.0
+        listening = self.listening
         if listening != bool(self.bar.voice_label.text()):
             self.rebuild("home")
         if not listening:
@@ -336,7 +350,7 @@ class Controller(QObject):
     def placeholder(self, text=""):
         self.bar.edit.setPlaceholderText(
             text
-            or self.bar.voice_label.text()
+            or (self.bar.voice_label.text() if self.bar.open == 0 else "")
             or ("Show me how to…" if self.settings.guide else "Ask Glide…")
         )
         self.mirror()
@@ -849,7 +863,7 @@ class Controller(QObject):
             return native
         content = QWidget()
         layout = stack(content, 4, 8, 12)
-        listening = bool(self.stream or (self.mic and (self.awake or self.once)))
+        listening = self.listening
         state = "Paused" if self.paused else "Listening" if listening else "Running"
         hero = Sky()
         text = stack(hero, 16, 12, 6)
@@ -1544,7 +1558,8 @@ class Controller(QObject):
         if self.stream:
             self.end_live()
             return
-        if self.mic and (self.awake or self.once):
+        if self.mic and self.listening:
+            self.wake_preview_until = 0.0
             self.voice_turn = object()
             self.awake = self.once = False
             if not self.settings.wake:
@@ -1583,7 +1598,7 @@ class Controller(QObject):
             if not stop.is_set():
 
                 def meter(value):
-                    if self.awake or self.once:
+                    if self.listening:
                         self.volume.emit(stop, value)
 
                 voice.listen(models, emit, meter, stop, lambda: self.voice_turn)
@@ -1598,7 +1613,7 @@ class Controller(QObject):
         self.refresh()
 
     def level(self, stop, value):
-        if stop is self.mic and (self.awake or self.once):
+        if stop is self.mic and self.listening:
             self.mic_sample(value)
 
     def mic_sample(self, value):
@@ -1630,7 +1645,17 @@ class Controller(QObject):
             if command in STOP_WORDS and self.task:
                 self.stop()
                 return
-            if command is None or not final:
+            if not final:
+                if command is not None and not self.task:
+                    self.wake_preview_until = monotonic() + 2.2
+                    if not self.bar.voice_label.text():
+                        self.refresh()
+                    self.bar.voice_status("Listening")
+                return
+            if self.wake_preview_until:
+                self.wake_preview_until = 0.0
+                self.refresh()
+            if command is None:
                 return
             if self.settings.live and providers.key("gemini"):
                 # The wake phrase is heard on this computer; only what follows goes to Google.

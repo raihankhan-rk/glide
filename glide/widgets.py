@@ -69,7 +69,7 @@ QPushButton[role="quick"] {background:#41384c;border-radius:14px;}
 QPushButton[role="quick"]:hover {background:#605174;}
 QPushButton[role="type"] {background:#d4befc;border-radius:12px;color:#30212c;font-weight:600;padding:0 14px;}
 QLabel#transcript {color:#e2d8ff;font-size:13px;}
-QPushButton[role="halt"] {background:#4c282e;border-radius:15px;}
+QPushButton[role="halt"] {background:#4c282e;border-radius:13px;}
 QPushButton[role="halt"]:hover {background:#67343d;}
 QPushButton[role="soft"] {background:#2c2933;border:1px solid #484450;padding:0 12px;}
 QPushButton[role="soft"]:hover {background:#3b3546;border-color:#8d75ae;}
@@ -336,7 +336,7 @@ class Bar(QWidget):
         self.bubble = QWidget(self)
         body = stack(self.bubble, 18, 14, 8)
         self.caption = label("", "caption")
-        self.reply_heard = label("", "hint")
+        self.reply_heard = label("", "transcript", True)
         self.reply_heard.hide()
         self.text = label("", "bubble", True)
         self.meta = label("", "meta")
@@ -348,9 +348,8 @@ class Bar(QWidget):
         self.area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.area.setWidget(self.text)
         self.text.setAutoFillBackground(False)
-        body.addLayout(
-            row(self.caption, self.reply_heard, None, self.meta, self.dismiss, spacing=8)
-        )
+        body.addLayout(row(self.caption, None, self.meta, self.dismiss, spacing=8))
+        body.addWidget(self.reply_heard)
         body.addWidget(self.area)
         self.actions = row_widget(None, self.reject, self.accept, spacing=8)
         self.actions.setFixedHeight(32)
@@ -376,7 +375,7 @@ class Bar(QWidget):
         if self.text.text():
             # The expanded reply hides the compact chip, and a draft hides the placeholder.
             self.reply_heard.setText(
-                self.reply_heard.fontMetrics().elidedText(words, Qt.ElideRight, 220)
+                self.reply_heard.fontMetrics().elidedText(words, Qt.ElideRight, 795)
             )
             self.reply_heard.show()
             self.reply_heard.setToolTip(words)
@@ -433,7 +432,7 @@ class Bar(QWidget):
         self.live_dot.setVisible(status == "Listening")
         self.live_dot.setToolTip("Microphone active")
         self.wave.setVisible(status == "Listening")
-        self.input_state.setText(status)
+        self.input_state.setText("Mic on" if status == "Listening" else status)
         self.input_state.setVisible(bool(status))
         self.input_wave.setVisible(status == "Listening")
         self.voice_chip.setToolTip(
@@ -494,6 +493,8 @@ class Bar(QWidget):
                 + 8
                 + (self.caption.sizeHint().height() + 40 if self.actions_shown else 24)
             )
+            if not self.reply_heard.isHidden():
+                tall += self.reply_heard.heightForWidth(width - 36) + 8
             box = QRect(self.MARGIN, self.MARGIN + pill.height(), width, tall)
             self.bubble.setGeometry(box)
             height += round(tall * self.open)

@@ -99,9 +99,7 @@ def home_page(controller):
     snapshot = {
         "paused": controller.paused,
         "live": bool(controller.stream),
-        "listening": bool(
-            controller.stream or (controller.mic and (controller.awake or controller.once))
-        ),
+        "listening": controller.listening,
         "summary": "Checking…" if checks is None else health.summary(checks),
         "checks": None
         if checks is None
