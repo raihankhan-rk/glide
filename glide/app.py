@@ -1067,7 +1067,7 @@ class Controller(QObject):
         notes = {
             "openrouter": "Sign in or add a key to use vision models from OpenAI, Anthropic and Google. "
             "Requests use your OpenRouter credits.",
-            "anthropic": "Use an API key from the Claude Console. API usage is billed separately from your subscription.",
+            "anthropic": "Haiku 5.5 streams desktop commands at low effort. Use a Claude Console API key. API usage is billed separately from your subscription.",
             "gemini": "Use an API key from Google AI Studio. The same key runs live voice.",
             "custom": "Any endpoint that speaks the OpenAI chat format with image input: OpenAI, "
             "Groq, LM Studio, vLLM and similar. The key is optional for servers on this computer.",
@@ -1578,6 +1578,8 @@ class Controller(QObject):
         self.awake = True
         self.show_voice()
         self.listen()
+        if self.settings.provider == "anthropic":
+            background(providers.warm, replace(self.settings))
 
     def listen(self):
         if not self.mic:

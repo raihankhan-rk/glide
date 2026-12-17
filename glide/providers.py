@@ -263,7 +263,7 @@ def body(settings, text, image):
     if not model:
         raise Problem("Choose a model in Settings.")
     if settings.provider == "anthropic":
-        return "/messages", {
+        data = {
             "model": model,
             "max_tokens": 500,
             "stream": True,
@@ -281,6 +281,11 @@ def body(settings, text, image):
                 }
             ],
         }
+        if model == "claude-haiku-5-5":
+            # Haiku counts thinking against the output limit even in a streamed turn.
+            data["output_config"] = {"effort": "low"}
+            data["max_tokens"] = 1024
+        return "/messages", data
     data = {
         "model": model,
         "stream": True,
@@ -303,6 +308,9 @@ def body(settings, text, image):
         data["reasoning"] = {"effort": "none"}
         if settings.hosts.strip():
             data["provider"] = {"only": [h.strip() for h in settings.hosts.split(",")]}
+        if model == "anthropic/claude-haiku-5.5":
+            data.setdefault("provider", {})["sort"] = "latency"
+            data["max_tokens"] = 1024
     return "/chat/completions", data
 
 

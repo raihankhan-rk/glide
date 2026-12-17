@@ -164,6 +164,14 @@ def test_keys_stay_out_of_settings_and_plain_http_is_refused(monkeypatch, tmp_pa
     claude = Settings(provider="anthropic")
     path, data = providers.body(claude, "task", "aW1n")
     assert path == "/messages" and data["messages"][0]["content"][0]["type"] == "image"
+    assert data["stream"] and data["output_config"] == {"effort": "low"}
+    assert data["max_tokens"] == 1024
+    claude.models["anthropic"] = "claude-haiku-4-5"
+    assert "output_config" not in providers.body(claude, "task", "aW1n")[1]
+    settings.models["openrouter"] = "anthropic/claude-haiku-5.5"
+    settings.hosts = "Anthropic, Amazon Bedrock"
+    routed = providers.body(settings, "task", "aW1n")[1]
+    assert routed["provider"] == {"sort": "latency", "only": ["Anthropic", "Amazon Bedrock"]}
     with pytest.raises(Problem):
         providers.base_url(Settings(provider="custom", base="http://example.com/v1"))
     assert providers.base_url(Settings(provider="custom", base="http://127.0.0.1:1234/v1/"))
