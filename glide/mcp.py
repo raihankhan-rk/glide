@@ -112,7 +112,9 @@ class Server:
         self.sink = sink or sys.stdout
         self.lock = Lock()
         self.seen = None
-        self.running = set()
+        # Requests that drive the desktop: True once their job is submitted, None once cancelled.
+        self.running = {}
+        self.gate = Lock()
 
     def picture(self):
         self.seen = look()
@@ -135,8 +137,14 @@ class Server:
             params = params if isinstance(params, dict) else {}
             if ident is None:
                 # A cancelled request must not keep clicking and typing.
-                if method == "notifications/cancelled" and params.get("requestId") in self.running:
-                    self.stop()
+                asked = params.get("requestId")
+                if method == "notifications/cancelled" and isinstance(asked, (str, int)):
+                    with self.gate:
+                        if asked in self.running:
+                            # Only a request whose own job is under way may stop the desktop.
+                            if self.running[asked]:
+                                self.stop()
+                            self.running[asked] = None
                 continue
             if method == "initialize":
                 asked = params.get("protocolVersion")
@@ -151,6 +159,10 @@ class Server:
                 result = {"tools": TOOLS}
             elif method == "tools/call":
                 # On its own thread, so glide_stop is heard while a run is under way.
+                if params.get("name") in ("glide_act", "glide_do") and isinstance(
+                    ident, (str, int)
+                ):
+                    self.running[ident] = False
                 Thread(target=self.answer, args=(ident, params), daemon=True).start()
                 continue
             else:
@@ -159,17 +171,20 @@ class Server:
             self.send({"id": ident, "result": result})
 
     def answer(self, ident, params):
-        self.running.add(ident)
         try:
-            content, error = self.call(params.get("name"), params.get("arguments") or {}), False
+            content, error = (
+                self.call(params.get("name"), params.get("arguments") or {}, ident),
+                False,
+            )
         except Problem as exc:
             content, error = [{"type": "text", "text": str(exc)}], True
         except Exception:
             content, error = [{"type": "text", "text": "Desktop unavailable."}], True
-        self.running.discard(ident)
+        if isinstance(ident, (str, int)):
+            self.running.pop(ident, None)
         self.send({"id": ident, "result": {"content": content, "isError": error}})
 
-    def call(self, name, args):
+    def call(self, name, args, ident=None):
         if not isinstance(args, dict):
             raise Problem("Arguments must be an object.")
         if name == "glide_see":
@@ -191,8 +206,17 @@ class Server:
             job = Job(request)
         else:
             raise Problem("Unknown tool.")
-        self.submit(job)
+        tracked = isinstance(ident, (str, int)) and ident in self.running
+        with self.gate:
+            if tracked:
+                if self.running[ident] is None:
+                    raise Problem("Cancelled.")
+                self.running[ident] = True
+            self.submit(job)
         job.ready.wait()
+        if tracked:
+            with self.gate:
+                self.running[ident] = self.running[ident] and False
         if job.error:
             raise Problem(job.reply)
         content = [{"type": "text", "text": job.reply}]

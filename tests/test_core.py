@@ -620,12 +620,17 @@ def test_mcp_server_lists_tools_runs_commands_and_refuses_bad_ones(monkeypatch):
     assert len(jobs) == 2
     server.call("glide_stop", {})
     assert stops == [1]
-    server.running.add(7)
-    cancel = {"method": "notifications/cancelled", "params": {"requestId": 7}}
-    other = {"method": "notifications/cancelled", "params": {"requestId": 8}}
-    server.source = StringIO(json.dumps(other) + "\n" + json.dumps(cancel) + "\n")
+    # Only a request whose job is under way stops the desktop when cancelled.
+    server.running.update({7: True, 9: False})
+    lines = [{"method": "notifications/cancelled", "params": {"requestId": i}} for i in (8, 9, 7)]
+    server.source = StringIO("".join(json.dumps(line) + "\n" for line in lines))
     server.serve()
     assert stops == [1, 1]
+    # One cancelled before it began never reaches the desktop.
+    before = len(jobs)
+    with pytest.raises(Problem, match="Cancelled"):
+        server.call("glide_act", {"commands": "click 1 1 Save"}, 9)
+    assert len(jobs) == before
 
 
 def test_agent_commands_are_reviewed_like_a_models():
