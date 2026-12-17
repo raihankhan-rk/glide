@@ -778,6 +778,15 @@ def test_help_defaults_to_drawing_even_for_text_only_responses(monkeypatch):
     assert not actions and "mark" not in notices and notices.count("status") == 3
 
 
+@pytest.mark.parametrize("question", ["What do I click to continue?", "Which one should I select?"])
+def test_control_questions_retry_a_text_only_answer(monkeypatch, question):
+    task, notices, actions = simulate(
+        monkeypatch, script=[['done "Click Continue."'], ["point 575 310 Continue"]]
+    )
+    assert task.execute(question) == "Click Continue."
+    assert notices.count("mark") == 1 and not actions
+
+
 def test_summary_can_finish_without_a_location(monkeypatch):
     for prefix in ([], ["This is a general summary question with no single target."]):
         task, notices, actions = simulate(

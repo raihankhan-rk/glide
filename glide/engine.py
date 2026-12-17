@@ -41,7 +41,8 @@ LOCATION = re.compile(
 )
 VISUAL_REQUEST = re.compile(
     r"\b(?:where|which (?:button|icon|link|menu|tab)|mark|point (?:to|out|at)|"
-    r"circle|highlight|underline|show me|guide me|next to|hovering|what should I (?:do|click))\b",
+    r"circle|highlight|underline|show me|guide me|next to|hovering|what should I do|"
+    r"(?:what|which)\b.*\b(?:click|select|choose|tap|press|pick))\b",
     re.I,
 )
 FOLLOW_UP = re.compile(
@@ -309,6 +310,7 @@ class Run:
             self.settings = replace(self.settings, guide=True)
         location = guide_label(prompt.strip(), self.history) if self.settings.guide else ""
         hovered = HOVER.fullmatch(prompt.strip())
+        visual = VISUAL_REQUEST.search(prompt)
         command = prompt.lower().rstrip(".!")
         drawing = command.strip().rstrip("?")
         if not self.history and re.fullmatch(
@@ -384,12 +386,7 @@ class Run:
                     except Problem as exc:
                         # Haiku sometimes prefixes a summary with prose. Only a terminal
                         # answer can follow it, and only for a read-only general question.
-                        if (
-                            self.settings.guide
-                            and not batch
-                            and not hovered
-                            and not VISUAL_REQUEST.search(prompt)
-                        ):
+                        if self.settings.guide and not batch and not hovered and not visual:
                             following = next(lines, "")
                             if following.lower().startswith(("done ", "ask ")):
                                 self.check()
@@ -422,7 +419,7 @@ class Run:
                     if self.settings.guide and action.kind == "done" and not last_mark:
                         if pointer and hovered:
                             self.operate(replace(pointer, text="Here"), None)
-                        elif VISUAL_REQUEST.search(prompt):
+                        elif visual:
                             if unmarked_answer:
                                 break
                             unmarked_answer = action.text or "I couldn't find a target."
