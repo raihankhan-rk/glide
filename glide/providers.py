@@ -320,20 +320,27 @@ def _pump(settings, text, image, out, quit):
                             data["reasoning"] = {"effort": "low"}
                             continue
                     raise Problem(explain(settings, response.status_code, detail))
-                pending = ""
+                pending, cut = "", False
                 for row in response.iter_lines():
                     if quit:
                         return
                     if not row.startswith("data:") or row[5:].strip() == "[DONE]":
                         continue
                     try:
-                        pending += delta(settings.provider, json.loads(row[5:]))
+                        event = json.loads(row[5:])
+                        pending += delta(settings.provider, event)
                     except ValueError:
                         continue
+                    ended = (event.get("delta") or {}).get("stop_reason") or (
+                        (event.get("choices") or [{}])[0].get("finish_reason")
+                    )
+                    cut = cut or ended in ("max_tokens", "length")
                     while "\n" in pending:
                         ready_line, pending = pending.split("\n", 1)
                         out.put(ready_line)
-                out.put(pending)
+                # A reply cut off at the token limit ends mid-command; that fragment never runs.
+                if not cut:
+                    out.put(pending)
                 return
     except Problem as exc:
         out.put(exc)
