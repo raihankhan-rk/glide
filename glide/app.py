@@ -303,7 +303,10 @@ class Controller(QObject):
             # Typed words join the conversation the live model is already in.
             self.heard_at = monotonic()
             self.placeholder(prompt)
-            background(self.stream.text, prompt)
+            if self.stream.ready:
+                background(self.stream.text, prompt)
+            else:
+                self.first = f"{self.first} {prompt}".strip()  # sent once connected
             return
         self.start(prompt)
 

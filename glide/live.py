@@ -163,6 +163,7 @@ class Session:
         self.shown = 0.0
         self.speaker = Speaker()
         self.heard = self.said = ""
+        self.ready = False
         self.asked = False  # the user has spoken or typed in this turn
         self.fresh = True
 
@@ -185,7 +186,8 @@ class Session:
         finally:
             desktop.release()
         self.asked = True
-        return self.send({"realtimeInput": {"text": prompt}})
+        if not self.send({"realtimeInput": {"text": prompt}}) and not self.stop.is_set():
+            self.emit("notice", "Glide did not get that. Try again.")
 
     def look(self, force=False):
         """Send the screen when it has changed, at most once a second unless forced."""
@@ -278,6 +280,7 @@ class Session:
             for raw in socket:
                 message = json.loads(raw)
                 if "setupComplete" in message:
+                    self.ready = True
                     Thread(target=self.eyes, args=(pumps,), daemon=True).start()
                     if self.sound:
                         Thread(target=self.ears, args=(pumps,), daemon=True).start()
@@ -299,6 +302,7 @@ class Session:
                 raise Problem("Gemini did not accept the key. Check it in Settings.") from None
             return f"Gemini Live ended the session: {detail[:160]}" if detail else ""
         finally:
+            self.ready = False
             pumps.set()
             try:
                 socket.close()
