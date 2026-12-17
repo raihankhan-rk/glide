@@ -386,3 +386,41 @@ def test_shortcut_releases_modifiers_on_cancellation():
     )
     instance.shortcut("ctrl+f", stop)
     assert calls == ["control", "up control"]
+
+
+def test_echo_keeps_risky_labels_so_replay_asks(tmp_path):
+    path = tmp_path / "echo.json"
+    steps = [
+        Step.learn(Action("click", "Send button", 575, 310), screen()),
+        Step.learn(Action("click", "Compose", 575, 310), screen()),
+    ]
+    save_library({"Mail": steps}, path)
+    send, compose = load_library(path)["Mail"]
+    assert send.action.review() and send.action.text == "Send button"
+    assert not compose.action.review() and compose.action.text == ""
+
+
+def test_reply_cut_at_token_limit_drops_the_fragment():
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    import json
+    from threading import Thread
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(200)
+            self.end_headers()
+            for piece, end in (("click 10 20 Go\nclick 41", None), (" 2", "length")):
+                chunk = {"choices": [{"delta": {"content": piece}, "finish_reason": end}]}
+                self.wfile.write(f"data: {json.dumps(chunk)}\n\n".encode())
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    Thread(target=server.handle_request, daemon=True).start()
+    settings = Settings(provider="custom", base=f"http://127.0.0.1:{server.server_port}/v1")
+    settings.models["custom"] = "test"
+    lines = list(providers.stream(screen(), "go", [], [], settings, Event()))
+    server.server_close()
+    assert lines == ["click 10 20 Go"]
