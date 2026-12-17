@@ -781,7 +781,16 @@ def test_help_defaults_to_drawing_even_for_text_only_responses(monkeypatch):
     assert not actions and "mark" not in notices and notices.count("status") == 3
 
 
-@pytest.mark.parametrize("question", ["What do I click to continue?", "Which one should I select?"])
+@pytest.mark.parametrize(
+    "question",
+    [
+        "What do I click to continue?",
+        "Which one should I select?",
+        "Which checkbox should I select?",
+        "Which radio button do I select?",
+        "Which of these settings should I choose?",
+    ],
+)
 def test_control_questions_retry_a_text_only_answer(monkeypatch, question):
     task, notices, actions = simulate(
         monkeypatch, script=[['done "Click Continue."'], ["point 575 310 Continue"]]
@@ -795,6 +804,7 @@ def test_control_questions_retry_a_text_only_answer(monkeypatch, question):
     [
         "What happens if I press Escape?",
         "Which key should I press to cancel?",
+        "What keyboard shortcut can I press?",
         "What happens if I click Cancel?",
     ],
 )

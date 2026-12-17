@@ -43,7 +43,8 @@ LOCATION = re.compile(
 VISUAL_REQUEST = re.compile(
     r"\b(?:where|which (?:button|icon|link|menu|tab)|mark|point (?:to|out|at)|"
     r"circle|highlight|underline|show me|guide me|next to|hovering|what should I do|"
-    r"(?:what|which)(?: one| option| control| button| item)? "
+    # Match the selection question around the control name, including multiword labels.
+    r"(?:what|which) (?:(?!(?:keys?|keyboard|shortcuts?|if|when)\b)[\w'-]+ )*"
     r"(?:do|should|can|would) I (?:need to )?(?:click|select|choose|tap|press|pick))\b",
     re.I,
 )
