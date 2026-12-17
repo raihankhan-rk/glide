@@ -84,7 +84,8 @@ class Step:
                 anchors.append(Anchor(*patch(image, action.x2, action.y2)))
         if action.kind == "type":
             action = Action("type", "{input}")
-        if action.kind not in ("key", "type", "open"):
+        # A label that needs approval is kept so replay asks again.
+        if action.kind not in ("key", "type", "open") and not action.review():
             action = replace(action, text="")
         return cls(action, anchors)
 
