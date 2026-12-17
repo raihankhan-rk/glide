@@ -890,6 +890,27 @@ class Controller(QObject):
         self.window.say(message)
         self.refresh()
 
+    def key_row(self, saved, owner=""):
+        prompt = "Paste a Gemini API key" if owner == "gemini" else "Paste an API key"
+        secret = QLineEdit(placeholderText="Saved in your keychain" if saved else prompt)
+        secret.setEchoMode(QLineEdit.Password)
+        secret.setAccessibleName("API key")
+        save = button(
+            "Save", lambda: self.save_key(secret.text(), owner), role="soft", width=0, height=32
+        )
+        # Only the explicit Remove button should clear a saved key.
+        save.setEnabled(False)
+        secret.textChanged.connect(lambda text: save.setEnabled(bool(text.strip())))
+        secret.returnPressed.connect(save.click)
+        items = [field("API key"), secret, save]
+        if saved:
+            items.append(
+                button(
+                    "Remove", lambda: self.save_key("", owner), role="danger", width=0, height=32
+                )
+            )
+        return row(*items, spacing=8)
+
     def model_page(self):
         content = QWidget()
         layout = stack(content, 4, 8, 12)
@@ -922,20 +943,7 @@ class Controller(QObject):
             base.editingFinished.connect(lambda: self.setting("base", base.text().strip()))
             rows.append(row(field("Endpoint"), base, spacing=8))
         if chosen != "ollama":
-            secret = QLineEdit(
-                placeholderText="Saved in your keychain" if saved else "Paste an API key"
-            )
-            secret.setEchoMode(QLineEdit.Password)
-            save = button(
-                "Save", lambda: self.save_key(secret.text()), role="soft", width=0, height=32
-            )
-            secret.returnPressed.connect(save.click)
-            items = [field("API key"), secret, save]
-            if saved:
-                items.append(
-                    button("Remove", lambda: self.save_key(""), role="danger", width=0, height=32)
-                )
-            rows.append(row(*items, spacing=8))
+            rows.append(self.key_row(saved))
         model = ModelPicker()
         model.setEditable(True)
         model.setMinimumContentsLength(12)
@@ -1101,31 +1109,12 @@ class Controller(QObject):
         live.setChecked(self.settings.live and saved)
         live.setEnabled(saved)
         live.toggled.connect(partial(self.setting, "live"))
-        secret = QLineEdit(
-            placeholderText="Saved in your keychain" if saved else "Paste a Gemini API key"
-        )
-        secret.setEchoMode(QLineEdit.Password)
-        save = button(
-            "Save", lambda: self.save_key(secret.text(), "gemini"), role="soft", width=0, height=32
-        )
-        secret.returnPressed.connect(save.click)
-        items = [field("API key"), secret, save]
-        if saved:
-            items.append(
-                button(
-                    "Remove",
-                    lambda: self.save_key("", "gemini"),
-                    role="danger",
-                    width=0,
-                    height=32,
-                )
-            )
         model = QLineEdit(self.settings.live_model, placeholderText="gemini-live-1")
         model.editingFinished.connect(lambda: self.setting("live_model", model.text().strip()))
         layout.addWidget(
             group(
                 live,
-                row(*items, spacing=8),
+                self.key_row(saved, "gemini"),
                 row(field("Model"), model, spacing=8),
             )
         )
