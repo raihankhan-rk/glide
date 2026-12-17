@@ -54,12 +54,28 @@ TOOLS = [
 ]
 
 
+def wires():
+    """stdin and stdout, which a windowed Windows build does not hand to Python."""
+    source, sink = sys.stdin, sys.stdout
+    if sys.platform == "win32" and (source is None or sink is None):
+        import ctypes
+        import msvcrt
+        import os
+
+        handle = ctypes.windll.kernel32.GetStdHandle
+        handle.restype = ctypes.c_void_p
+        source = open(msvcrt.open_osfhandle(handle(-10), os.O_RDONLY), encoding="utf-8")
+        sink = open(msvcrt.open_osfhandle(handle(-11), 0), "w", encoding="utf-8")
+    return source, sink
+
+
 class Job:
     """One request from the agent, run on the desktop by the app."""
 
     def __init__(self, prompt, script=None):
         self.prompt = prompt
         self.script = script
+        self.frame = None
         self.ready = Event()
         self.reply = ""
         self.error = False
@@ -81,13 +97,9 @@ def script(text):
     return lines
 
 
-def picture():
+def look():
     try:
-        return {
-            "type": "image",
-            "data": providers.jpeg(desktop.capture()),
-            "mimeType": "image/jpeg",
-        }
+        return desktop.capture()
     finally:
         desktop.release()
 
@@ -99,6 +111,12 @@ class Server:
         self.source = source or sys.stdin
         self.sink = sink or sys.stdout
         self.lock = Lock()
+        self.seen = None
+        self.running = set()
+
+    def picture(self):
+        self.seen = look()
+        return {"type": "image", "data": providers.jpeg(self.seen), "mimeType": "image/jpeg"}
 
     def send(self, message):
         with self.lock:
@@ -113,10 +131,13 @@ class Server:
             except (ValueError, AttributeError):
                 self.send({"id": None, "error": {"code": -32700, "message": "Parse error"}})
                 continue
-            if ident is None:
-                continue  # a notification
             params = message.get("params")
             params = params if isinstance(params, dict) else {}
+            if ident is None:
+                # A cancelled request must not keep clicking and typing.
+                if method == "notifications/cancelled" and params.get("requestId") in self.running:
+                    self.stop()
+                continue
             if method == "initialize":
                 asked = params.get("protocolVersion")
                 result = {
@@ -138,25 +159,29 @@ class Server:
             self.send({"id": ident, "result": result})
 
     def answer(self, ident, params):
+        self.running.add(ident)
         try:
             content, error = self.call(params.get("name"), params.get("arguments") or {}), False
         except Problem as exc:
             content, error = [{"type": "text", "text": str(exc)}], True
         except Exception:
             content, error = [{"type": "text", "text": "Desktop unavailable."}], True
+        self.running.discard(ident)
         self.send({"id": ident, "result": {"content": content, "isError": error}})
 
     def call(self, name, args):
         if not isinstance(args, dict):
             raise Problem("Arguments must be an object.")
         if name == "glide_see":
-            return [picture()]
+            return [self.picture()]
         if name == "glide_stop":
             self.stop()
             return [{"type": "text", "text": "Stopped."}]
         if name == "glide_act":
             lines = script(args.get("commands", ""))
             job = Job(f"Agent   ·   {len(lines)} command{'s' if len(lines) > 1 else ''}", lines)
+            # Used once: a second batch planned on the same screenshot is checked against now.
+            job.frame, self.seen = self.seen, None
         elif name == "glide_do":
             request = str(args.get("request", "")).strip()
             if not 0 < len(request) <= 1200:
@@ -173,5 +198,5 @@ class Server:
         content = [{"type": "text", "text": job.reply}]
         if args.get("screenshot", name == "glide_act"):
             Event().wait(0.15)  # let the app redraw
-            content.append(picture())
+            content.append(self.picture())
         return content

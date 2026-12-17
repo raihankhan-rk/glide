@@ -170,10 +170,16 @@ class Run:
         self.watch = self.device.mouse.position
         if script:
             # Commands from a coding agent: reviewed like a model's, never like the user's own.
-            frame = self.see()
+            # The first is checked against the screenshot the agent planned on, when it has one.
+            frame = self.job.frame if self.job and self.job.frame is not None else self.see()
+            shown = 0
             for line in script:
-                self.operate(Action.line(line), frame)
+                action = Action.line(line)
+                shown += self.settings.guide and action.kind not in MARKS
+                self.operate(action, frame)
                 frame = None
+            if shown:
+                return f"Guide mode is on: {shown} of {len(script)} commands were shown, not run."
             return f"Ran {len(script)} command{'s' if len(script) > 1 else ''}"
         if routine:
             for i, step in enumerate(routine):
@@ -190,7 +196,8 @@ class Run:
         else:
             action = reflex(prompt)
         if action:
-            reply = self.operate(action, None, direct=True)
+            # Only the user's own exact words skip review; an agent's are a model's.
+            reply = self.operate(action, None, direct=not self.job)
             return reply or action.kind.replace("_", " ").capitalize() + " complete"
         done, previous, strikes = [], None, 0
         for turn in range(30):

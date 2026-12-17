@@ -1117,7 +1117,10 @@ def main():
     served = sys.argv[1:2] == ["mcp"]
     if served:
         # stdout carries the protocol; anything else printed must not land in it.
-        wire, sys.stdout = sys.stdout, sys.stderr
+        from .mcp import Server, wires
+
+        source, wire = wires()
+        sys.stdout = sys.stderr
     if sys.platform == "win32":
         import ctypes
 
@@ -1134,13 +1137,12 @@ def main():
     app.setStyleSheet(STYLE)
     controller = Controller(served)
     if served:
-        from .mcp import Server
-
         server = Server(
             controller.agent.emit,
             controller.stop_all.emit,
             lambda: providers.ready(controller.settings),
-            sink=wire,
+            source,
+            wire,
         )
 
         def listen():

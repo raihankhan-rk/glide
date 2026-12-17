@@ -574,7 +574,8 @@ def test_mcp_server_lists_tools_runs_commands_and_refuses_bad_ones(monkeypatch):
 
     from glide import mcp
 
-    monkeypatch.setattr(mcp, "picture", lambda: {"type": "image", "data": "", "mimeType": "x"})
+    shot = np.zeros((90, 160, 3), np.uint8)
+    monkeypatch.setattr(mcp, "look", lambda: shot)
     jobs, stops = [], []
 
     def submit(job):
@@ -601,8 +602,11 @@ def test_mcp_server_lists_tools_runs_commands_and_refuses_bad_ones(monkeypatch):
     ]
     assert replies[2]["error"]["code"] == -32601 and replies[3]["error"]["code"] == -32700
 
+    server.call("glide_see", {})
     content = server.call("glide_act", {"commands": 'click 10 20 Save\n\ntype "hi"'})
     assert jobs[0].script == ["click 10 20 Save", 'type "hi"']
+    # The batch is checked against the screenshot the agent planned on.
+    assert jobs[0].frame is shot
     assert [c["type"] for c in content] == ["text", "image"]
     assert len(server.call("glide_act", {"commands": "wait", "screenshot": False})) == 1
     # One bad line stops the whole batch before anything runs, and agents get no user-only verbs.
@@ -616,6 +620,12 @@ def test_mcp_server_lists_tools_runs_commands_and_refuses_bad_ones(monkeypatch):
     assert len(jobs) == 2
     server.call("glide_stop", {})
     assert stops == [1]
+    server.running.add(7)
+    cancel = {"method": "notifications/cancelled", "params": {"requestId": 7}}
+    other = {"method": "notifications/cancelled", "params": {"requestId": 8}}
+    server.source = StringIO(json.dumps(other) + "\n" + json.dumps(cancel) + "\n")
+    server.serve()
+    assert stops == [1, 1]
 
 
 def test_agent_commands_are_reviewed_like_a_models():
@@ -636,3 +646,20 @@ def test_agent_commands_are_reviewed_like_a_models():
     run.see = lambda: np.zeros((100, 160, 3), np.uint8)
     assert run.execute("", script=["click 10 10 Delete account", "key enter"]) == "Ran 2 commands"
     assert "approve" in seen and Device.acted == ["click", "key"]
+
+    # The agent planned on a screenshot that no longer matches the screen.
+    run = Run(Device(), Settings(), notify)
+    run.see = lambda: np.zeros((100, 160, 3), np.uint8)
+    run.job = SimpleNamespace(frame=np.full((100, 160, 3), 255, np.uint8))
+    with pytest.raises(Problem, match="screen changed"):
+        run.execute("", script=["click 10 10 Save"])
+
+    # An agent's exact command is not the user's own, so "every step" still asks.
+    seen.clear()
+    run = Run(Device(), Settings(confirm="all"), notify)
+    run.job = SimpleNamespace(frame=None)
+    run.execute("press enter")
+    assert "approve" in seen
+
+    run = Run(Device(), Settings(guide=True), notify)
+    assert "shown, not run" in run.execute("", script=["key enter", "circle 5 5 here"])
