@@ -274,7 +274,8 @@ class Bar(QWidget):
         self.actions_shown = bool(approve or meta)
         self.meta.setVisible(self.actions_shown)
         self.bubble.setVisible(bool(message))
-        if message and self.open < 1:
+        if message:
+            # Also reverses a collapse that is still animating.
             self.expand()
         self.arrange()
 
