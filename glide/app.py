@@ -882,7 +882,7 @@ class Controller(QObject):
                 self.refresh()
                 return
             text = command
-        if text in STOP_WORDS:
+        if text in STOP_WORDS and (final or self.task):
             self.stop()
         elif final:
             self.once = False
