@@ -288,6 +288,8 @@ class Bar(QWidget):
         self.bubble = QWidget(self)
         body = stack(self.bubble, 18, 14, 8)
         self.caption = label("", "caption")
+        self.reply_heard = label("", "hint")
+        self.reply_heard.hide()
         self.text = label("", "bubble", True)
         self.meta = label("", "meta")
         self.accept = button("Approve", controller.approve, role="primary", width=0, height=32)
@@ -298,7 +300,9 @@ class Bar(QWidget):
         self.area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.area.setWidget(self.text)
         self.text.setAutoFillBackground(False)
-        body.addLayout(row(self.caption, None, self.meta, self.dismiss, spacing=8))
+        body.addLayout(
+            row(self.caption, self.reply_heard, None, self.meta, self.dismiss, spacing=8)
+        )
         body.addWidget(self.area)
         self.actions = row_widget(None, self.reject, self.accept, spacing=8)
         self.actions.setFixedHeight(32)
@@ -322,7 +326,14 @@ class Bar(QWidget):
             return
         self.heard.setText(self.heard.fontMetrics().elidedText(words, Qt.ElideRight, 245))
         self.heard.show()
-        self.edit.setPlaceholderText(words)
+        if self.text.text():
+            # The expanded reply hides the compact chip, and a draft hides the placeholder.
+            self.reply_heard.setText(
+                self.reply_heard.fontMetrics().elidedText(words, Qt.ElideRight, 220)
+            )
+            self.reply_heard.show()
+        else:
+            self.edit.setPlaceholderText(words)
         self.heard_timer.start()
         self.arrange()
 
@@ -332,6 +343,8 @@ class Bar(QWidget):
         self.heard_timer.stop()
         self.heard.hide()
         self.heard.clear()
+        self.reply_heard.hide()
+        self.reply_heard.clear()
         self.controller.placeholder()
         self.arrange()
 
@@ -452,6 +465,7 @@ class Bar(QWidget):
 
     def say(self, message="", error=False, meta="", approve=""):
         """Show a bubble under the pill: a reply, an error, or a step waiting for approval."""
+        self.clear_transcript()
         message = message if isinstance(message, str) else ""
         self.caption.setText(
             "Review this step"

@@ -492,12 +492,15 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     c.voice_update.emit(c.mic, test_turn, "hey glide open safari", True)
     assert c.task is None and not c.awake and c.mic
     c.device = object()
+    b.edit.setText("my draft")
     c.voice_update.emit(c.mic, c.voice_turn, "hey glide open safari", True)
     assert c.task.spoken and c.task.prompt == "open safari"
     c.finish(c.task, "Open complete", False)
-    assert b.edit.placeholderText() == "open safari" and not c.awake
-    b.edit.setText("my draft")
+    b.slide(1.0)
+    assert b.reply_heard.isVisible() and b.reply_heard.text() == "open safari"
+    assert b.edit.text() == "my draft" and not c.awake
     b.clear_transcript()
+    assert b.reply_heard.isHidden() and not b.reply_heard.text()
     assert b.edit.text() == "my draft" and b.edit.placeholderText() == "Ask Glide…"
     b.edit.clear()
     b.collapse_for_task()
