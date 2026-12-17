@@ -122,6 +122,8 @@ class Controller(QObject):
             self.tray.show()
         self.bar.show()
         desktop.pin(self.bar)
+        # Settings shows the pairing code, which a phone already on a call must not read.
+        desktop.unseen(self.window)
         self.placeholder()
         if desktop.permissions()[0]:
             self.listener = desktop.shortcuts(

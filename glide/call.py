@@ -9,6 +9,7 @@ from hashlib import sha256
 from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 from secrets import token_urlsafe
@@ -148,8 +149,9 @@ class Call:
         else:
             self.link = f"http://{address()}:{self.port}"
         if sys.platform == "darwin":
-            # A sleeping display cannot be captured or clicked.
-            self.awake = subprocess.Popen(["caffeinate", "-di"])
+            # A sleeping display cannot be captured or clicked. -w ends it with Glide, however
+            # Glide ends.
+            self.awake = subprocess.Popen(["caffeinate", "-di", "-w", str(os.getpid())])
 
     # ---- app side ---------------------------------------------------------------------------
 

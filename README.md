@@ -142,7 +142,7 @@ A model can still click the wrong thing. Watch it, especially before anything is
 | Claude and OpenRouter requests | Request format follows their docs; not run with a real key |
 | macOS: pill across Spaces, hiding from capture, permissions, shortcuts, pointer, Keychain, `Glide.app` build | Run on a macOS arm64 VM against a local stand-in model |
 | macOS: live microphone, a real Retina display, a hosted model | Not run |
-| Call Glide: pairing, live screen, text, voice, approvals | Run on Linux with a phone-sized Chrome, on the local address and through a real Cloudflare tunnel. Not run on a real phone or on macOS. |
+| Call Glide: pairing, live screen, text, voice, approvals | Run on Linux and on macOS with a phone-sized Chrome, on the local address and through a real Cloudflare tunnel; voice with Chrome's fake microphone. Not run on a real phone. |
 | Windows | Written, not run |
 | Wake phrase | Works on synthetic voices in testing; not tried with a live microphone |
 | Skydive's separate cursor and speaking mid-sentence | Not implemented. Glide moves your pointer and acts when you pause. |

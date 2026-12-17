@@ -196,24 +196,37 @@ def capture():
     return cv2.cvtColor(np.asarray(source.grab(monitor)), cv2.COLOR_BGRA2BGR)
 
 
+def native(widget):
+    import objc
+
+    return objc.objc_object(c_void_p=int(widget.winId())).window()
+
+
+def unseen(widget):
+    """Keep a window out of Glide's own screenshots, and so out of a calling phone's view."""
+    # GLIDE_SHOW_IN_CAPTURE=1 keeps Glide visible in screenshots and screen recordings of it.
+    if sys.platform != "darwin" or os.environ.get("GLIDE_SHOW_IN_CAPTURE"):
+        return
+    import AppKit
+
+    native(widget).setSharingType_(AppKit.NSWindowSharingNone)
+
+
 def pin(widget, hide_from_capture=True):
     """Keep a window above the menu bar on every Space, and out of Glide's own screenshots."""
     if sys.platform != "darwin":
         return
     import AppKit
-    import objc
 
-    view = objc.objc_object(c_void_p=int(widget.winId()))
-    window = view.window()
+    window = native(widget)
     window.setLevel_(AppKit.NSStatusWindowLevel)
     window.setCollectionBehavior_(
         AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces
         | AppKit.NSWindowCollectionBehaviorStationary
         | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary
     )
-    # GLIDE_SHOW_IN_CAPTURE=1 keeps Glide visible in screenshots and screen recordings of it.
-    if hide_from_capture and not os.environ.get("GLIDE_SHOW_IN_CAPTURE"):
-        window.setSharingType_(AppKit.NSWindowSharingNone)
+    if hide_from_capture:
+        unseen(widget)
 
 
 class MacPointer:
