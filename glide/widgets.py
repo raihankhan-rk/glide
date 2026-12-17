@@ -518,6 +518,16 @@ class Bar(QWidget):
         self.update()
 
     def position_side(self):
+        overlay = self.controller.overlay
+        if (
+            self.bubble.isVisible()
+            and overlay.isVisible()
+            and not overlay.persistent
+            and overlay.marks
+        ):
+            mark = overlay.marks[-1][0]
+            if mark.y <= 300:
+                return -1 if mark.x > 500 else 1
         return self.side if self.task_side is None else self.task_side
 
     def uncover(self, action):

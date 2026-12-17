@@ -1,8 +1,9 @@
 """One cancellable task at a time. Commands run as the model streams them."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import dist
 import os
+import re
 import sys
 from threading import Event, Lock
 from time import monotonic
@@ -16,6 +17,13 @@ from .echo import Step, canvas, patch
 # A steered run must wait for an interrupted drag or chord to release its inputs.
 _input_lock = Lock()
 QUIET = ("status", "acted", "say")
+GUIDANCE = re.compile(
+    r"^(?:(?:can|could|would) you )?(?:please )?(?:tell me )?"
+    r"(?:what(?:'s|’s| is| are| does| do| should| can| am| would| happens)|"
+    r"where(?:'s|’s| is| are| do| should| can| would)|how (?:do I|can I|should I|to)|"
+    r"show me (?:how|where|what)|explain|help me understand|point (?:at|to|out)|guide me)\b",
+    re.I,
+)
 
 
 class ScreenChanged(Problem):
@@ -241,8 +249,16 @@ class Run:
                 self.stop.wait(0.18)
             self.check()
             return "Walkthrough finished" if self.settings.guide else "Echo finished"
+        if GUIDANCE.match(prompt.strip()):
+            self.settings = replace(self.settings, guide=True)
         command = prompt.lower().rstrip(".!")
-        if command in ("click here", "double click here", "right click here", "circle here"):
+        if command in (
+            "click here",
+            "double click here",
+            "right click here",
+            "circle here",
+            "point here",
+        ):
             self.watch = None
             action = self.device.here(command.removesuffix(" here").replace(" ", "_"))
         else:
@@ -259,7 +275,18 @@ class Run:
             self.guard()
             front = desktop.foreground()
             frame = self.see()
-            self.watch = self.device.mouse.position
+            pointer = None
+            if self.settings.guide:
+                self.watch = None
+                try:
+                    pointer = self.device.here("point")
+                except Problem:
+                    if re.search(r"\b(this|here|hovering|cursor|pointer)\b", prompt, re.I):
+                        raise Problem(
+                            "Move the pointer to the main display and ask again."
+                        ) from None
+            else:
+                self.watch = self.device.mouse.position
             self.signal("status", "Looking" if not turn else "Checking")
             if not turn:
                 start = monotonic()
@@ -269,9 +296,12 @@ class Run:
                 self.timing("local_match", start)
                 if action:
                     return self.operate(action, frame) or action.describe()
-            batch, junk = [], False
+            batch, invalid = [], None
             first = monotonic()
-            lines = providers.stream(frame, prompt, self.history, done, self.settings, self.stop)
+            lines = providers.stream(
+                frame, prompt, self.history, done, self.settings, self.stop, pointer
+            )
+            last_mark = None
             try:
                 for line in lines:
                     if not batch:
@@ -279,10 +309,13 @@ class Run:
                     self.guard()
                     try:
                         action = Action.line(line)
-                    except Problem:
+                    except Problem as exc:
                         # Prose or a malformed line ends this look; nothing after it is trusted.
-                        done.append(f"(ignored, not a command: {line[:80]})")
-                        junk = True
+                        invalid = str(exc)
+                        done.append(
+                            f"(Command rejected: {invalid} Use a supported command, one per "
+                            "line, or ask for clarification. Do not repeat the rejected step.)"
+                        )
                         break
                     if (
                         repeated
@@ -298,6 +331,10 @@ class Run:
                         # Timeline geometry must come from a fresh view of the controls.
                         break
                     reply = self.operate(action, None if batch else frame)
+                    if action.kind in MARKS:
+                        # Keep reading the same stream for the explanation and other marks.
+                        last_mark = action
+                        reply = None
                     if reply:
                         return reply
                     batch.append(action.command())
@@ -305,7 +342,7 @@ class Run:
                     if (
                         len(batch) >= 60
                         or line.lower().startswith("seek ")
-                        or action.kind == "wait"
+                        or action.kind in ("wait", "open")
                     ):
                         break
             except ScreenChanged as change:
@@ -320,10 +357,21 @@ class Run:
             finally:
                 lines.close()
             self.check()
+            if last_mark and self.settings.guide:
+                return last_mark.describe()
             if not batch:
                 strikes += 1
-                if not junk or strikes > 1:
-                    raise Problem("No usable answer from the model. Try rephrasing.")
+                if strikes > 1:
+                    if invalid:
+                        raise Problem(f"The model sent an invalid command. {invalid}")
+                    raise Problem(
+                        "The model returned an empty response twice. Check Model → Test speed."
+                    )
+                if not invalid:
+                    done.append("(No command received. Return one command or ask a question.)")
+                self.signal("status", "Retrying")
+            else:
+                strikes = 0
             waiting = bool(batch) and all(cmd == "wait" for cmd in batch)
             waits = waits + 1 if waiting else 0
             if waits >= 5:

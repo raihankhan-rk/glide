@@ -3,6 +3,9 @@
 from collections import deque
 from math import atan2, cos, pi, sin
 from functools import lru_cache
+import sys
+
+from . import desktop
 
 from PySide6.QtCore import Qt, QEasingCurve, QRectF, QPointF, QTimer, QVariantAnimation
 from PySide6.QtGui import (
@@ -318,7 +321,12 @@ class Overlay(QWidget):
         self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
         self.expiry = QTimer(self, singleShot=True)
         self.expiry.timeout.connect(self.hide)
-        self.stroke = QVariantAnimation(self, duration=240)
+        self.marks = deque(maxlen=4)
+        self.persistent = False
+        self.scroll_monitor = None
+        self.follow = QTimer(self, singleShot=True, interval=55)
+        self.follow.timeout.connect(self.follow_controls)
+        self.stroke = QVariantAnimation(self, duration=390)
         self.stroke.setStartValue(0.0)
         self.stroke.setEndValue(1.0)
         self.stroke.setEasingCurve(QEasingCurve.OutCubic)
@@ -326,84 +334,198 @@ class Overlay(QWidget):
 
     def hideEvent(self, event):
         self.stroke.stop()
+        self.expiry.stop()
+        self.stop_tracking()
+        self.marks.clear()
         super().hideEvent(event)
 
+    def stop_tracking(self):
+        self.follow.stop()
+        if self.scroll_monitor is not None:
+            from AppKit import NSEvent
+
+            NSEvent.removeMonitor_(self.scroll_monitor)
+            self.scroll_monitor = None
+
+    def track_control(self, action):
+        if sys.platform != "darwin" or QApplication.platformName() != "cocoa":
+            return None
+        from AppKit import NSEvent, NSEventMaskScrollWheel
+
+        def scrolled(event):
+            if not self.follow.isActive():
+                self.follow.start()
+
+        if self.scroll_monitor is None:
+            self.scroll_monitor = NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(
+                NSEventMaskScrollWheel, scrolled
+            )
+        target = self.point(action.x, action.y)
+        if action.kind in ("box", "highlight", "underline"):
+            target = (target + self.point(action.x2, action.y2)) / 2
+        elif action.kind == "arrow":
+            target = self.point(action.x2, action.y2)
+        if desktop.permissions()[0]:
+            return desktop.MacAnchor(target.toTuple())
+        return None
+
+    def follow_controls(self):
+        if self.persistent or not self.isVisible():
+            return
+        visible = deque(maxlen=self.marks.maxlen)
+        for action, anchor, _ in self.marks:
+            offset = anchor.offset() if anchor else None
+            if offset is not None:
+                visible.append((action, anchor, QPointF(*offset)))
+        self.marks = visible
+        if self.marks:
+            self.update()
+        else:
+            self.hide()
+
     def mark(self, action, persistent=False):
-        self.action = action
         self.setGeometry(QApplication.primaryScreen().geometry())
         self.expiry.stop()
         self.stroke.stop()
-        # Approval targets must be complete the moment the buttons appear.
-        if not persistent:
-            self.stroke.start()
+        # Never mix an approval with explanatory drawings.
+        if persistent or self.persistent:
+            self.stop_tracking()
+            self.marks.clear()
+        self.persistent = persistent
+        anchor = None if persistent else self.track_control(action)
+        self.marks.append((action, anchor, QPointF()))
         self.show()
         self.raise_()
-        self.update()
         if not persistent:
-            self.expiry.start(9000)
+            self.stroke.start()
+            self.expiry.start(12000)
+        self.update()
+
+    def point(self, x, y):
+        return QPointF(x * (self.width() - 1) / 1000, y * (self.height() - 1) / 1000)
 
     def paintEvent(self, event):
-        a = self.action
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-
-        def point(x, y):
-            return QPointF(x * (self.width() - 1) / 1000, y * (self.height() - 1) / 1000)
-
-        start = point(a.x, a.y)
-        x, y = start.x(), start.y()
-        progress = (
-            self.stroke.currentValue() if self.stroke.state() == QVariantAnimation.Running else 1.0
-        )
-        path = QPainterPath()
-        if a.kind == "box":
-            box = QRectF(start, point(a.x2, a.y2)).normalized()
-            x, y = box.center().x(), box.top()
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(101, 77, 174, int(18 * progress)))
-            p.drawRoundedRect(box, 9, 9)
-            path.addRoundedRect(box, 9, 9)
-        elif a.kind in ("drag", "arrow"):
-            end = point(a.x2, a.y2)
-            angle = atan2(end.y() - y, end.x() - x)
-            tip = start + (end - start) * progress
-            path.moveTo(start)
-            path.lineTo(tip)
-            for delta in (-0.55, 0.55):
-                path.moveTo(tip)
-                path.lineTo(tip - QPointF(16 * cos(angle + delta), 16 * sin(angle + delta)))
-        else:
-            circle = QRectF(x - 27, y - 27, 54, 54)
-            path.arcMoveTo(circle, 105)
-            path.arcTo(circle, 105, -360 * progress)
-        accent = "#b55908" if not self.expiry.isActive() else "#654dae"
-        p.setBrush(Qt.NoBrush)
-        for color, width in [("#ffffff", 6), (accent, 3)]:
-            pen = QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
-            if a.kind == "box" and progress < 1:
-                length = path.length() / width
-                pen.setDashPattern([max(0.01, length * progress), length + 1])
-            p.setPen(pen)
-            p.drawPath(path)
         font = QApplication.font()
         font.setPixelSize(14)
         font.setWeight(QFont.DemiBold)
         p.setFont(font)
-        title = p.fontMetrics().elidedText(a.describe(), Qt.ElideRight, 370)
-        width = p.fontMetrics().horizontalAdvance(title) + 30
-        rect = QRectF(
-            max(6, min(x - width / 2, self.width() - width - 6)),
-            y - 80
-            if y > 86
-            else min(self.height() - 42, (box.bottom() if a.kind == "box" else y) + 38),
-            width,
-            36,
-        )
-        p.setOpacity(progress)
-        rect.translate(0, (1 - progress) * 7)
-        p.setPen(QPen(QColor("white"), 2))
-        p.setBrush(QColor(accent))
-        p.drawRoundedRect(rect, 18, 18)
-        p.setPen(QColor("white"))
-        p.drawText(rect, Qt.AlignCenter, title)
+        labels = []
+        colors = ("#ff7995", "#54e2ce", "#c4a7ff", "#ffd477")
+        for index, (action, anchor, offset) in enumerate(self.marks):
+            latest = index == len(self.marks) - 1
+            color = QColor("#ffc16e" if self.persistent else colors[index])
+            progress = 1.0
+            if latest and self.stroke.state() == QVariantAnimation.Running:
+                progress = self.stroke.currentValue()
+            p.save()
+            p.translate(offset)
+            bounds = self.draw_mark(p, action, color, progress).translated(offset)
+            p.restore()
+            if self.rect().contains(bounds.center().toPoint()):
+                labels.append(self.callout(p, action, bounds, color, progress, labels, latest))
         p.end()
+
+    def draw_mark(self, p, action, color, progress):
+        start = self.point(action.x, action.y)
+        path = QPainterPath()
+        p.setPen(Qt.NoPen)
+        tint = QColor(color)
+        tint.setAlpha(round((84 if action.kind == "highlight" else 28) * progress))
+        if action.kind in ("box", "highlight"):
+            rect = QRectF(start, self.point(action.x2, action.y2)).normalized()
+            path.addRoundedRect(rect, 8, 8)
+            p.fillPath(path, tint)
+        elif action.kind in ("arrow", "drag", "underline"):
+            end = self.point(action.x2, action.y2)
+            tip = start + (end - start) * progress
+            path.moveTo(start)
+            path.lineTo(tip)
+            if action.kind != "underline":
+                angle = atan2(end.y() - start.y(), end.x() - start.x())
+                for delta in (-0.52, 0.52):
+                    path.moveTo(tip)
+                    path.lineTo(tip - QPointF(15 * cos(angle + delta), 15 * sin(angle + delta)))
+        elif action.kind in ("point", "label"):
+            # Keep the text at the hotspot readable after the initial pulse.
+            if progress < 1:
+                radius = 6 + 25 * progress
+                halo = QColor(color)
+                halo.setAlphaF(1 - progress)
+                p.setPen(QPen(halo, 3))
+                p.drawEllipse(start, radius, radius)
+            return QRectF(start.x() - 12, start.y() - 12, 24, 24)
+        else:
+            circle = QRectF(start.x() - 25, start.y() - 25, 50, 50)
+            path.arcMoveTo(circle, 105)
+            path.arcTo(circle, 105, -360 * progress)
+        p.setBrush(Qt.NoBrush)
+        shadow = QColor(41, 23, 49, 170)
+        for ink, width in [(shadow, 5), (color, 3)]:
+            pen = QPen(ink, width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+            if action.kind in ("box", "highlight") and progress < 1:
+                length = path.length() / width
+                pen.setDashPattern([max(0.01, length * progress), length + 1])
+            p.setPen(pen)
+            p.drawPath(path)
+        if action.kind in ("drag", "arrow"):
+            return QRectF(start.x() - 3, start.y() - 3, 6, 6)
+        return path.boundingRect()
+
+    def callout(self, p, action, bounds, color, progress, labels, latest):
+        title = p.fontMetrics().elidedText(
+            action.describe(), Qt.ElideRight, min(330, self.width() - 70)
+        )
+        width = p.fontMetrics().horizontalAdvance(title) + (50 if latest else 24)
+        x, y = bounds.center().toTuple()
+        gap = 34
+        candidates = [
+            QRectF(x - width / 2, bounds.bottom() + gap, width, 32),
+            QRectF(x - width / 2, bounds.top() - gap - 32, width, 32),
+            QRectF(bounds.right() + gap, y + 12, width, 32),
+            QRectF(bounds.left() - gap - width, y + 12, width, 32),
+        ]
+        safe = QRectF(self.rect()).adjusted(8, 8, -8, -8)
+        for rect in candidates:
+            rect.moveLeft(max(8, min(rect.left(), safe.right() - width)))
+            rect.moveTop(max(8, min(rect.top(), safe.bottom() - rect.height())))
+            if not rect.intersects(bounds) and not any(rect.intersects(other) for other in labels):
+                break
+
+        def nearest(box, point):
+            return QPointF(
+                max(box.left(), min(box.right(), point.x())),
+                max(box.top(), min(box.bottom(), point.y())),
+            )
+
+        p.save()
+        p.setOpacity(progress)
+        end = nearest(bounds, rect.center())
+        begin = nearest(rect.adjusted(8, 8, -8, -8), end)
+        # A separate pointer flies from the label to the target. It never moves the mouse.
+        tip = begin + (end - begin) * progress
+        p.setPen(QPen(color, 2))
+        p.drawLine(begin, tip)
+        if latest or action.kind in ("point", "label"):
+            p.save()
+            p.translate(tip)
+            p.rotate(atan2(begin.y() - tip.y(), begin.x() - tip.x()) * 180 / pi)
+            pointer = QPainterPath(QPointF())
+            pointer.lineTo(19, -8)
+            pointer.lineTo(15, 0)
+            pointer.lineTo(19, 8)
+            pointer.closeSubpath()
+            p.setPen(QPen(QColor("#33273f"), 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.setBrush(color)
+            p.drawPath(pointer)
+            p.restore()
+        p.setPen(QPen(color, 1.5))
+        p.setBrush(QColor("#272033"))
+        p.drawRoundedRect(rect, 12, 12)
+        if latest:
+            glider(p, QRectF(rect.left() + 8, rect.top() + 5, 23, 22), tilt=-9)
+        p.setPen(QColor(INK))
+        p.drawText(rect.adjusted(36 if latest else 12, 0, -10, 0), Qt.AlignVCenter, title)
+        p.restore()
+        return rect

@@ -26,7 +26,9 @@ def simulate(monkeypatch, *, guide=False, confirm="risky", respond=None, script=
     notices = []
     actions = []
     device = SimpleNamespace(
-        mouse=SimpleNamespace(position=(0, 0)), act=lambda action, *args: actions.append(action)
+        mouse=SimpleNamespace(position=(0, 0)),
+        act=lambda action, *args: actions.append(action),
+        here=lambda kind: Action(kind, "", 575, 310),
     )
 
     def received(event):
@@ -177,6 +179,18 @@ def test_keys_stay_out_of_settings_and_plain_http_is_refused(monkeypatch, tmp_pa
     assert providers.base_url(Settings(provider="custom", base="http://127.0.0.1:1234/v1/"))
 
 
+def test_claude_prefers_saved_key_and_distinguishes_permission_errors(monkeypatch):
+    settings = Settings(provider="anthropic")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "from-shell")
+    monkeypatch.setattr(providers, "saved_key", lambda provider: "from-settings")
+    assert providers.headers(settings)["x-api-key"] == "from-settings"
+    monkeypatch.setattr(providers, "saved_key", lambda provider: "")
+    assert providers.headers(settings)["x-api-key"] == "from-shell"
+    assert "rejected" in providers.explain(settings, 401, "")
+    assert "permissions" in providers.explain(settings, 403, "")
+    assert "credit" in providers.explain(settings, 400, "credit balance")
+
+
 def test_stream_yields_lines_as_they_arrive_over_sse():
     from http.server import BaseHTTPRequestHandler, HTTPServer
     import json
@@ -324,6 +338,9 @@ def test_browser_and_site_are_one_local_operation(monkeypatch):
         assert Action.line(ran[0].command()) == ran[0]
         assert Action.parse(ran[0].data()) == ran[0]
     assert reflex("open GitHub in Google Chrome") == Action("open", "github in chrome")
+    assert reflex("Open Dia") == Action("open", "dia")
+    assert reflex("Open Gmail in Dia") == Action("open", "gmail in dia")
+    assert reflex("Open Dia, switch to the Work profile and open Gmail") is None
     assert reflex("open https://github.com/ in Safari") == Action("open", "github in safari")
     assert reflex("go to www.youtube.com") == Action("open", "youtube")
     for prompt in (
@@ -640,6 +657,93 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     c.focus_timer.stop()
     b.hide()
     qt.processEvents()
+
+
+def test_profile_request_looks_again_after_launch(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    prompt = "Open Dia, switch to the Work profile and open Gmail"
+    assert "profile picker" in providers.context(prompt, [], [], Settings())
+    task, _, ran = simulate(
+        monkeypatch,
+        script=[["open dia", "open gmail"], ['ask "Which profile is Work?"']],
+    )
+    assert task.execute(prompt) == "Which profile is Work?"
+    assert ran == [Action("open", "dia")]
+
+
+def test_empty_and_invalid_responses_recover_or_explain(monkeypatch):
+    task, _, ran = simulate(monkeypatch, script=[[], ['done "ready"']])
+    assert task.execute("Check the page") == "ready"
+    assert not ran
+    task, _, ran = simulate(monkeypatch, script=[["open unknown", "click 4 5 Send"]] * 2)
+    with pytest.raises(Problem, match="Use the desktop to open that app"):
+        task.execute("Find my app")
+    assert not ran
+
+
+def test_hover_guide_draws_multiple_marks_and_finishes_explanation(monkeypatch):
+    marks = []
+    task, _, actions = simulate(
+        monkeypatch,
+        respond=lambda event: marks.append(event.action) if event.kind == "mark" else None,
+    )
+    original = task.settings
+
+    def answer(frame, prompt, history, done, settings, stop, pointer):
+        assert settings.guide
+        assert pointer == Action("point", "", 575, 310)
+        view = providers.pointer_view(frame, pointer)
+        assert np.array_equal(frame, screen())
+        assert not np.array_equal(view, frame)
+        assert '"user pointer X Y (0..1000)": [575, 310]' in providers.context(
+            prompt, history, done, settings, pointer
+        )
+        yield "highlight 500 280 650 340 Next step"
+        task.device.mouse.position = (450, 100)
+        yield "point 575 310 Continue"
+        yield 'done "Continue takes you to the next step."'
+
+    monkeypatch.setattr(providers, "stream", answer)
+    assert task.execute("What does this do?") == "Continue takes you to the next step."
+    assert [a.kind for a in marks] == ["highlight", "point"]
+    assert not original.guide and not actions
+
+
+def test_hover_question_cannot_click_even_if_model_tries(monkeypatch):
+    task, notices, actions = simulate(monkeypatch, script=[["click 575 310 Continue", "key enter"]])
+    task.execute("What should I do here?")
+    assert "mark" in notices and not actions
+
+
+def test_guide_marks_follow_scroll_and_never_mix_with_approval(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    from glide.art import Overlay
+
+    qt = QApplication.instance() or QApplication([])
+    layer = Overlay()
+    anchor = SimpleNamespace(offset=lambda: (12, -38))
+    monkeypatch.setattr(
+        layer, "track_control", lambda action: anchor if action.kind == "point" else None
+    )
+    for command in [
+        "highlight 100 300 200 345 Text",
+        "underline 100 345 200 345 Here",
+        "point 230 320 More",
+    ]:
+        action = Action.line(command)
+        assert Action.line(action.command()) == action
+        layer.mark(action)
+    qt.processEvents()
+    assert len(layer.marks) == 3 and not layer.grab().isNull()
+    layer.follow_controls()
+    assert len(layer.marks) == 1 and layer.marks[0][2].toTuple() == (12, -38)
+    layer.mark(Action.line("click 20 30 Delete"), persistent=True)
+    assert len(layer.marks) == 1 and not layer.expiry.isActive()
+    assert layer.marks[0][0].kind == "click"
+    layer.hide()
+    assert not layer.marks
 
 
 def test_guide_is_input_free_even_for_model_clicks(monkeypatch):

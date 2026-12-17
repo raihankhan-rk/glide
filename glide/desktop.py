@@ -269,6 +269,49 @@ def pin(widget, hide_from_capture=True):
         unseen(widget)
 
 
+class MacAnchor:
+    """Follow a small accessible control using only its on-screen geometry."""
+
+    def __init__(self, point):
+        import ApplicationServices as ax
+
+        root = ax.AXUIElementCreateSystemWide()
+        ax.AXUIElementSetMessagingTimeout(root, 0.04)
+        error, element = ax.AXUIElementCopyElementAtPosition(root, *point, None)
+        self.element = None
+        if error:
+            return
+        ax.AXUIElementSetMessagingTimeout(element, 0.04)
+        size = self.geometry(element, ax.kAXSizeAttribute, ax.kAXValueCGSizeType)
+        # A whole page or enclosing scroll view does not move with its contents.
+        if size and 0 < size.width <= 640 and 0 < size.height <= 240:
+            self.element = element
+            self.start = self.position()
+
+    @staticmethod
+    def geometry(element, attribute, kind):
+        import ApplicationServices as ax
+
+        error, value = ax.AXUIElementCopyAttributeValue(element, attribute, None)
+        if not error and ax.AXValueGetType(value) == kind:
+            valid, point = ax.AXValueGetValue(value, kind, None)
+            if valid:
+                return point
+        return None
+
+    def position(self):
+        import ApplicationServices as ax
+
+        return self.geometry(self.element, ax.kAXPositionAttribute, ax.kAXValueCGPointType)
+
+    def offset(self):
+        if self.element is not None and self.start is not None:
+            current = self.position()
+            if current:
+                return current.x - self.start.x, current.y - self.start.y
+        return None
+
+
 class MacPointer:
     """pynput's macOS pointer posts a move and returns before it lands, so a click or a position
     read straight after uses the old spot. Warping is synchronous."""

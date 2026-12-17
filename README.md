@@ -65,7 +65,8 @@ If the hotkey does nothing, click the waveform, check **Home → Shortcuts** and
 same copy of Glide after granting permissions. When switching between a Terminal launch
 and the built app, quit the first copy and check permissions again for the new launcher.
 If Home can reach a provider but **Test speed** fails, check the model name, API access
-and available credits. Environment variables take precedence over saved keys.
+and available credits. Claude uses the key saved in Glide first and falls back to
+`ANTHROPIC_API_KEY`. Other providers use environment variables first.
 
 To update a checkout, quit Glide, run `git pull --ff-only` in the project folder and
 relaunch. For a ZIP installation, extract the newer ZIP to its own folder and launch from
@@ -141,11 +142,25 @@ appears at a time; those are comparable to `reflex`, not to `burst`.
 ## What it can do
 
 - **Act**: click, double-click, right-click, drag, scroll, type, press shortcuts, open apps.
-- **Guide**: circle, box, arrow and label things on screen instead of touching them.
+- **Guide** can point, circle, highlight, underline, draw arrows and boxes, and label controls.
 - **Answer** questions about what is on screen.
 - **Steer**: type or say something new at any time; the current run stops and the new one starts.
 - **Echo**: teach a routine once and replay it by name. Echo finds each target again after
   windows move, and asks for fresh text each time instead of saving what you typed.
+
+### Ask about the pointer
+
+Hold your pointer over an item on the main display, press **Control + Option + Space**
+and ask “What does this do?” or “What should I do here?” Keep pointing until Glide
+starts looking. With the typing shortcut, press Return to submit while pointing.
+Glide marks the pointer in a copy of the screenshot for the selected vision model.
+It can draw several click-through marks and explain the next step in the same response.
+“Point here” also works offline.
+
+Glide treats common English help questions as guide requests. Turn on **Control → Guide me**
+to prevent clicks and typing for every request. Marks last 12 seconds. On macOS,
+Glide tries to follow small controls that expose their position through Accessibility
+when you scroll. Unsupported marks clear on scroll. Approval markers stay fixed.
 
 ### Offline voice
 
@@ -172,9 +187,11 @@ under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 On Mac, “Open YouTube in Safari” and “Open Safari and go to YouTube” send one
 request directly to macOS without a screenshot or a model call. This also works
-with Chrome and Firefox, and with GitHub, Google, Gmail and Wikipedia. “Open
+with Chrome, Firefox and Dia, and with GitHub, Google, Gmail and Wikipedia. “Open
 YouTube” uses your default browser. A request with more work, such as “Open
 Safari and find a cooking video on YouTube”, goes to the desktop model.
+For a named browser profile, Glide asks the model to check the active profile
+before navigating in that window.
 
 For a named video section, Glide asks the model to look for a chapter or transcript
 timestamp. For a known time, try “Skip to 2:30 in this video.” When the model can
@@ -283,7 +300,7 @@ A model can still click the wrong thing. Watch it, especially before anything is
 | Glide Home | Qt on Linux and macOS, SwiftUI on macOS. Screen Recording and Accessibility were already granted on the Mac VM. |
 | Pill, replies, settings, drawing layer | Run on Linux and macOS under virtual displays |
 | OpenRouter sign-in | Flow tested against a local stand-in, not against openrouter.ai |
-| Claude and OpenRouter requests | Request format follows their docs; not run with a real key |
+| Claude and OpenRouter requests | Direct Haiku 5.5 tested with synthetic screenshots on macOS. OpenRouter request format tested offline. |
 | macOS: pill across Spaces, hiding from capture, permissions, shortcuts, pointer, Keychain, `Glide.app` build | Run on a macOS arm64 VM against a local stand-in model |
 | macOS: live microphone, a real Retina display, a hosted model | Not run |
 | Call Glide: pairing, live screen, text, voice, approvals | Run on Linux and on macOS with a phone-sized Chrome, on the local address and through a real Cloudflare tunnel; voice with Chrome's fake microphone. Not run on a real phone. |

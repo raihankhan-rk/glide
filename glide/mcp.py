@@ -17,6 +17,7 @@ COMMANDS = """One command per line, run in order; write several when their targe
 click X Y name | double X Y name | right X Y name | move X Y | drag X1 Y1 X2 Y2
 scroll N (positive is up, 1..12) | type "text" | key cmd+t | open AppName | wait
 circle X Y note | arrow X1 Y1 X2 Y2 note | box X1 Y1 X2 Y2 note | label X Y note
+point X Y note | highlight X1 Y1 X2 Y2 note | underline X1 Y1 X2 Y2 note
 Coordinates are integers 0..1000 across the screenshot (0 0 is the top left). Name the exact
 visible target after the coordinates, for example: click 412 288 Compose button."""
 SHOT = {"type": "boolean", "description": "Return a screenshot taken after the commands ran."}

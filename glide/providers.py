@@ -68,6 +68,7 @@ move X Y                  drag X1 Y1 X2 Y2         scroll N        (N ticks, neg
 type "text"               key cmd+t                open AppName
 wait                      chase X Y name
 circle X Y note           arrow X1 Y1 X2 Y2 note   box X1 Y1 X2 Y2 note   label X Y note
+point X Y note            highlight X1 Y1 X2 Y2 note    underline X1 Y1 X2 Y2 note
 say "short progress note"
 ask "question for the user"
 done "result or answer"
@@ -98,17 +99,21 @@ def base_url(settings):
     return base.rstrip("/")
 
 
-def key(provider):
-    """Environment first so nothing needs storing for a quick try; otherwise the OS keychain."""
-    name = KEYS[provider]
-    if name and os.environ.get(name):
-        return os.environ[name]
+def saved_key(provider):
     try:
         import keyring
 
         return keyring.get_password(SERVICE, provider) or ""
     except Exception:
         return ""
+
+
+def key(provider):
+    """A Claude key saved in Glide takes priority over a shell's Anthropic configuration."""
+    env = os.environ.get(KEYS[provider], "").strip()
+    if provider == "anthropic":
+        return saved_key(provider) or env
+    return env or saved_key(provider)
 
 
 def store_key(provider, value):
@@ -242,8 +247,10 @@ def reach(settings):
         response = client(base).get(base + path, timeout=6, headers=headers(settings))
     except (httpx.HTTPError, httpx.InvalidURL):
         raise Problem("not reachable") from None
-    if response.status_code in (401, 403):
-        raise Problem("the key was not accepted")
+    if response.status_code >= 400 and (
+        settings.provider == "anthropic" or response.status_code in (401, 403)
+    ):
+        raise Problem(explain(settings, response.status_code, response.text.lower()))
     return (perf_counter() - started) * 1000
 
 
@@ -318,7 +325,7 @@ def body(settings, text, image):
 def delta(provider, event):
     if provider == "anthropic":
         if event.get("type") == "error":
-            raise Problem("Claude could not answer. Check your key and plan.")
+            raise Problem("Claude interrupted the response. Try again in a moment.")
         return (
             event.get("delta", {}).get("text", "")
             if event.get("type") == "content_block_delta"
@@ -330,9 +337,11 @@ def delta(provider, event):
 
 def explain(settings, status, detail):
     name = PROVIDERS[settings.provider]["name"]
-    if status in (401, 403):
+    if status == 401:
         return f"{name} rejected the key. Update it in Settings."
-    if status == 402:
+    if status == 403:
+        return f"{name} denied access. Check workspace and model permissions."
+    if status == 402 or (status == 400 and "credit balance" in detail):
         return f"{name} needs credit to continue."
     if status == 404:
         return (
@@ -361,7 +370,7 @@ def _pump(settings, text, image, out, quit):
                             data["reasoning"] = {"effort": "low"}
                             continue
                     raise Problem(explain(settings, response.status_code, detail))
-                pending, cut = "", False
+                pending, cut, emitted = "", False, False
                 for row in response.iter_lines():
                     if quit:
                         return
@@ -376,12 +385,17 @@ def _pump(settings, text, image, out, quit):
                         (event.get("choices") or [{}])[0].get("finish_reason")
                     )
                     cut = cut or ended in ("max_tokens", "length")
+                    if ended in ("refusal", "content_filter"):
+                        raise Problem("The model declined this request.")
                     while "\n" in pending:
                         ready_line, pending = pending.split("\n", 1)
+                        emitted = emitted or bool(ready_line.strip())
                         out.put(ready_line)
                 # A reply cut off at the token limit ends mid-command; that fragment never runs.
                 if not cut:
                     out.put(pending)
+                elif not emitted:
+                    raise Problem("The model reached its output limit before finishing a command.")
                 return
     except Problem as exc:
         out.put(exc)
@@ -410,29 +424,64 @@ For example, seek 2:30 10:00 100 900 710. Send seek alone, then verify the playe
 Avoid repeated arrow keys or blind clicks."""
 
 
-def context(prompt, history, done, settings):
+GUIDE = """Guide only. Never act. Identify the visible control or text the user means.
+For this, here, or what the user is hovering over, use the supplied pointer coordinates.
+The bright pink ring with a white border marks the pointer. Read what is inside it.
+When identifying the hovered control, point at the exact supplied coordinates.
+Show the relevant control with point X Y short label. Use box for a region, highlight for
+text, underline for a baseline, circle for an icon or arrow from source to destination.
+Draw one to three marks with short labels, then always finish with done "explanation and next step".
+If the target is unclear, ask instead of guessing. Example:
+point 740 205 Filter
+done "Filter narrows this list. Choose it to see the available dates." """
+
+
+def context(prompt, history, done, settings, pointer=None):
     state = {
         "platform": sys.platform,
         "apps open can launch": list(APPS),
-        "mode": "Guide only: draw and explain, never click or type." if settings.guide else "Act.",
+        "mode": GUIDE if settings.guide else "Act.",
         "user preferences": settings.rules,
         "earlier requests": history[-4:],
     }
     ran = "\n".join(done[-40:]) or "(none yet)"
+    if pointer is not None:
+        state["user pointer X Y (0..1000)"] = [pointer.x, pointer.y]
     if re.search(r"\b(you ?tube|video|skip to|seek|timestamp|chapter)\b", prompt, re.I):
         state["video controls"] = VIDEO
+    if re.search(r"\bprofiles?\b", prompt, re.I):
+        state["browser profiles"] = (
+            "Open the requested browser alone first (e.g. open dia on macOS). "
+            "Inspect its profile picker and select only the requested profile. "
+            "Verify the profile on a fresh screenshot before navigating. If uncertain, ask. "
+            "Use the verified window's address bar for the site. An open site command may "
+            "use the default profile."
+        )
     return (
         f"{json.dumps(state, ensure_ascii=False)}\nRequest: {prompt}\n"
         f"Commands already run for this request:\n{ran}\nThe screenshot shows the screen now."
     )
 
 
-def stream(frame, prompt, history, done, settings, stop):
+def pointer_view(frame, pointer):
+    """Annotate only the planner image, keeping the original available for target checks."""
+    view = frame.copy()
+    h, w = view.shape[:2]
+    center = round(pointer.x * (w - 1) / 1000), round(pointer.y * (h - 1) / 1000)
+    scale = max(w, h) / 1000
+    radius = max(9, round(18 * scale))
+    for color, width in [((255, 255, 255), 6), ((130, 0, 255), 3)]:
+        cv2.circle(view, center, radius, color, max(1, round(width * scale)), cv2.LINE_AA)
+    return view
+
+
+def stream(frame, prompt, history, done, settings, stop, pointer=None):
     """Yield complete command lines as they arrive. Returns promptly when stop is set."""
     out, quit = Queue(), []
-    text = context(prompt, history, done, settings)
+    text = context(prompt, history, done, settings, pointer)
     started = perf_counter()
-    image = jpeg(frame, settings.provider == "ollama")
+    view = pointer_view(frame, pointer) if pointer is not None else frame
+    image = jpeg(view, settings.provider == "ollama")
     if os.environ.get("GLIDE_TIMINGS") == "1" and sys.stderr:
         print(f"glide encode {(perf_counter() - started) * 1000:.1f} ms", file=sys.stderr)
     Thread(target=_pump, args=(settings, text, image, out, quit), daemon=True).start()

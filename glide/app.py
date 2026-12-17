@@ -139,12 +139,12 @@ class Controller(QObject):
         self.step = 0
         self.target = desktop.foreground()
         self.device = None
+        self.overlay = Overlay()
         self.bar = Bar(self)
         self.window = Window(self)
         self.survey_id = 0
         # Settings changed on another tab must not leave Home showing how things were.
         self.window.tabs.currentChanged.connect(lambda index: index or self.survey())
-        self.overlay = Overlay()
         self.notice.connect(self.handle)
         self.done.connect(self.finish)
         self.show_bar.connect(self.toggle)
@@ -174,6 +174,7 @@ class Controller(QObject):
             self.tray.show()
         self.bar.show()
         desktop.pin(self.bar)
+        desktop.pin(self.overlay)
         # Settings shows the pairing code, which a phone already on a call must not read.
         desktop.unseen(self.window)
         self.placeholder()
@@ -194,7 +195,10 @@ class Controller(QObject):
     # ---- pill -----------------------------------------------------------------------------
 
     def track(self):
-        self.target = desktop.foreground() or self.target
+        front = desktop.foreground()
+        if front and front != self.target and not self.task:
+            self.overlay.hide()
+        self.target = front or self.target
         if self.wake_preview_until and monotonic() >= self.wake_preview_until:
             self.wake_preview_until = 0.0
             self.refresh()
@@ -482,6 +486,7 @@ class Controller(QObject):
                 event.value = "moved"
         elif event.kind == "mark":
             self.overlay.mark(event.action)
+            self.bar.uncover(event.action)
             self.bar.raise_()
         elif event.kind in ("status", "acted"):
             self.bar.task_status(event.message if event.kind == "status" else "Working")
@@ -987,6 +992,10 @@ class Controller(QObject):
 
     def key_row(self, saved, owner=""):
         prompt = "Paste a Gemini API key" if owner == "gemini" else "Paste an API key"
+        if (owner or self.settings.provider) == "anthropic":
+            saved = bool(providers.saved_key("anthropic"))
+            if not saved and os.getenv("ANTHROPIC_API_KEY", "").strip():
+                prompt = "Using ANTHROPIC_API_KEY"
         secret = QLineEdit(placeholderText="Saved in your keychain" if saved else prompt)
         secret.setEchoMode(QLineEdit.Password)
         secret.setAccessibleName("API key")
@@ -1070,7 +1079,7 @@ class Controller(QObject):
         notes = {
             "openrouter": "Sign in or add a key to use vision models from OpenAI, Anthropic and Google. "
             "Requests use your OpenRouter credits.",
-            "anthropic": "Haiku 5.5 streams desktop commands at low effort. Use a Claude Console API key. API usage is billed separately from your subscription.",
+            "anthropic": "A saved Claude Console key takes priority over ANTHROPIC_API_KEY. API usage is billed separately from your subscription.",
             "gemini": "Use an API key from Google AI Studio. The same key runs live voice.",
             "custom": "Any endpoint that speaks the OpenAI chat format with image input: OpenAI, "
             "Groq, LM Studio, vLLM and similar. The key is optional for servers on this computer.",
@@ -1303,6 +1312,14 @@ class Controller(QObject):
         guide.setChecked(self.settings.guide)
         guide.toggled.connect(partial(self.setting, "guide"))
         layout.addWidget(group(speed, confirm, line(), guide))
+        layout.addWidget(
+            label(
+                "Hover over a control on the main display and ask “What does this do?” "
+                "Glide can point it out and explain. Turn on Guide me to prevent clicks and typing for every request.",
+                "hint",
+                True,
+            )
+        )
         layout.addWidget(
             label(
                 "Glide asks before steps it recognizes as risky, like Send, Pay, Delete or Install. "

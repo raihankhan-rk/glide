@@ -5,8 +5,8 @@ import re
 import sys
 
 POINTER = ("click", "double_click", "right_click", "move", "drag", "chase")
-MARKS = ("circle", "arrow", "box", "label")
-PAIRS = ("drag", "arrow", "box")
+MARKS = ("circle", "arrow", "box", "label", "point", "highlight", "underline")
+PAIRS = ("drag", "arrow", "box", "highlight", "underline")
 KINDS = (*POINTER, *MARKS, "type", "key", "scroll", "wait", "ask", "done", "say", "open")
 SITES = {
     "youtube": "https://www.youtube.com/",
@@ -15,7 +15,7 @@ SITES = {
     "gmail": "https://mail.google.com/",
     "wikipedia": "https://www.wikipedia.org/",
 }
-BROWSERS = ("safari", "chrome", "firefox")
+BROWSERS = ("safari", "chrome", "firefox", "dia")
 MAC_APPS = {
     **SITES,
     "safari": "com.apple.Safari",
@@ -28,6 +28,7 @@ MAC_APPS = {
     "calculator": "com.apple.calculator",
     "textedit": "com.apple.TextEdit",
     "chrome": "com.google.Chrome",
+    "dia": "company.thebrowser.dia",
     "firefox": "org.mozilla.firefox",
     "photos": "com.apple.Photos",
     "reminders": "com.apple.reminders",
@@ -252,6 +253,9 @@ VERBS = {
     "arrow": "arrow",
     "box": "box",
     "label": "label",
+    "point": "point",
+    "highlight": "highlight",
+    "underline": "underline",
     "say": "say",
     "ask": "ask",
     "done": "done",
@@ -366,11 +370,14 @@ def reflex(prompt: str) -> Action | None:
     if match:
         return Action("scroll", amount=int(match[2] or 4) * (1 if match[1] == "up" else -1))
     match = re.fullmatch(
-        r"(click|double click|right click|move|circle|label) (?:at )?(\d+)[, ]+(\d+)(?: (.*))?", cmd
+        r"(click|double click|right click|move|circle|label|point) (?:at )?(\d+)[, ]+(\d+)(?: (.*))?",
+        cmd,
     )
     if match:
         return Action(match[1].replace(" ", "_"), match[4] or "", int(match[2]), int(match[3]))
-    match = re.fullmatch(r"(arrow|box) (\d+)[, ]+(\d+) (?:to )?(\d+)[, ]+(\d+)(?: (.*))?", cmd)
+    match = re.fullmatch(
+        r"(arrow|box|highlight|underline) (\d+)[, ]+(\d+) (?:to )?(\d+)[, ]+(\d+)(?: (.*))?", cmd
+    )
     if match:
         return Action(match[1], match[6] or "", *map(int, match.groups()[1:5]))
     return None
