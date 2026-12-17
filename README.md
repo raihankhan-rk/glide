@@ -258,6 +258,22 @@ uv run ruff check . && uv run ruff format --check .
 uv run --group package python build_app.py   # builds the app on the current OS
 ```
 
+### SwiftUI Home on macOS
+
+On macOS 13 or newer, install Apple's Command Line Tools with `xcode-select --install`
+if needed. To try the native Home page from source, run these commands in the repo root.
+
+```bash
+uv run python build_app.py --home-only
+uv run python launch.py
+```
+
+Rebuild after editing `native/Home.swift`, then restart Glide. The SwiftUI view runs
+inside the existing window. A plain source checkout uses the Qt Home page until you
+build the library. To switch back, remove `build/GlideHome.dylib` and restart.
+The full macOS build compiles the library and includes it in `dist/Glide.app` automatically.
+Other platforms use the Qt page.
+
 ## Credits
 
 Ideas and reference points: [OpenAI Skydive](https://openai.com/index/meet-skydive/),

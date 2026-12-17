@@ -1,6 +1,8 @@
 """Build the native app on its target OS using the locked dependency group."""
 
+import argparse
 from pathlib import Path
+import platform
 import subprocess
 import sys
 
@@ -24,9 +26,37 @@ def app_icon(size):
     return icon
 
 
+def build_home():
+    if sys.platform != "darwin":
+        raise SystemExit("SwiftUI Home requires macOS and the Xcode Command Line Tools.")
+    output = Path("build/GlideHome.dylib")
+    output.parent.mkdir(exist_ok=True)
+    subprocess.run(
+        [
+            "xcrun",
+            "swiftc",
+            "-O",
+            "-emit-library",
+            "-target",
+            f"{platform.machine()}-apple-macosx13.0",
+            "-module-name",
+            "GlideHome",
+            "-Xlinker",
+            "-install_name",
+            "-Xlinker",
+            f"@rpath/{output.name}",
+            "-o",
+            str(output),
+            "native/Home.swift",
+        ],
+        check=True,
+    )
+
+
 def build():
     Path("build").mkdir(exist_ok=True)
     if sys.platform == "darwin":
+        build_home()
         target = Path("build/Glide.iconset")
         target.mkdir(exist_ok=True)
         for size in (16, 32, 128, 256, 512):
@@ -42,5 +72,12 @@ def build():
 
 
 if __name__ == "__main__":
-    app = QApplication([])
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--home-only", action="store_true", help="Build SwiftUI Home for source runs"
+    )
+    if parser.parse_args().home_only:
+        build_home()
+    else:
+        app = QApplication([])
+        build()

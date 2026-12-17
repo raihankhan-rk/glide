@@ -798,6 +798,10 @@ class Controller(QObject):
         self.window.activateWindow()
 
     def home_page(self):
+        from .native_home import home_page
+
+        if (native := home_page(self)) is not None:
+            return native
         content = QWidget()
         layout = stack(content, 4, 8, 12)
         state = "Paused" if self.paused else "Live voice" if self.stream else "Glide is running"
