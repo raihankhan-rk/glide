@@ -38,7 +38,7 @@ def background(fn, *args):
 
 def seen_by(settings):
     """Where a request's text went: the provider, and for a custom one, which endpoint."""
-    return (settings.provider, settings.base if settings.provider == "custom" else "")
+    return (settings.provider, settings.base.rstrip("/") if settings.provider == "custom" else "")
 
 
 def read_settings():
