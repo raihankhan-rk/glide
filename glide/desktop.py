@@ -221,10 +221,48 @@ def release():
         source.close()
 
 
-def capture():
+def mac_agent_frame(monitor):
+    """Composite the same desktop without Glide's marks, leaving phone capture alone."""
+    import Quartz as q
+    from AppKit import NSStatusWindowLevel
+
+    windows = q.CGWindowListCopyWindowInfo(q.kCGWindowListOptionOnScreenOnly, 0)
+    pid = os.getpid()
+    visible = []
+    has_marks = False
+    for window in windows:
+        if not window[q.kCGWindowSharingState]:
+            continue
+        if window[q.kCGWindowOwnerPID] == pid and window[q.kCGWindowLayer] == NSStatusWindowLevel:
+            has_marks = True
+        else:
+            visible.append(window[q.kCGWindowNumber])
+    if not has_marks:
+        return None
+    # Match MSS's nominal resolution and remove any padding at the end of each row.
+    rect = q.CGRectMake(monitor["left"], monitor["top"], monitor["width"], monitor["height"])
+    options = (
+        q.kCGWindowImageBoundsIgnoreFraming
+        | q.kCGWindowImageShouldBeOpaque
+        | q.kCGWindowImageNominalResolution
+    )
+    image = q.CGWindowListCreateImageFromArray(rect, visible, options)
+    if image is None or q.CGImageGetBitsPerPixel(image) != 32:
+        raise Problem("Could not capture the desktop without Glide's guide marks.")
+    data = q.CGDataProviderCopyData(q.CGImageGetDataProvider(image))
+    rows = np.frombuffer(data, np.uint8).reshape(-1, q.CGImageGetBytesPerRow(image))
+    pixels = rows[:, : q.CGImageGetWidth(image) * 4].reshape(len(rows), -1, 4)
+    return cv2.cvtColor(pixels, cv2.COLOR_BGRA2BGR)
+
+
+def capture(*, exclude_marks=False):
     if not permissions()[1]:
         raise Problem("Enable Screen Recording for Glide, then relaunch.")
     source, monitor = screen()
+    if exclude_marks and sys.platform == "darwin":
+        frame = mac_agent_frame(monitor)
+        if frame is not None:
+            return frame
     return cv2.cvtColor(np.asarray(source.grab(monitor)), cv2.COLOR_BGRA2BGR)
 
 

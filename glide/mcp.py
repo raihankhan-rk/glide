@@ -100,7 +100,8 @@ def script(text):
 
 def look():
     try:
-        return desktop.capture()
+        # Controller.start clears marks before checking the next click against this frame.
+        return desktop.capture(exclude_marks=True)
     finally:
         desktop.release()
 

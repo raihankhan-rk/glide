@@ -1174,6 +1174,62 @@ def test_mcp_server_lists_tools_runs_commands_and_refuses_bad_ones(monkeypatch):
     assert len(jobs) == before and server.seen is shot
 
 
+def test_mac_agent_excludes_marks_but_phone_keeps_them(monkeypatch):
+    import os
+
+    from glide import mcp
+
+    quartz = pytest.importorskip("Quartz")
+    from AppKit import NSStatusWindowLevel
+
+    def window(number, pid, layer, shared=True):
+        return {
+            quartz.kCGWindowNumber: number,
+            quartz.kCGWindowOwnerPID: pid,
+            quartz.kCGWindowLayer: layer,
+            quartz.kCGWindowSharingState: shared,
+        }
+
+    pid = os.getpid()
+    windows = [
+        window(1, pid, NSStatusWindowLevel),  # guide overlay
+        window(2, pid, 0, False),  # Settings
+        window(3, pid + 1, NSStatusWindowLevel),
+        window(4, pid + 1, 0),
+    ]
+    monkeypatch.setattr(quartz, "CGWindowListCopyWindowInfo", lambda *_: windows)
+    monitor = dict(left=0, top=0, width=5, height=2)
+    marked = np.full((2, 5, 4), 85, np.uint8)
+    source = SimpleNamespace(grab=lambda _: marked)
+    monkeypatch.setattr(desktop, "permissions", lambda: (True, True))
+    monkeypatch.setattr(desktop, "screen", lambda: (source, monitor))
+    monkeypatch.setattr(desktop, "release", lambda: None)
+
+    def composite(rect, ids, options):
+        assert ids == [3, 4]
+        # A 5-pixel row with four bytes of padding.
+        row = bytes([42, 42, 42, 255] * 5 + [0] * 4)
+        provider = quartz.CGDataProviderCreateWithCFData(row * 2)
+        return quartz.CGImageCreate(
+            5,
+            2,
+            8,
+            32,
+            24,
+            quartz.CGColorSpaceCreateDeviceRGB(),
+            quartz.kCGImageAlphaNoneSkipLast,
+            provider,
+            None,
+            False,
+            0,
+        )
+
+    monkeypatch.setattr(quartz, "CGWindowListCreateImageFromArray", composite)
+    frame = mcp.look()
+    assert frame.shape == (2, 5, 3) and np.all(frame == 42)
+    assert np.all(desktop.capture() == 85)
+
+
 def test_agent_commands_are_reviewed_like_a_models(monkeypatch):
     monkeypatch.setattr(desktop, "capture", lambda: np.zeros((100, 160, 3), np.uint8))
 
