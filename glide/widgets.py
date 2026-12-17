@@ -325,6 +325,8 @@ class Window(QWidget):
         self.controller = controller
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)
+        # The macOS style paints a grey band behind the tabs otherwise.
+        self.tabs.tabBar().setDrawBase(False)
         self.notice = label("", "hint", True)
         self.notice.hide()
         layout = stack(self, 16, 8, 8)

@@ -8,7 +8,7 @@ from threading import Event, Thread
 from time import monotonic, perf_counter
 
 import numpy as np
-from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtCore import QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QFont
 from PySide6.QtWidgets import (
     QApplication,
@@ -145,7 +145,9 @@ class Controller(QObject):
             task.stop.set()
 
     def toggle(self):
-        if self.bar.open > 0.5 and not self.task and self.bar.isActiveWindow():
+        # macOS keeps calling the pill the active window after another app takes over.
+        active = QApplication.applicationState() == Qt.ApplicationActive
+        if self.bar.open > 0.5 and not self.task and active and self.bar.isActiveWindow():
             self.minimize()
         else:
             self.summon()
@@ -361,6 +363,8 @@ class Controller(QObject):
             self.overlay.hide()
         elif self.recording is not None:
             self.recording.extend(task.steps)
+            if self.window.isVisible():
+                self.preferences()
         self.session = (self.session + [(task.prompt, message, seen_by(task.settings))])[-30:]
         seconds = monotonic() - task.started
         took = f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.1f} s"
@@ -913,8 +917,10 @@ def main():
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("Glide")
     app.setWindowIcon(QIcon(brand(128)))
+    # Glide draws itself light; without this macOS dark mode gives its windows a dark title bar.
+    app.styleHints().setColorScheme(Qt.ColorScheme.Light)
     font = QFont()
-    font.setFamilies(["SF Pro Text", "Inter", "Helvetica Neue", "Segoe UI", "DejaVu Sans"])
+    font.setFamilies([".AppleSystemUIFont", "Inter", "Helvetica Neue", "Segoe UI", "DejaVu Sans"])
     app.setFont(font)
     app.setStyleSheet(STYLE)
     controller = Controller()
