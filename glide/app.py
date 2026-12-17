@@ -489,6 +489,9 @@ class Controller(QObject):
         session, self.stream = self.stream, None
         if session:
             session.close()
+        # Its unfinished step ends with it, including one still waiting for approval.
+        if self.task and hasattr(self.task.job, "ident"):
+            self.cancel()
         if self.settings.wake and voice.available() and not self.paused:
             self.listen()
         self.refresh()
