@@ -492,6 +492,9 @@ class Controller(QObject):
         return content
 
     def choose(self, name):
+        if name != self.settings.provider:
+            # Earlier requests stay with the provider that saw them.
+            self.session.clear()
         self.setting("provider", name)
         self.preferences()
 
