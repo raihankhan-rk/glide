@@ -28,6 +28,46 @@ is not (screen and input permissions, shortcuts, the model, the microphone, live
 each line tried for real when the window opens, with a button to fix it. Pause, Resume and Quit
 are there too. Closing the window leaves Glide running.
 
+### First five minutes on a Mac
+
+1. Extract the source ZIP. In Terminal, type `cd ` including the space, drag the extracted
+   folder into the window and press Return. If you use Homebrew, `brew install uv` installs
+   the launcher. Run the command above and leave Terminal open. The first launch downloads
+   Python 3.12 if needed and installs the locked packages in the project folder.
+2. In **Home**, choose **Allow…**. In **System Settings → Privacy & Security** enable the
+   app named by macOS for **Accessibility** and **Screen & System Audio Recording** (called
+   **Screen Recording** on some versions). This may be Terminal or Python for a source launch,
+   or Glide for the built app. Allow Input Monitoring if requested for shortcuts.
+   Choose **Quit Glide**, reopen the launcher if prompted, start Glide again and select
+   **Check again**. You can reopen Home from the sliders in the pill or the menu bar.
+3. Close Home, bring a long page to the front in Safari and leave the pointer over a word.
+   Press **Control + Option + Space**, type `circle here`, then press Return. A ring should
+   appear around the pointer. Try `scroll down` and `new tab`. All three work without a key.
+   Click the small working orb to cancel the task or press **Esc twice** to stop everything.
+4. For questions about your screen, choose **Model → Gemini**, save a
+   [Google AI Studio key](https://aistudio.google.com/apikey) and choose a vision model
+   available to your account. **Test speed** sends a blank test image and times the
+   first command. Hosted requests may incur charges. With a public webpage on your main
+   display, ask “Summarize this page in one sentence.” **Control → Guide me** lets you
+   preview actions. The default **Risky steps** setting asks before actions Glide recognizes
+   as risky.
+5. For conversation, enable **Voice → Use Gemini Live when I talk**, tap **right Option**
+   and grant Microphone permission. Ask “What do you see?” Tap the key again to end the
+   session. For offline transcription or the wake phrase, download the English voice pack.
+   The microphone is optional for typed requests.
+
+If the hotkey does nothing, click the orb, check **Home → Shortcuts** and relaunch the
+same copy of Glide after granting permissions. When switching between a Terminal launch
+and the built app, quit the first copy and check permissions again for the new launcher.
+If Home can reach a provider but **Test speed** fails, check the model name, API access
+and available credits. Environment variables take precedence over saved keys.
+
+To update a checkout, quit Glide, run `git pull --ff-only` in the project folder and
+relaunch. For a ZIP installation, extract the newer ZIP to its own folder and launch from
+there. Rebuild the Finder app if you use it. On macOS, local settings, the voice pack
+and saved Echo routines live in `~/Library/Application Support/Glide`. To remove a saved
+key use **Remove** in its provider settings. Removing the Gemini key affects Live too.
+
 ## Models
 
 Nothing has to run on your computer. Pick one in **Settings > Model**:
@@ -36,6 +76,7 @@ Nothing has to run on your computer. Pick one in **Settings > Model**:
 | --- | --- | --- |
 | OpenRouter | One-click sign-in, or an API key | Default. Reaches OpenAI, Anthropic, Google and open models with one account. |
 | Claude | API key from the Claude Console | Anthropic does not allow other apps to use a Claude subscription sign-in, so Glide does not offer one. |
+| Gemini | API key from Google AI Studio | Shares a key with Gemini Live. |
 | OpenAI-compatible | Endpoint URL and optional key | OpenAI, Groq, LM Studio, vLLM and similar. |
 | Ollama | Nothing | Optional and fully local. Run `ollama pull qwen3-vl:2b-instruct` first; larger tags are slower but more accurate. |
 
@@ -46,10 +87,11 @@ Cursor is not offered: it has no sign-in for third-party apps and its SDK runs c
 vision requests.
 
 Keys are stored in the system keychain (macOS Keychain, Windows Credential Manager) and never in
-Glide's files. You can also set `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, or
+Glide's files. You can also set `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, or
 `GLIDE_ENDPOINT_API_KEY` for a custom endpoint.
-While a request runs, screenshots go to the provider you chose. With Ollama nothing leaves the
-computer. Speech is always recognised on the device.
+Model requests send screenshots to the provider you chose. For local operation, choose Ollama,
+leave Gemini Live and Call Glide off, and use the offline voice pack. Gemini Live sends audio
+and screenshots to Google even when you use Ollama for actions.
 
 ## Why it is fast
 
@@ -83,7 +125,7 @@ its own hits and misses. Reproduce with `uv run python bench/clicks.py <mode>`.
 | `burst` on the same macOS VM | **429 clicks/min**, 0 misses | Same test on macOS. |
 | `model` with Ollama `qwen3-vl:2b-instruct` on CPU | 1 of 3 targets, 22 s | A real but very small local model. Commands parsed and ran; accuracy and speed were poor. |
 
-Hosted-model speed has not been measured: no provider key was available when this was written.
+For hosted Gemini measurements see [Status](#status).
 Use **Settings > Model > Test speed** to see the time to the first command on your connection.
 Published Skydive figures (hundreds of clicks per minute) come from tests where one target
 appears at a time; those are comparable to `reflex`, not to `burst`.
