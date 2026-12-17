@@ -146,9 +146,19 @@ appears at a time; those are comparable to `reflex`, not to `burst`.
 
 ### Offline voice
 
-The English pack uses Zipformer for partial speech, Silero for speech boundaries and
-Whisper Tiny English for the final words. **Upgrade** adds about 106 MB to the original
-pack. Glide verifies the downloads and runs all three models on your computer.
+The English pack uses Zipformer for early stop commands, Silero for speech boundaries
+and Whisper Tiny English for the final words. **Upgrade** adds about 106 MB to the
+original pack. Glide verifies the downloads and runs the models on your computer.
+The listening pill displays the final request after a spoken task.
+
+In **Voice**, use **Test microphone** to read your transcript without running commands.
+For longer requests, try **Parakeet v3 → Download and use** (672 MB). Compare the
+same phrase with both models under **Desktop speech**. This selection applies to
+the desktop microphone. Phone calls use the English pack and Gemini Live uses its
+own transcription. The optional download uses NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
+in the [sherpa-onnx int8 conversion](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
 On Mac, “Open YouTube in Safari” and “Open Safari and go to YouTube” send one
 request directly to macOS without a screenshot or a model call. This also works
 with Chrome and Firefox, and with GitHub, Google, Gmail and Wikipedia. “Open

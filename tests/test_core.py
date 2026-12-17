@@ -357,6 +357,57 @@ def test_changed_target_discards_old_batch_and_replans_once(monkeypatch):
             assert next(frames) is first
 
 
+def test_optional_speech_model_and_existing_preferences(monkeypatch, tmp_path):
+    from contextlib import nullcontext
+    from hashlib import sha256
+
+    import sherpa_onnx
+    from glide import app
+
+    prefs = tmp_path / "preferences.json"
+    monkeypatch.setattr(app, "CONFIG", prefs)
+    prefs.write_text('{"wake":true,"confirm":"all"}')
+    assert app.read_settings() == Settings(wake=True, confirm="all")
+    prefs.write_text('{"parakeet":true}')
+    assert app.read_settings().parakeet
+
+    monkeypatch.setattr(voice, "DATA", tmp_path)
+    digest = sha256(b"model").hexdigest()
+    for files in (voice.FILES, voice.WHISPER_FILES, voice.PARAKEET_FILES):
+        for key in files:
+            monkeypatch.setitem(files, key, digest)
+    monkeypatch.setattr(voice, "VAD_HASH", digest)
+    response = SimpleNamespace(raise_for_status=lambda: None, iter_bytes=lambda size: [b"model"])
+    monkeypatch.setattr(voice.httpx, "stream", lambda *a, **kw: nullcontext(response))
+    monkeypatch.setattr(sherpa_onnx.OnlineRecognizer, "from_transducer", lambda **kw: "stream")
+    monkeypatch.setattr(sherpa_onnx.OfflineRecognizer, "from_whisper", lambda **kw: "tiny")
+    monkeypatch.setattr(
+        sherpa_onnx.OfflineRecognizer, "from_transducer", lambda **kw: kw["encoder"]
+    )
+    voice.install(lambda msg: None, Event())
+    assert voice.upgraded() and not voice.has_parakeet()
+    voice.install(lambda msg: None, Event(), parakeet=True)
+    assert voice.has_parakeet() and voice.load() == ("stream", "tiny")
+    encoder = tmp_path / "voice" / "parakeet" / "encoder.int8.onnx"
+    assert voice.load(parakeet=True) == ("stream", str(encoder))
+    encoder.write_bytes(b"corrupt")
+    with pytest.raises(Problem, match="Parakeet"):
+        voice.load(parakeet=True)
+
+
+def test_mic_downsampling_rejects_aliases_and_preserves_packet_timing():
+    decoder = voice.Decoder((SimpleNamespace(create_stream=lambda: None), None), None)
+    t = np.arange(48000) / 48000
+    audio = np.sin(2 * np.pi * 12000 * t).astype(np.float32)
+    converted = decoder.resample(audio, 48000)
+    assert len(converted) == 16000
+    assert np.max(np.abs(converted[64:])) < 0.01
+    speech = np.sin(2 * np.pi * 1000 * t).astype(np.float32)
+    assert np.max(decoder.resample(speech, 48000)[64:]) > 0.9
+    chunks = np.array_split(np.ones(44100, np.float32), 37)
+    assert sum(len(decoder.resample(chunk, 44100)) for chunk in chunks) == 16000
+
+
 def test_voice_chord_and_mic_feedback(monkeypatch):
     import sys
     from PySide6.QtWidgets import QApplication
@@ -410,8 +461,14 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     assert b.voice_label.text() == "Check mic" and not b.orb.timer.isActive()
     c.level(c.mic, 0.2)
     assert b.voice_label.text() == "Listening"
+    c.voice_update.emit(c.mic, c.voice_turn, "open savar", False)
+    assert b.edit.placeholderText() == "Listening" and b.heard.isHidden()
+    b.transcript("open safari")
+    assert b.heard.text() == b.edit.placeholderText() == "open safari"
+    assert b.heard.isVisible()
     old_turn = c.voice_turn
     b.end_voice.click()
+    assert b.heard.isHidden() and not b.heard.text()
     assert not c.awake and c.mic and not b.voice_chip.isVisible()
     assert not b.orb.timer.isActive()
     c.listener.on_press("alt_r")
@@ -421,6 +478,35 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     assert c.task is None
     b.mic.click()
     assert not c.awake
+    c.test_mic()
+    test_turn = c.voice_turn
+    c.mic_deadline = -1
+    c.track()
+    assert "Check" in c.mic_test.status.text()
+    c.level(c.mic, 0.2)
+    assert c.mic_test.status.text() == "Listening…"
+    c.voice_update.emit(c.mic, test_turn, "hey glide open safari", True)
+    assert c.mic_test.words.text() == "hey glide open safari"
+    assert c.task is None and not c.session
+    c.mic_test.accept()
+    c.voice_update.emit(c.mic, test_turn, "hey glide open safari", True)
+    assert c.task is None and not c.awake and c.mic
+    c.device = object()
+    c.voice_update.emit(c.mic, c.voice_turn, "hey glide open safari", True)
+    assert c.task.spoken and c.task.prompt == "open safari"
+    c.finish(c.task, "Open complete", False)
+    assert b.edit.placeholderText() == "open safari" and not c.awake
+    b.edit.setText("my draft")
+    b.clear_transcript()
+    assert b.edit.text() == "my draft" and b.edit.placeholderText() == "Ask Glide…"
+    b.edit.clear()
+    b.collapse_for_task()
+    monkeypatch.setattr(c, "store", lambda: None)
+    old_mic = c.mic
+    c.recognizer = object()
+    c.select_speech(True)
+    assert old_mic.is_set() and c.mic is not old_mic and c.recognizer is None
+    assert c.settings.parakeet and c.mic and not c.awake
     with monkeypatch.context() as patch:
         stopped = []
         patch.setattr(c, "task", object())

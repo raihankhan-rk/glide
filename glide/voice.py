@@ -1,6 +1,7 @@
 """Offline streaming ASR. Only the explicit install step connects to Hugging Face."""
 
 from collections import deque
+from functools import lru_cache
 from hashlib import sha256
 import re
 from pathlib import Path
@@ -29,6 +30,13 @@ WHISPER_FILES = {
     "tiny.en-decoder.int8.onnx": "06c0e6ff6348d427e51839219d1c886c18cfdf411e629e33f5e1679bff9c1527",
     "tiny.en-tokens.txt": "306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930",
 }
+PARAKEET = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/47ae16ffe8296c615b38407145d645adf5f9e8c0/"
+PARAKEET_FILES = {
+    "encoder.int8.onnx": "269c3819b33395c9a85b68afa6378d76cb52ccb2f38cb9e657285c23e0a1ebe8",
+    "decoder.int8.onnx": "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5",
+    "joiner.int8.onnx": "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98",
+    "tokens.txt": "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+}
 
 
 def paths():
@@ -48,6 +56,10 @@ def upgraded():
     return all((DATA / "voice" / name).is_file() for name in (*WHISPER_FILES, VAD))
 
 
+def has_parakeet():
+    return all((DATA / "voice" / "parakeet" / name).is_file() for name in PARAKEET_FILES)
+
+
 def valid(path, checksum):
     with path.open("rb") as src:
         h = sha256()
@@ -56,12 +68,17 @@ def valid(path, checksum):
         return h.hexdigest() == checksum
 
 
-def install(progress, stop):
+def install(progress, stop, parakeet=False):
     downloads = [(BASE, path, FILES[key]) for key, path in paths().items()]
     downloads.append((SILERO, DATA / "voice" / VAD, VAD_HASH))
     downloads.extend(
         (WHISPER, DATA / "voice" / name, checksum) for name, checksum in WHISPER_FILES.items()
     )
+    if parakeet:
+        downloads.extend(
+            (PARAKEET, DATA / "voice" / "parakeet" / name, digest)
+            for name, digest in PARAKEET_FILES.items()
+        )
     for base, path, checksum in downloads:
         if path.is_file() and valid(path, checksum):
             continue
@@ -98,7 +115,7 @@ def wake(text):
     return None if not match else text[match.end() :].strip()
 
 
-def load():
+def load(parakeet=False):
     import sherpa_onnx
 
     files = paths()
@@ -118,6 +135,19 @@ def load():
         valid(folder / name, digest) for name, digest in WHISPER_FILES.items()
     ):
         raise Problem("Repair the voice download in Settings.")
+    if parakeet:
+        folder = folder / "parakeet"
+        if not all(valid(folder / name, digest) for name, digest in PARAKEET_FILES.items()):
+            raise Problem("Repair Parakeet in Voice settings.")
+        final = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(folder / "encoder.int8.onnx"),
+            decoder=str(folder / "decoder.int8.onnx"),
+            joiner=str(folder / "joiner.int8.onnx"),
+            tokens=str(folder / "tokens.txt"),
+            model_type="nemo_transducer",
+            num_threads=2,
+        )
+        return streaming, final
     final = sherpa_onnx.OfflineRecognizer.from_whisper(
         encoder=str(folder / "tiny.en-encoder.int8.onnx"),
         decoder=str(folder / "tiny.en-decoder.int8.onnx"),
@@ -127,12 +157,22 @@ def load():
     return streaming, final
 
 
+@lru_cache(maxsize=8)
+def lowpass(rate):
+    # Filter before downsampling. Taking every third sample on a 48 kHz
+    # microphone otherwise folds frequencies above 8 kHz into the speech band.
+    cutoff = 7400 / rate
+    taps = np.sinc(2 * cutoff * np.arange(-32, 33)) * np.hamming(65)
+    return (taps / taps.sum()).astype(np.float32)
+
+
 class Decoder:
     def __init__(self, models, emit):
         self.recognizer, self.final = models
         self.stream = self.recognizer.create_stream()
         self.emit = emit
         self.previous = ""
+        self.rate = None
         self.vad = None
         if self.final:
             import sherpa_onnx
@@ -180,15 +220,29 @@ class Decoder:
 
     def feed(self, samples, rate):
         if self.vad:
-            if rate != 16000:
-                samples = np.interp(
-                    np.arange(0, len(samples), rate / 16000), np.arange(len(samples)), samples
-                ).astype(np.float32)
+            if rate != 16000 and len(samples):
+                samples = self.resample(samples, rate)
             # Phone packets can span more than one speech boundary.
             for offset in range(0, len(samples), 800):
                 self.segment(samples[offset : offset + 800])
         else:
             self.partial(samples, rate)
+
+    def resample(self, samples, rate):
+        if self.rate != rate:
+            self.rate = rate
+            self.tail = np.zeros(64, np.float32)
+            self.phase = 0
+        if rate > 16000:
+            joined = np.concatenate((self.tail, samples))
+            self.tail = joined[-64:].copy()
+            samples = np.convolve(joined, lowpass(rate), "valid")
+        # Carry fractional positions across packets, including 44.1 kHz inputs.
+        positions = np.arange(self.phase, len(samples) * 16000, rate)
+        self.phase += len(positions) * rate - len(samples) * 16000
+        if rate % 16000 == 0:
+            return samples[positions // 16000]
+        return np.interp(positions / 16000, np.arange(len(samples)), samples).astype(np.float32)
 
     def segment(self, samples):
         self.partial(samples, 16000)

@@ -13,6 +13,7 @@ from PySide6.QtCore import QMetaObject, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QFont
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QLabel,
     QLineEdit,
     QMenu,
@@ -80,6 +81,7 @@ def read_settings():
             and all(type(v) is str for v in (settings.rules, settings.base, settings.hosts))
             and type(settings.guide) is bool
             and type(settings.wake) is bool
+            and type(settings.parakeet) is bool
             and type(settings.live) is bool
             and type(settings.live_model) is str
         ):
@@ -99,7 +101,7 @@ class Controller(QObject):
     volume = Signal(object, float)
     report = Signal(str, bool)
     connected = Signal(str)
-    transfer = Signal(object, str, bool, bool)
+    transfer = Signal(object, str, bool, bool, bool)
     remote = Signal(str, str)
     agent = Signal(object)
     spoken = Signal(object, str, object)
@@ -123,6 +125,7 @@ class Controller(QObject):
         self.recording = None
         self.task = self.pending = self.listener = None
         self.mic = self.recognizer = self.installing = None
+        self.mic_test = None
         self.voice_turn = object()
         self.awake = self.once = False
         self.ollama = None
@@ -189,6 +192,8 @@ class Controller(QObject):
         if self.mic_deadline and monotonic() >= self.mic_deadline:
             self.mic_deadline = 0.0
             self.bar.voice_status("Check mic")
+            if self.mic_test:
+                self.mic_test.status.setText("Check your microphone or input device.")
         if self.call and self.call.live() != self.on_call:
             self.on_call = not self.on_call
             if self.tray:
@@ -260,6 +265,8 @@ class Controller(QObject):
 
     def stop(self):
         self.cancel()
+        if self.mic_test:
+            self.mic_test.reject()
         if self.stream:
             self.end_live()
         if self.settings.wake:
@@ -364,7 +371,7 @@ class Controller(QObject):
         else:
             job.settle(self.bar.text.text() or "Could not start.", True)
 
-    def start(self, prompt, routine=None, script=None):
+    def start(self, prompt, routine=None, script=None, *, spoken=False):
         started = monotonic()
         if prompt.casefold() in STOP_WORDS:
             self.cancel()
@@ -407,6 +414,7 @@ class Controller(QObject):
             self.recording is not None,
         )
         task.prompt = prompt
+        task.spoken = spoken
         task.target = self.target
         task.started = started
         self.task = task
@@ -518,6 +526,8 @@ class Controller(QObject):
         else:
             self.bar.say(message, error, "" if error else took)
         self.refresh()
+        if task.spoken and not self.stream:
+            self.bar.transcript(task.prompt)
 
     # ---- live voice -----------------------------------------------------------------------
 
@@ -1093,13 +1103,44 @@ class Controller(QObject):
     def voice_page(self):
         content = QWidget()
         layout = stack(content, 4, 8, 12)
-        layout.addWidget(label("On this computer", "heading"))
         installed = voice.available()
         upgraded = installed and voice.upgraded()
+        test = button("Test microphone", self.test_mic, role="soft", width=0, height=30)
+        test.setEnabled(installed and not self.paused)
+        layout.addLayout(row(label("On this computer", "heading"), None, test))
         wake = Switch("Listen for “Hey Glide”")
         wake.setChecked(self.settings.wake)
         wake.setEnabled(installed)
         wake.toggled.connect(self.wake)
+        extra = []
+        if upgraded:
+            if voice.has_parakeet():
+                extra.append(
+                    row(
+                        label("Desktop speech"),
+                        None,
+                        choices(
+                            [(False, "Whisper Tiny"), (True, "Parakeet v3")],
+                            self.settings.parakeet,
+                            self.select_speech,
+                        ),
+                    )
+                )
+            else:
+                extra.append(
+                    row(
+                        label("Parakeet v3", ""),
+                        None,
+                        label("672 MB", "hint"),
+                        button(
+                            "Download and use",
+                            lambda: self.download(True),
+                            role="soft",
+                            width=0,
+                            height=32,
+                        ),
+                    )
+                )
         layout.addWidget(
             group(
                 row(
@@ -1110,12 +1151,13 @@ class Controller(QObject):
                     else label("+106 MB" if installed else "179 MB", "hint"),
                     button(
                         "Repair" if upgraded else "Upgrade" if installed else "Download",
-                        self.download,
+                        lambda: self.download(self.settings.parakeet and voice.has_parakeet()),
                         role="soft" if upgraded else "primary",
                         width=0,
                         height=32,
                     ),
                 ),
+                *extra,
                 wake,
             )
         )
@@ -1361,34 +1403,87 @@ class Controller(QObject):
 
     # ---- voice ----------------------------------------------------------------------------
 
-    def download(self):
+    def test_mic(self):
+        if self.task or self.stream or self.installing or self.paused:
+            self.window.say("Finish the current task or session and resume Glide to test speech.")
+            return
+        if self.mic_test:
+            return
+        dialog = QDialog(self.window)
+        dialog.setWindowTitle("Test microphone")
+        dialog.setObjectName("window")
+        dialog.setFixedWidth(440)
+        layout = stack(dialog, 22, 20, 14)
+        model = "Parakeet v3" if self.settings.parakeet and voice.has_parakeet() else "Whisper Tiny"
+        layout.addWidget(label(model if voice.upgraded() else "Zipformer", "heading"))
+        layout.addWidget(
+            label("Speak a command. Glide shows the words here without acting.", "hint", True)
+        )
+        dialog.status = label("Starting microphone…", "hint")
+        dialog.words = label("", "bubble", True)
+        dialog.words.hide()
+        layout.addWidget(group(dialog.status, dialog.words))
+        layout.addLayout(
+            row(None, button("Done", dialog.accept, role="primary", width=0, height=32))
+        )
+        dialog.finished.connect(self.finish_mic_test)
+        self.mic_test = dialog
+        self.voice_turn = object()
+        self.awake, self.once = True, False
+        self.listen()
+        dialog.open()
+        desktop.unseen(dialog)
+
+    def finish_mic_test(self):
+        self.mic_test.deleteLater()
+        self.mic_test = None
+        self.voice_turn = object()
+        self.awake = self.once = False
+        if self.settings.wake and not self.paused:
+            self.refresh()
+        else:
+            self.end_voice()
+
+    def select_speech(self, parakeet):
+        if self.installing:
+            self.rebuild("voice")
+            return
+        if self.settings.parakeet != parakeet:
+            self.settings.parakeet = parakeet
+            self.store()
+        self.recognizer = None
+        if self.mic:
+            self.end_voice()
+        if self.settings.wake and not self.paused and not self.stream:
+            self.listen()
+        self.rebuild("voice")
+
+    def download(self, parakeet=False):
         if self.installing:
             return
         self.window.say("Starting download…")
         self.installing = Event()
-        background(self.fetch, self.installing)
+        background(self.fetch, self.installing, parakeet)
 
-    def fetch(self, stop):
+    def fetch(self, stop, parakeet):
+        def update(message):
+            self.transfer.emit(stop, message, False, False, parakeet)
+
         try:
-            voice.install(lambda m: self.transfer.emit(stop, m, False, False), stop)
-            self.transfer.emit(stop, "Voice pack installed.", True, False)
+            voice.install(update, stop, parakeet)
+            self.transfer.emit(stop, "Voice pack installed.", True, False, parakeet)
         except Exception:
             self.transfer.emit(
-                stop, "Download failed. Check your connection and storage.", True, True
+                stop, "Download failed. Check your connection and storage.", True, True, parakeet
             )
 
-    def progress(self, stop, text, done, error):
+    def progress(self, stop, text, done, error, parakeet):
         if self.installing is not stop:
             return
         if done:
             self.installing = None
             if not error:
-                self.recognizer = None
-                if self.mic:
-                    self.end_voice()
-                    if self.settings.wake:
-                        self.listen()
-            self.rebuild("voice")
+                self.select_speech(parakeet)
         self.window.say(text, error)
 
     def show_voice(self):
@@ -1400,6 +1495,9 @@ class Controller(QObject):
 
     def microphone(self):
         """The mic button and both voice shortcuts toggle the same session."""
+        if self.mic_test:
+            self.mic_test.reject()
+            return
         if self.paused:
             self.unpause()
         if self.stream:
@@ -1438,8 +1536,8 @@ class Controller(QObject):
         try:
             models = self.recognizer
             if models is None:
-                models = voice.load()
-                if not stop.is_set():
+                models = voice.load(self.settings.parakeet and voice.has_parakeet())
+                if not stop.is_set() and stop is self.mic:
                     self.recognizer = models
             if not stop.is_set():
 
@@ -1468,14 +1566,24 @@ class Controller(QObject):
         if value > 0:
             self.mic_deadline = monotonic() + 2
             self.bar.voice_status("Listening")
+            if self.mic_test:
+                self.mic_test.status.setText("Listening…")
         self.bar.orb.level = value
 
     def speech(self, stop, turn, text, final):
         if stop is not self.mic or (turn is not None and turn is not self.voice_turn):
             return
         if not text:
+            if self.mic_test:
+                self.mic_test.reject()
             self.end_voice()
             self.bar.say("Check microphone access and the voice pack.", True)
+            return
+        if self.mic_test:
+            if final:
+                self.mic_test.words.setText(text)
+                self.mic_test.words.show()
+                self.mic_test.adjustSize()
             return
         if not (self.awake or self.once):
             # Wake mode: ignore everything that does not start with the phrase.
@@ -1506,9 +1614,7 @@ class Controller(QObject):
                 self.pending.value = text
                 self.approve()
             else:
-                self.start(text)
-        else:
-            self.placeholder(text)
+                self.start(text, spoken=True)
 
 
 def main():

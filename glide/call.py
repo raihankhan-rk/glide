@@ -284,7 +284,7 @@ class Call:
                 self.tell(heard="")
 
     def heard(self, text, final):
-        self.tell(heard="" if final else text)
+        self.tell(heard="" if final else "Listening…")
         if final:
             self.send("ask", text)
 

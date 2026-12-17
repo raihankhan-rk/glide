@@ -39,6 +39,7 @@ class Settings:
     wake: bool = False
     live: bool = False
     live_model: str = "gemini-live-1"
+    parakeet: bool = False
 
 
 @dataclass
@@ -81,6 +82,7 @@ class Run:
         self.watch = None
         self.target = None
         self.prompt = ""
+        self.spoken = False
         self.marked = False
         self.count = 0
         self.job = None

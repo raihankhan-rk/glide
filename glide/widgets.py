@@ -1,6 +1,6 @@
 """Native light controls. All text from models and users is rendered as plain text."""
 
-from PySide6.QtCore import Qt, QEasingCurve, QRect, QRectF, QSize, QVariantAnimation, Signal
+from PySide6.QtCore import Qt, QEasingCurve, QRect, QRectF, QSize, QVariantAnimation, Signal, QTimer
 from PySide6.QtGui import QColor, QPainter, QRegion
 from PySide6.QtWidgets import (
     QApplication,
@@ -249,11 +249,15 @@ class Bar(QWidget):
         self.orb.mouseMoveEvent = self.mouseMoveEvent
         self.orb.mouseReleaseEvent = self.mouseReleaseEvent
         self.voice_label = label("", "voiceStatus")
+        self.heard = label("", "voiceStatus")
+        self.heard.hide()
+        self.heard_timer = QTimer(self, singleShot=True, interval=3500)
+        self.heard_timer.timeout.connect(self.clear_transcript)
         self.end_voice = button(
             "", controller.microphone, "stop", "endVoice", 20, 20, "Stop listening", "#ffffff"
         )
         self.end_voice.setIconSize(QSize(14, 14))
-        self.voice_chip = row_widget(self.voice_label, self.end_voice, spacing=9)
+        self.voice_chip = row_widget(self.voice_label, self.heard, self.end_voice, spacing=9)
         self.voice_chip.setParent(self)
         self.voice_chip.layout().setContentsMargins(12, 4, 5, 4)
         self.voice_chip.hide()
@@ -311,9 +315,30 @@ class Bar(QWidget):
         else:
             self.focus_requested = True
 
+    def transcript(self, words):
+        """Show the exact request used, without changing the user's draft."""
+        # A wake-phrase request finishes with the input open and the mic back on standby.
+        if self.voice_label.text() not in ("", "Listening"):
+            return
+        self.heard.setText(self.heard.fontMetrics().elidedText(words, Qt.ElideRight, 245))
+        self.heard.show()
+        self.edit.setPlaceholderText(words)
+        self.heard_timer.start()
+        self.arrange()
+
+    def clear_transcript(self):
+        if self.heard.isHidden():
+            return
+        self.heard_timer.stop()
+        self.heard.hide()
+        self.heard.clear()
+        self.controller.placeholder()
+        self.arrange()
+
     def voice_status(self, status):
         if self.voice_label.text() == status:
             return
+        self.clear_transcript()
         self.voice_label.setText(status)
         self.voice_chip.setToolTip(
             "Check microphone access, mute and input device." if status == "Check mic" else ""
@@ -462,6 +487,8 @@ class Bar(QWidget):
         self.changed.emit()
 
     def working(self, busy, listening=False):
+        if busy:
+            self.clear_transcript()
         self.send.setVisible(not busy)
         self.halt.setVisible(busy and not self.actions_shown)
         self.orb.animate(busy, self.voice_label.text())
