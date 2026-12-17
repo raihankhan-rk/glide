@@ -78,6 +78,7 @@ class Controller(QObject):
         super().__init__()
         self.settings = read_settings()
         self.session = []
+        self.draft = ""
         self.recording = None
         self.task = self.pending = self.listener = None
         self.mic = self.recognizer = self.installing = None
@@ -363,8 +364,7 @@ class Controller(QObject):
             self.overlay.hide()
         elif self.recording is not None:
             self.recording.extend(task.steps)
-            if self.window.isVisible():
-                self.preferences()
+            self.rebuild()
         self.session = (self.session + [(task.prompt, message, seen_by(task.settings))])[-30:]
         seconds = monotonic() - task.started
         took = f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.1f} s"
@@ -375,7 +375,7 @@ class Controller(QObject):
 
     # ---- settings window ------------------------------------------------------------------
 
-    def preferences(self):
+    def preferences(self, front=True):
         self.window.fill(
             [
                 ("Model", self.model_page()),
@@ -385,15 +385,17 @@ class Controller(QObject):
                 ("History", self.history_page()),
             ]
         )
-        self.window.show()
-        self.window.raise_()
-        self.window.activateWindow()
+        if front:
+            self.window.show()
+            self.window.raise_()
+            self.window.activateWindow()
         if self.ollama is None:
             background(self.find_local)
 
     def rebuild(self):
+        """Refresh an open Settings window in place, without taking focus from the app in use."""
         if self.window.isVisible():
-            self.preferences()
+            self.preferences(False)
 
     def find_local(self):
         self.ollama = providers.local_models() or ()
@@ -719,7 +721,8 @@ class Controller(QObject):
             )
         ]
         if recording and self.recording:
-            name = QLineEdit(placeholderText="Name this Echo", maxLength=48)
+            name = QLineEdit(self.draft, placeholderText="Name this Echo", maxLength=48)
+            name.textChanged.connect(lambda text: setattr(self, "draft", text))
             save = button(
                 "Save",
                 lambda: self.save_echo(name.text(), self.recording),
@@ -756,6 +759,7 @@ class Controller(QObject):
 
     def teach(self):
         self.recording = [] if self.recording is None else None
+        self.draft = ""
         self.preferences()
         if self.recording is not None:
             self.window.say("Teaching. Ask Glide to do each step, then come back here to save.")
