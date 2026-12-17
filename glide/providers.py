@@ -314,13 +314,10 @@ def _pump(settings, text, image, out, quit):
             ) as response:
                 if response.status_code >= 400:
                     detail = response.read().decode("utf8", "replace").lower()
-                    # Some models cannot switch reasoning off, and some hosts are not offered.
+                    # Some models cannot switch reasoning off. A host limit is never relaxed.
                     if response.status_code in (400, 404) and attempt < 2:
                         if "reason" in detail and data.get("reasoning", {}).get("effort") == "none":
                             data["reasoning"] = {"effort": "low"}
-                            continue
-                        if "provider" in data:
-                            del data["provider"]
                             continue
                     raise Problem(explain(settings, response.status_code, detail))
                 pending = ""
