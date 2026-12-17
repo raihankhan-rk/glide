@@ -112,6 +112,8 @@ class Controller(QObject):
         self.device = None
         self.bar = Bar(self)
         self.window = Window(self)
+        # Settings changed on another tab must not leave Home showing how things were.
+        self.window.tabs.currentChanged.connect(lambda index: index or self.survey())
         self.overlay = Overlay()
         self.notice.connect(self.handle)
         self.done.connect(self.finish)
@@ -1290,6 +1292,8 @@ class Controller(QObject):
 
     def microphone(self):
         """The mic button and the right Option tap: talk until toggled off."""
+        if self.paused:
+            return
         if self.stream:
             self.end_live()
             return

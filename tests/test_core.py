@@ -796,6 +796,10 @@ def test_home_pauses_glide_and_live_voice_runs_through_review(monkeypatch):
     controller.window.hide()
     controller.pause()
     assert controller.paused and not controller.bar.isVisible()
+    # The talk key must not open the microphone while Glide is paused.
+    monkeypatch.setattr(app.voice, "available", lambda: True)
+    controller.microphone()
+    assert controller.mic is None and not controller.awake and not controller.bar.isVisible()
     controller.summon()
     assert not controller.paused and controller.bar.isVisible()
 

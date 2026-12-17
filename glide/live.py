@@ -372,29 +372,43 @@ class Session:
             except Full:
                 pass
 
+        def listening():
+            return not done.is_set() and not self.stop.is_set()
+
         try:
             rate = int(sd.query_devices(kind="input")["default_samplerate"])
-            with sd.InputStream(
-                channels=1, dtype="float32", callback=receive, samplerate=rate, blocksize=rate // 50
-            ):
-                while not done.is_set() and not self.stop.is_set():
-                    try:
-                        samples = queue.get(timeout=0.15)
-                    except Empty:
-                        continue
-                    level = float(np.sqrt(np.mean(samples**2)))
-                    self.emit("level", min(1.0, level * 12))
-                    # Glide's own voice reaches the microphone; only a clearly louder one cuts in.
-                    if self.speaker.active() and level < 0.05:
-                        samples = np.zeros_like(samples)
-                    data = base64.b64encode(pcm(samples, rate)).decode()
-                    self.send(
-                        {
-                            "realtimeInput": {
-                                "audio": {"data": data, "mimeType": "audio/pcm;rate=16000"}
+            while listening():
+                # On macOS a microphone opened in the same moment as the speaker can deliver
+                # nothing at all; a stream that has gone silent is opened again.
+                quiet = 0
+                with sd.InputStream(
+                    channels=1,
+                    dtype="float32",
+                    callback=receive,
+                    samplerate=rate,
+                    blocksize=rate // 50,
+                ):
+                    while listening() and quiet < 8:
+                        try:
+                            samples = queue.get(timeout=0.15)
+                        except Empty:
+                            quiet += 1
+                            continue
+                        quiet = 0
+                        level = float(np.sqrt(np.mean(samples**2)))
+                        self.emit("level", min(1.0, level * 12))
+                        # Glide's own voice reaches the microphone; only a clearly louder one
+                        # cuts in.
+                        if self.speaker.active() and level < 0.05:
+                            samples = np.zeros_like(samples)
+                        data = base64.b64encode(pcm(samples, rate)).decode()
+                        self.send(
+                            {
+                                "realtimeInput": {
+                                    "audio": {"data": data, "mimeType": "audio/pcm;rate=16000"}
+                                }
                             }
-                        }
-                    )
+                        )
         except Exception:
             if not done.is_set():
                 self.emit("notice", "No microphone found. Type to Glide instead.")
