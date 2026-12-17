@@ -270,9 +270,10 @@ class Call:
     def hear(self, samples, rate, end):
         """Speech from the phone is recognised here, by the same offline voice pack."""
         with self.hearing:
-            if self.recognizer is None:
-                self.recognizer = voice.load()
             if self.decoder is None:
+                # Switch models between phone mic sessions, never mid-utterance.
+                if self.recognizer is None or (self.recognizer[1] is None and voice.upgraded()):
+                    self.recognizer = voice.load()
                 self.decoder = voice.Decoder(self.recognizer, self.heard)
             if len(samples):
                 self.decoder.feed(samples, rate)

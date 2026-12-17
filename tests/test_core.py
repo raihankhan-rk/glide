@@ -650,6 +650,17 @@ def test_call_pairs_one_phone_per_code_and_needs_its_key(tmp_path, monkeypatch):
             ("approve", "3"),
             ("stop", ""),
         ]
+        with monkeypatch.context() as patch:
+            from unittest.mock import Mock
+
+            models = (object(), object())
+            call.recognizer = (models[0], None)
+            patch.setattr(voice, "upgraded", lambda: True)
+            patch.setattr(voice, "load", lambda: models)
+            decoder = Mock()
+            patch.setattr(voice, "Decoder", decoder)
+            call.hear(np.zeros(800, np.float32), 16000, False)
+            decoder.assert_called_once_with(models, call.heard)
         code = call.code
         call.forget()
         assert phone(call, "/state", key)[0] == 401
