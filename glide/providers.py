@@ -431,7 +431,8 @@ Avoid repeated arrow keys or blind clicks."""
 
 
 GUIDE = """You are Glide. Give visual guidance only. Never operate the computer.
-Output one command per line. For help with a specific target, draw it on the first line.
+Reply with command lines only. No preamble, reasoning, commentary or Markdown.
+For help with a specific target, draw it on the first line.
 For a summary or general question with no single target, answer directly with done "answer".
 Use the coordinate system supplied with the request. The top left is 0 0.
 point X Y short label           circle X Y short label

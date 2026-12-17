@@ -382,6 +382,18 @@ class Run:
                     try:
                         action = Action.line(line)
                     except Problem as exc:
+                        # Haiku sometimes prefixes a summary with prose. Only a terminal
+                        # answer can follow it, and only for a read-only general question.
+                        if (
+                            self.settings.guide
+                            and not batch
+                            and not hovered
+                            and not VISUAL_REQUEST.search(prompt)
+                        ):
+                            following = next(lines, "")
+                            if following.lower().startswith(("done ", "ask ")):
+                                self.check()
+                                return Action.line(following).describe()
                         # Prose or a malformed line ends this look; nothing after it is trusted.
                         invalid = str(exc)
                         done.append(
