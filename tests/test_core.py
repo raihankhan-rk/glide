@@ -627,10 +627,10 @@ def test_mcp_server_lists_tools_runs_commands_and_refuses_bad_ones(monkeypatch):
     server.serve()
     assert stops == [1, 1]
     # One cancelled before it began never reaches the desktop.
-    before = len(jobs)
+    before, server.seen = len(jobs), shot
     with pytest.raises(Problem, match="Cancelled"):
         server.call("glide_act", {"commands": "click 1 1 Save"}, 9)
-    assert len(jobs) == before
+    assert len(jobs) == before and server.seen is shot
 
 
 def test_agent_commands_are_reviewed_like_a_models():

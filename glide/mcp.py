@@ -195,8 +195,6 @@ class Server:
         if name == "glide_act":
             lines = script(args.get("commands", ""))
             job = Job(f"Agent   ·   {len(lines)} command{'s' if len(lines) > 1 else ''}", lines)
-            # Used once: a second batch planned on the same screenshot is checked against now.
-            job.frame, self.seen = self.seen, None
         elif name == "glide_do":
             request = str(args.get("request", "")).strip()
             if not 0 < len(request) <= 1200:
@@ -212,6 +210,9 @@ class Server:
                 if self.running[ident] is None:
                     raise Problem("Cancelled.")
                 self.running[ident] = True
+            if job.script:
+                # Used once: a second batch planned on the same screenshot is checked against now.
+                job.frame, self.seen = self.seen, None
             self.submit(job)
         job.ready.wait()
         if tracked:
