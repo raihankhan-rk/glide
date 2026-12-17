@@ -253,7 +253,8 @@ class Controller(QObject):
             except Exception:
                 self.bar.say("Could not reach the mouse and keyboard. Check OS permissions.", True)
                 return
-        self.bar.expand()
+        # Only the orb stays up during a run, so the bar never covers what Glide must click.
+        self.bar.expand(False)
         desktop.restore(self.target)
         task = Run(
             self.device,
@@ -307,7 +308,7 @@ class Controller(QObject):
         elif event.kind in ("status", "acted"):
             self.placeholder(event.message + "…" if event.kind == "status" else event.message)
         elif event.kind == "say":
-            self.bar.say(event.message)
+            self.placeholder(event.message)
         elif event.kind == "input":
             self.pending = event
             self.bar.say("Echo needs the text for this step. Type it above and press Return.")
@@ -332,6 +333,7 @@ class Controller(QObject):
         event = self.pending
         self.overlay.hide()
         self.bar.say()
+        self.bar.expand(False)
         if event.kind != "next":
             desktop.restore(self.task.target)
         QTimer.singleShot(85, partial(self.resume, self.task, event))
