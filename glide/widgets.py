@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QWidget,
 )
-from .art import Orb, brand, card, icon, ACCENT, INK, MUTED, RED
+from .art import Orb, Waveform, brand, card, icon, ACCENT, INK, MUTED, RED
 
 STYLE = """
 QWidget {color:#292639; font-size:14px;}
@@ -52,9 +52,10 @@ QPushButton[role="primary"]:hover, QPushButton[role="round"]:hover {background:#
 QPushButton[role="primary"]:pressed {background:#47347d;}
 QPushButton[role="round"] {border-radius:15px;padding:0;}
 QPushButton[role="active"] {background:#e9e1fc;border-radius:15px;}
-QPushButton[role="endVoice"] {background:#302743;border-radius:10px;}
+QPushButton[role="endVoice"] {background:#494452;border-radius:13px;}
 QPushButton[role="endVoice"]:hover {background:#b52c35;}
-QLabel#voiceStatus {font-size:13px;font-weight:600;}
+QLabel#voiceStatus {color:#ffffff;font-size:13px;font-weight:600;}
+QLabel#transcript {color:#e2d8ff;font-size:13px;}
 QPushButton[role="halt"] {background:#fde8e8;border-radius:15px;}
 QPushButton[role="halt"]:hover {background:#fbd5d5;}
 QPushButton[role="soft"] {background:white;border:1px solid #ddd9e5;padding:0 12px;}
@@ -249,18 +250,26 @@ class Bar(QWidget):
         self.orb.mouseMoveEvent = self.mouseMoveEvent
         self.orb.mouseReleaseEvent = self.mouseReleaseEvent
         self.voice_label = label("", "voiceStatus")
-        self.heard = label("", "voiceStatus")
+        self.heard = label("", "transcript")
         self.heard.hide()
         self.heard_timer = QTimer(self, singleShot=True, interval=3500)
-        self.heard_timer.timeout.connect(self.clear_transcript)
+        self.reveal = QVariantAnimation(self, duration=190)
+        self.reveal.setEasingCurve(QEasingCurve.OutCubic)
+        self.reveal.valueChanged.connect(self.resize_transcript)
+        self.reveal.finished.connect(self.transcript_resized)
+        self.heard_timer.timeout.connect(self.fold_transcript)
         self.end_voice = button(
-            "", controller.microphone, "stop", "endVoice", 20, 20, "Stop listening", "#ffffff"
+            "", controller.microphone, "stop", "endVoice", 26, 26, "Stop listening", "#ffffff"
         )
         self.end_voice.setIconSize(QSize(14, 14))
-        self.voice_chip = row_widget(self.voice_label, self.heard, self.end_voice, spacing=9)
+        self.wave = Waveform(self.orb, dark=True)
+        self.voice_chip = row_widget(
+            self.voice_label, self.heard, self.wave, self.end_voice, spacing=10
+        )
         self.voice_chip.setParent(self)
-        self.voice_chip.layout().setContentsMargins(12, 4, 5, 4)
+        self.voice_chip.layout().setContentsMargins(43, 0, 8, 0)
         self.voice_chip.hide()
+        self.orb.raise_()
         self.focus_requested = False
         self.tools = QWidget(self)
         self.edit = QLineEdit(objectName="prompt")
@@ -334,12 +343,34 @@ class Bar(QWidget):
             self.reply_heard.show()
         else:
             self.edit.setPlaceholderText(words)
+            self.reveal.setStartValue(0)
+            self.reveal.setEndValue(
+                self.heard.fontMetrics().horizontalAdvance(self.heard.text()) + 2
+            )
+            self.reveal.start()
         self.heard_timer.start()
         self.arrange()
+
+    def resize_transcript(self, width):
+        self.heard.setFixedWidth(width)
+        self.arrange()
+
+    def fold_transcript(self):
+        if not self.voice_chip.isVisible():
+            self.clear_transcript()
+            return
+        self.reveal.setStartValue(self.heard.width())
+        self.reveal.setEndValue(0)
+        self.reveal.start()
+
+    def transcript_resized(self):
+        if self.reveal.endValue() == 0:
+            self.clear_transcript()
 
     def clear_transcript(self):
         if self.heard.isHidden():
             return
+        self.reveal.stop()
         self.heard_timer.stop()
         self.heard.hide()
         self.heard.clear()
@@ -353,6 +384,7 @@ class Bar(QWidget):
             return
         self.clear_transcript()
         self.voice_label.setText(status)
+        self.wave.setVisible(status == "Listening")
         self.voice_chip.setToolTip(
             "Check microphone access, mute and input device." if status == "Check mic" else ""
         )
@@ -362,8 +394,10 @@ class Bar(QWidget):
 
     def capsule(self):
         full = self.WIDTH - 2 * self.MARGIN
-        chip = 32 if self.orb.busy else self.CHIP
-        width = chip + (full - chip) * self.open
+        listening = self.orb.voice and not self.orb.busy
+        chip = 42 if listening else 32 if self.orb.busy else self.CHIP
+        compact = min(full, self.voice_chip.sizeHint().width()) if listening else chip
+        width = compact + (full - compact) * self.open
         height = chip + (self.HEIGHT - chip) * self.open
         left = (
             self.MARGIN
@@ -379,23 +413,9 @@ class Bar(QWidget):
         compact_voice = bool(self.orb.voice and not self.orb.busy and self.open == 0)
         self.voice_chip.setVisible(compact_voice)
         if compact_voice:
-            width = max(110, self.voice_chip.sizeHint().width())
-            left = (self.WIDTH - width) // 2
-            if self.side:
-                left = self.MARGIN if self.side < 0 else self.WIDTH - self.MARGIN - width
-            self.voice_chip.setGeometry(left, self.MARGIN + 50, width, 28)
-            self.orb.setFixedSize(64, 64)
-            self.orb.move(left + (width - 64) // 2, self.MARGIN - 6)
-            self.tools.hide()
-            self.bubble.hide()
-            margin = self.MARGIN
-            self.setFixedSize(self.WIDTH, self.voice_chip.geometry().bottom() + margin + 1)
-            region = QRegion(self.voice_chip.geometry().adjusted(-margin, -6, margin, margin))
-            self.setMask(region.united(QRegion(self.orb.geometry())))
-            self.place()
-            self.update()
-            return
-        self.orb.setFixedSize(32, 32)
+            self.voice_chip.setGeometry(pill)
+        size = 38 if compact_voice else 32
+        self.orb.setFixedSize(size, size)
         self.orb.move(
             pill.left() + (pill.height() - self.orb.width()) // 2,
             pill.top() + (pill.height() - self.orb.height()) // 2,
@@ -517,7 +537,7 @@ class Bar(QWidget):
         p = QPainter(self)
         pill = self.capsule()
         if self.voice_chip.isVisible():
-            card(p, QRectF(self.voice_chip.geometry()), 14)
+            card(p, QRectF(self.voice_chip.geometry()), 21, dark=True)
         elif self.bubble.isVisible():
             card(p, pill.united(QRectF(self.bubble.geometry())), 22)
             p.fillRect(

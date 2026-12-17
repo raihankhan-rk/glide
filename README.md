@@ -152,6 +152,12 @@ original pack. Glide verifies the downloads and runs the models on your computer
 The listening pill displays the final request after a spoken task.
 
 In **Voice**, use **Test microphone** to read your transcript without running commands.
+On macOS 26 or later, the upgraded pack also lets you compare **Apple Speech** on
+the same phrase. Pick an installed English variant or choose **Off**. The dialog
+keeps only the latest clip in memory and discards it when you close the test.
+This comparison uses the on-device SpeechTranscriber and requires a native build
+with Xcode 26 or newer (`python build_app.py --home-only` for source runs).
+
 For longer requests, try **Parakeet v3 → Download and use** (672 MB). Compare the
 same phrase with both models under **Desktop speech**. This selection applies to
 the desktop microphone. Phone calls use the English pack and Gemini Live uses its

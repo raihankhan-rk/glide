@@ -166,9 +166,17 @@ def lowpass(rate):
     return (taps / taps.sum()).astype(np.float32)
 
 
+class TestTurn:
+    """An isolated turn whose completed utterances go only to the mic test."""
+
+    def __init__(self, report):
+        self.report = report
+
+
 class Decoder:
-    def __init__(self, models, emit):
+    def __init__(self, models, emit, turn=None):
         self.recognizer, self.final = models
+        self.turn = turn
         self.stream = self.recognizer.create_stream()
         self.emit = emit
         self.previous = ""
@@ -256,8 +264,11 @@ class Decoder:
             start = self.vad.front.start - 4000
             self.vad.pop()
             offset = max(0, start - (self.received - self.buffered))
-            words = self.resolve(self.previous, np.concatenate(self.chunks)[offset:])
-            if words:
+            clip = np.concatenate(self.chunks)[offset:]
+            words = self.resolve(self.previous, clip)
+            if isinstance(self.turn, TestTurn):
+                self.turn.report(self.turn, words, clip)
+            elif words:
                 self.emit(words, True)
             self.chunks.clear()
             self.buffered = 0
@@ -298,7 +309,7 @@ def listen(recognizer, emit, volume, stop, mode):
         emit(current, text, final)
 
     current = mode()
-    decoder = Decoder(recognizer, deliver)
+    decoder = Decoder(recognizer, deliver, current)
     rate = int(sd.query_devices(kind="input")["default_samplerate"])
     with sd.InputStream(
         channels=1, dtype="float32", callback=receive, samplerate=rate, blocksize=rate // 20
@@ -315,6 +326,6 @@ def listen(recognizer, emit, volume, stop, mode):
             if active != current:
                 # Do not carry speech heard in the background into a manual request.
                 current = active
-                decoder = Decoder(recognizer, deliver)
+                decoder = Decoder(recognizer, deliver, current)
             volume(min(1.0, float(np.sqrt(np.mean(samples**2))) * 12))
             decoder.feed(samples, rate)

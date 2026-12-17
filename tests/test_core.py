@@ -408,6 +408,42 @@ def test_mic_downsampling_rejects_aliases_and_preserves_packet_timing():
     assert sum(len(decoder.resample(chunk, 44100)) for chunk in chunks) == 16000
 
 
+def test_mic_comparison_uses_one_clip_and_ignores_stale_results(monkeypatch, tmp_path):
+    import sys
+    from PySide6.QtCore import QEventLoop, QTimer
+    from PySide6.QtWidgets import QApplication
+    from glide import mic_test
+    from glide.art import Orb
+
+    if sys.platform == "win32":
+        pytest.skip("POSIX speech helper fixture")
+    helper = tmp_path / "GlideSpeech"
+    helper.write_text("#!/bin/sh\necho \"$1 $(wc -c | tr -d ' ')\"\n")
+    helper.chmod(0o700)
+    monkeypatch.setattr(mic_test, "apple_helper", lambda: helper)
+    app = QApplication.instance() or QApplication([])
+    dialog = mic_test.MicTest(None, "Whisper Tiny", Orb())
+    dialog.open()
+    dialog.language.setCurrentIndex(dialog.language.findData("en_US"))
+    dialog.result_for_clip("open safari", np.ones(16000, np.float32))
+    first = dialog.process
+    dialog.language.setCurrentIndex(dialog.language.findData("en_IN"))
+    dialog.complete(first, 1)
+    assert dialog.apple.text() == "Transcribing…"
+    loop = QEventLoop()
+    dialog.process.finished.connect(loop.quit)
+    QTimer.singleShot(3000, loop.quit)
+    loop.exec()
+    assert dialog.words.text() == "open safari"
+    assert dialog.apple.text() == "en_IN 32000"
+    dialog.language.setCurrentIndex(0)
+    dialog.result_for_clip("second request", np.zeros(8000, np.float32))
+    assert dialog.process is None
+    dialog.accept()
+    assert dialog.pcm is None
+    app.processEvents()
+
+
 def test_voice_chord_and_mic_feedback(monkeypatch):
     import sys
     from PySide6.QtWidgets import QApplication
@@ -456,9 +492,11 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     assert b.voice_label.text() == "Listening" and b.orb.timer.isActive()
     b.orb.tick()
     assert b.orb.envelope > 0
+    assert b.wave.isVisible() and b.orb.levels[-1] == b.orb.envelope
     c.mic_deadline = -1
     c.track()
     assert b.voice_label.text() == "Check mic" and not b.orb.timer.isActive()
+    assert not b.wave.isVisible() and not b.orb.levels
     c.level(c.mic, 0.2)
     assert b.voice_label.text() == "Listening"
     c.voice_update.emit(c.mic, c.voice_turn, "open savar", False)
@@ -480,6 +518,7 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     assert not c.awake
     c.test_mic()
     test_turn = c.voice_turn
+    assert isinstance(test_turn, voice.TestTurn)
     c.mic_deadline = -1
     c.track()
     assert "Check" in c.mic_test.status.text()
@@ -487,8 +526,11 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     assert c.mic_test.status.text() == "Listening…"
     c.voice_update.emit(c.mic, test_turn, "hey glide open safari", True)
     assert c.mic_test.words.text() == "hey glide open safari"
+    test_turn.report(test_turn, "hey glide stop", np.zeros(16000, np.float32))
+    assert c.mic_test.words.text() == "hey glide stop"
     assert c.task is None and not c.session
     c.mic_test.accept()
+    test_turn.report(test_turn, "hey glide open safari", np.zeros(16000, np.float32))
     c.voice_update.emit(c.mic, test_turn, "hey glide open safari", True)
     assert c.task is None and not c.awake and c.mic
     c.device = object()

@@ -13,7 +13,6 @@ from PySide6.QtCore import QMetaObject, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QFont
 from PySide6.QtWidgets import (
     QApplication,
-    QDialog,
     QLabel,
     QLineEdit,
     QMenu,
@@ -29,6 +28,7 @@ from .echo import DATA, load_library, save_library, write_local
 from .engine import Run, Settings
 from .live import Session
 from .mcp import Job
+from .mic_test import MicTest
 from .providers import PROVIDERS
 from .widgets import (
     Bar,
@@ -98,6 +98,7 @@ class Controller(QObject):
     stop_all = Signal()
     talk = Signal()
     voice_update = Signal(object, object, str, bool)
+    test_result = Signal(object, str, object)
     volume = Signal(object, float)
     report = Signal(str, bool)
     connected = Signal(str)
@@ -146,6 +147,7 @@ class Controller(QObject):
         self.stop_all.connect(self.stop)
         self.talk.connect(self.microphone)
         self.voice_update.connect(self.speech)
+        self.test_result.connect(self.show_test_result)
         self.volume.connect(self.level)
         self.report.connect(self.reported)
         self.connected.connect(self.connection_changed)
@@ -193,7 +195,7 @@ class Controller(QObject):
             self.mic_deadline = 0.0
             self.bar.voice_status("Check mic")
             if self.mic_test:
-                self.mic_test.status.setText("Check your microphone or input device.")
+                self.mic_test.status.setText("Check microphone")
         if self.call and self.call.live() != self.on_call:
             self.on_call = not self.on_call
             if self.tray:
@@ -1409,30 +1411,19 @@ class Controller(QObject):
             return
         if self.mic_test:
             return
-        dialog = QDialog(self.window)
-        dialog.setWindowTitle("Test microphone")
-        dialog.setObjectName("window")
-        dialog.setFixedWidth(440)
-        layout = stack(dialog, 22, 20, 14)
         model = "Parakeet v3" if self.settings.parakeet and voice.has_parakeet() else "Whisper Tiny"
-        layout.addWidget(label(model if voice.upgraded() else "Zipformer", "heading"))
-        layout.addWidget(
-            label("Speak a command. Glide shows the words here without acting.", "hint", True)
-        )
-        dialog.status = label("Starting microphone…", "hint")
-        dialog.words = label("", "bubble", True)
-        dialog.words.hide()
-        layout.addWidget(group(dialog.status, dialog.words))
-        layout.addLayout(
-            row(None, button("Done", dialog.accept, role="primary", width=0, height=32))
-        )
+        dialog = MicTest(self.window, model if voice.upgraded() else "Zipformer", self.bar.orb)
         dialog.finished.connect(self.finish_mic_test)
         self.mic_test = dialog
-        self.voice_turn = object()
+        self.voice_turn = voice.TestTurn(self.test_result.emit)
         self.awake, self.once = True, False
         self.listen()
         dialog.open()
         desktop.unseen(dialog)
+
+    def show_test_result(self, turn, words, clip):
+        if self.mic_test and turn is self.voice_turn:
+            self.mic_test.result_for_clip(words, clip)
 
     def finish_mic_test(self):
         self.mic_test.deleteLater()
@@ -1581,9 +1572,7 @@ class Controller(QObject):
             return
         if self.mic_test:
             if final:
-                self.mic_test.words.setText(text)
-                self.mic_test.words.show()
-                self.mic_test.adjustSize()
+                self.mic_test.result_for_clip(text, None)
             return
         if not (self.awake or self.once):
             # Wake mode: ignore everything that does not start with the phrase.

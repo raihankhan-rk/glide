@@ -1,9 +1,10 @@
 """Glide's light chrome: the orb, soft white surfaces and the click-through drawing layer."""
 
-from math import cos, pi, sin
+from collections import deque
+from math import atan2, cos, pi, sin
 from functools import lru_cache
 
-from PySide6.QtCore import Qt, QRectF, QPointF, QTimer
+from PySide6.QtCore import Qt, QEasingCurve, QRectF, QPointF, QTimer, QVariantAnimation
 from PySide6.QtGui import (
     QColor,
     QPainter,
@@ -185,8 +186,8 @@ def code(text, size=188):
     return pix
 
 
-def card(p, rect, radius):
-    """A white surface with a soft drop shadow drawn inside the window's transparent margin."""
+def card(p, rect, radius, dark=False):
+    """A rounded surface with a shadow inside the window's transparent margin."""
     p.setRenderHint(QPainter.Antialiasing)
     p.setPen(Qt.NoPen)
     for spread in range(10, 0, -1):
@@ -197,11 +198,11 @@ def card(p, rect, radius):
             radius + spread,
         )
     wash = QLinearGradient(rect.topLeft(), rect.bottomRight())
-    wash.setColorAt(0, QColor("#f4f0ff"))
-    wash.setColorAt(0.44, QColor("#fffdfc"))
-    wash.setColorAt(1, QColor("#ffffff"))
+    wash.setColorAt(0, QColor("#342c4d" if dark else "#f4f0ff"))
+    wash.setColorAt(0.44, QColor("#221f2e" if dark else "#fffdfc"))
+    wash.setColorAt(1, QColor("#17151f" if dark else "#ffffff"))
     p.setBrush(wash)
-    p.setPen(QPen(QColor(73, 57, 130, 46), 1))
+    p.setPen(QPen(QColor(255, 255, 255, 55) if dark else QColor(73, 57, 130, 46), 1))
     p.drawRoundedRect(rect, radius, radius)
 
 
@@ -256,6 +257,7 @@ class Orb(QWidget):
         self.setFixedSize(size, size)
         self.phase = 0.0
         self.level = self.envelope = 0.0
+        self.levels = deque(maxlen=11)
         self.voice = ""
         self.busy = False
         self.timer = QTimer(self, interval=42)
@@ -267,13 +269,16 @@ class Orb(QWidget):
         )
         speed = 0.16 if self.busy else 0.088 + self.envelope * 0.16
         self.phase = (self.phase + speed) % (2 * pi)
+        if self.voice == "Listening" and not self.busy:
+            self.levels.append(self.envelope)
         self.update()
 
     def animate(self, busy, voice):
         self.busy = busy
         self.voice = voice
-        if voice != "Listening":
+        if voice != "Listening" or busy:
             self.level = self.envelope = 0.0
+            self.levels.clear()
         if busy or (voice and voice != "Check mic"):
             self.timer.start()
         else:
@@ -286,6 +291,33 @@ class Orb(QWidget):
             voice_orb(p, self.width(), self.phase, self.envelope, self.voice == "Check mic")
         else:
             orb(p, QRectF(self.rect()), self.phase, self.busy)
+        p.end()
+
+
+class Waveform(QWidget):
+    """A short history of actual microphone levels, driven by the orb's clock."""
+
+    def __init__(self, orb, dark=False):
+        super().__init__()
+        self.setFixedSize(44, 22)
+        self.orb = orb
+        self.dark = dark
+        orb.timer.timeout.connect(self.update)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        gradient = QLinearGradient(0, 0, self.width(), 0)
+        gradient.setColorAt(0, QColor("#b0a4ff" if self.dark else "#6952bb"))
+        gradient.setColorAt(1, QColor("#ffc8ab" if self.dark else "#d46e71"))
+        p.setPen(Qt.NoPen)
+        p.setBrush(gradient)
+        levels = self.orb.levels
+        for i in range(11):
+            index = i + len(levels) - 11
+            level = levels[index] if index >= 0 else 0
+            height = 2.6 + 17 * min(1, level) ** 0.65
+            p.drawRoundedRect(QRectF(0.7 + 4 * i, 11 - height / 2, 2.6, height), 1.3, 1.3)
         p.end()
 
 
@@ -304,11 +336,24 @@ class Overlay(QWidget):
         self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
         self.expiry = QTimer(self, singleShot=True)
         self.expiry.timeout.connect(self.hide)
+        self.stroke = QVariantAnimation(self, duration=240)
+        self.stroke.setStartValue(0.0)
+        self.stroke.setEndValue(1.0)
+        self.stroke.setEasingCurve(QEasingCurve.OutCubic)
+        self.stroke.valueChanged.connect(lambda _: self.update())
+
+    def hideEvent(self, event):
+        self.stroke.stop()
+        super().hideEvent(event)
 
     def mark(self, action, persistent=False):
         self.action = action
         self.setGeometry(QApplication.primaryScreen().geometry())
         self.expiry.stop()
+        self.stroke.stop()
+        # Approval targets must be complete the moment the buttons appear.
+        if not persistent:
+            self.stroke.start()
         self.show()
         self.raise_()
         self.update()
@@ -325,28 +370,39 @@ class Overlay(QWidget):
 
         start = point(a.x, a.y)
         x, y = start.x(), start.y()
+        progress = (
+            self.stroke.currentValue() if self.stroke.state() == QVariantAnimation.Running else 1.0
+        )
+        path = QPainterPath()
         if a.kind == "box":
             box = QRectF(start, point(a.x2, a.y2)).normalized()
             x, y = box.center().x(), box.top()
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(101, 77, 174, 18))
+            p.setBrush(QColor(101, 77, 174, int(18 * progress)))
             p.drawRoundedRect(box, 9, 9)
+            path.addRoundedRect(box, 9, 9)
+        elif a.kind in ("drag", "arrow"):
+            end = point(a.x2, a.y2)
+            angle = atan2(end.y() - y, end.x() - x)
+            tip = start + (end - start) * progress
+            path.moveTo(start)
+            path.lineTo(tip)
+            for delta in (-0.55, 0.55):
+                path.moveTo(tip)
+                path.lineTo(tip - QPointF(16 * cos(angle + delta), 16 * sin(angle + delta)))
+        else:
+            circle = QRectF(x - 27, y - 27, 54, 54)
+            path.arcMoveTo(circle, 105)
+            path.arcTo(circle, 105, -360 * progress)
         accent = "#b55908" if not self.expiry.isActive() else ACCENT
         p.setBrush(Qt.NoBrush)
         for color, width in [("#ffffff", 6), (accent, 3)]:
-            p.setPen(QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-            if a.kind in ("drag", "arrow"):
-                from math import atan2, cos, sin
-
-                end = point(a.x2, a.y2)
-                angle = atan2(end.y() - y, end.x() - x)
-                p.drawLine(start, end)
-                for delta in (-0.55, 0.55):
-                    p.drawLine(end, end - QPointF(16 * cos(angle + delta), 16 * sin(angle + delta)))
-            elif a.kind == "box":
-                p.drawRoundedRect(box, 9, 9)
-            else:
-                p.drawEllipse(start, 27, 27)
+            pen = QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+            if a.kind == "box" and progress < 1:
+                length = path.length() / width
+                pen.setDashPattern([max(0.01, length * progress), length + 1])
+            p.setPen(pen)
+            p.drawPath(path)
         font = QApplication.font()
         font.setPixelSize(14)
         font.setWeight(QFont.DemiBold)
@@ -361,6 +417,8 @@ class Overlay(QWidget):
             width,
             36,
         )
+        p.setOpacity(progress)
+        rect.translate(0, (1 - progress) * 7)
         p.setPen(QPen(QColor("white"), 2))
         p.setBrush(QColor(accent))
         p.drawRoundedRect(rect, 18, 18)

@@ -15,6 +15,7 @@ binaries = collect_dynamic_libs("sherpa_onnx")
 if mac:
     imports.extend(["AppKit", "Quartz", "ApplicationServices", "Vision", "Foundation"])
     binaries.append(("build/GlideHome.dylib", "glide"))
+    binaries.append(("build/GlideSpeech", "glide"))
 
 a = Analysis(
     ["launch.py"],

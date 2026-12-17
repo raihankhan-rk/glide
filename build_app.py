@@ -31,6 +31,21 @@ def build_home():
         raise SystemExit("SwiftUI Home requires macOS and the Xcode Command Line Tools.")
     output = Path("build/GlideHome.dylib")
     output.parent.mkdir(exist_ok=True)
+    target = f"{platform.machine()}-apple-macosx13.0"
+    subprocess.run(
+        [
+            "xcrun",
+            "swiftc",
+            "-O",
+            "-parse-as-library",
+            "-target",
+            target,
+            "-o",
+            "build/GlideSpeech",
+            "native/GlideSpeech.swift",
+        ],
+        check=True,
+    )
     subprocess.run(
         [
             "xcrun",
@@ -38,7 +53,7 @@ def build_home():
             "-O",
             "-emit-library",
             "-target",
-            f"{platform.machine()}-apple-macosx13.0",
+            target,
             "-module-name",
             "GlideHome",
             "-Xlinker",
