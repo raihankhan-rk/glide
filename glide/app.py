@@ -241,7 +241,9 @@ class Controller(QObject):
                 self.bar.say(str(exc), True)
                 return
         if self.task:
-            self.session.append((self.task.prompt, "User changed direction"))
+            self.session.append(
+                (self.task.prompt, "User changed direction", self.task.settings.provider)
+            )
         self.cancel()
         self.bar.say()
         self.target = desktop.foreground() or self.target
@@ -257,7 +259,10 @@ class Controller(QObject):
             self.device,
             replace(self.settings),
             lambda e: self.notice.emit(task, e),
-            [{"request": q, "reply": a} for q, a in self.session[-3:]],
+            # Earlier requests are only repeated to the provider that already saw them.
+            [{"request": q, "reply": a} for q, a, p in self.session if p == self.settings.provider][
+                -3:
+            ],
             self.recording is not None,
         )
         task.prompt = prompt
@@ -349,7 +354,7 @@ class Controller(QObject):
             self.overlay.hide()
         elif self.recording is not None:
             self.recording.extend(task.steps)
-        self.session = (self.session + [(task.prompt, message)])[-30:]
+        self.session = (self.session + [(task.prompt, message, task.settings.provider)])[-30:]
         seconds = monotonic() - task.started
         took = f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.1f} s"
         if task.count:
@@ -494,9 +499,6 @@ class Controller(QObject):
         return content
 
     def choose(self, name):
-        if name != self.settings.provider:
-            # Earlier requests stay with the provider that saw them.
-            self.session.clear()
         if name == "ollama":
             self.ollama = None
         self.setting("provider", name)
@@ -780,7 +782,7 @@ class Controller(QObject):
             layout.addWidget(label("Requests and replies appear here until you quit.", "hint"))
         else:
             layout.addLayout(row(None, button("Clear", self.reset, "trash", "soft", 0, 32)))
-        for prompt, answer in reversed(self.session):
+        for prompt, answer, _ in reversed(self.session):
             layout.addWidget(group(label(prompt, "", True), label(answer, "hint", True)))
         layout.addStretch()
         return content
