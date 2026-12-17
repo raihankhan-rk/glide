@@ -197,15 +197,19 @@ class Decoder:
             self.buffered = 0
             self.received = 0
 
-    def resolve(self, text, samples):
-        # Keep streaming stop commands immediate. A second local pass over just this
-        # utterance recognises names the streaming model often spells phonetically.
-        if text in ("stop", "cancel", "stop glide"):
-            return text
+    def transcribe(self, samples):
         stream = self.final.create_stream()
         stream.accept_waveform(16000, np.pad(samples, (0, 8000)))
         self.final.decode_stream(stream)
-        words = stream.result.text.strip().lower().rstrip(".!?")
+        return stream.result.text.strip()
+
+    def resolve(self, text, samples):
+        # Compare the selected recognizer's own words before any command shortcuts.
+        if isinstance(self.turn, TestTurn):
+            return self.transcribe(samples)
+        if text in ("stop", "cancel", "stop glide"):
+            return text
+        words = self.transcribe(samples).lower().rstrip(".!?")
         if not words or words.startswith(("[", "(")):
             return text
         repeated = re.fullmatch(r"(.{2,50}?)(?:[. ,]+\1)+", words)

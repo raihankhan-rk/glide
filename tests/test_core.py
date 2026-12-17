@@ -408,6 +408,25 @@ def test_mic_downsampling_rejects_aliases_and_preserves_packet_timing():
     assert sum(len(decoder.resample(chunk, 44100)) for chunk in chunks) == 16000
 
 
+def test_mic_comparison_bypasses_streaming_stop_and_wake_overrides():
+    from unittest.mock import Mock
+
+    decoder = voice.Decoder((Mock(), None), None)
+    decoder.final = Mock()
+    stream = decoder.final.create_stream.return_value
+    samples = np.zeros(16000, np.float32)
+    assert decoder.resolve("stop", samples) == "stop"
+    decoder.final.create_stream.assert_not_called()
+
+    decoder.turn = voice.TestTurn(Mock())
+    stream.result.text = "Stop by the store."
+    assert decoder.resolve("stop", samples) == "Stop by the store."
+    assert decoder.resolve("hey glide stop", samples) == "Stop by the store."
+    stream.result.text = ""
+    assert decoder.resolve("cancel", samples) == ""
+    assert decoder.final.decode_stream.call_count == 3
+
+
 def test_mic_comparison_uses_one_clip_and_ignores_stale_results(monkeypatch, tmp_path):
     import sys
     from PySide6.QtCore import QEventLoop, QTimer
