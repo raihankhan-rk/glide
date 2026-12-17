@@ -42,13 +42,12 @@ LOCATION = re.compile(
 )
 VISUAL_REQUEST = re.compile(
     r"\b(?:where|which (?:button|icon|link|menu|tab)|mark|point (?:to|out|at)|"
-    r"circle|highlight|underline|show me|guide me|next to|hovering|what should I do|"
-    # Press can refer to a physical keyboard. Require a screen control for that verb.
-    r"(?:what|which) (?:[\w'-]+ )*(?:button|control|icon|link|menu|tab|toggle|switch) "
-    r"(?:do|should|can|would) I (?:need to )?press|"
-    # Match the selection question around the control name, including multiword labels.
-    r"(?:what|which) (?:(?!(?:(?:hot)?keys?|keybindings?|keyboard|shortcuts?|if|when)\b)[\w'-]+ )*"
-    r"(?:do|should|can|would) I (?:need to )?(?:click|select|choose|tap|pick))\b",
+    r"circle|highlight|underline|show me|guide me|next to|hovering|what should I do)\b",
+    re.I,
+)
+CONTROL_QUESTION = re.compile(
+    r"\b(?:what|which) (?P<target>(?:(?!(?:if|when)\b)[\w'-]+ )*)"
+    r"(?:do|should|can|would) I (?:need to )?(?P<verb>click|select|choose|tap|pick|press)\b",
     re.I,
 )
 FOLLOW_UP = re.compile(
@@ -56,6 +55,22 @@ FOLLOW_UP = re.compile(
     r"(?:(?:mark|circle|show me|point to)(?: it| that)?|where(?: is|['’]s) (?:it|that))",
     re.I,
 )
+
+
+def needs_mark(prompt):
+    if VISUAL_REQUEST.search(prompt):
+        return True
+    question = CONTROL_QUESTION.search(prompt)
+    if not question:
+        return False
+    # In "hotkey setting" the target is the setting. In "keyboard shortcut" it is the shortcut.
+    target = question["target"].strip().lower().split(" ")[-1]
+    verb = question["verb"].lower()
+    if verb == "press":
+        return target in ("button", "control", "icon", "link", "menu", "tab", "toggle", "switch")
+    return verb == "click" or not re.fullmatch(
+        r"(?:hot)?keys?|keybindings?|keyboard|shortcuts?", target
+    )
 
 
 def guide_label(prompt, history):
@@ -316,7 +331,7 @@ class Run:
             self.settings = replace(self.settings, guide=True)
         location = guide_label(prompt.strip(), self.history) if self.settings.guide else ""
         hovered = HOVER.fullmatch(prompt.strip())
-        visual = VISUAL_REQUEST.search(prompt)
+        visual = self.settings.guide and needs_mark(prompt)
         command = prompt.lower().rstrip(".!")
         drawing = command.strip().rstrip("?")
         if not self.history and re.fullmatch(

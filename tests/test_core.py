@@ -791,6 +791,9 @@ def test_help_defaults_to_drawing_even_for_text_only_responses(monkeypatch):
         "Which of these settings should I choose?",
         "What on-screen button should I press?",
         "Which control should I press to continue?",
+        "Which hotkey setting should I click?",
+        "Which keyboard layout should I select?",
+        "Which shortcut menu should I tap?",
     ],
 )
 def test_control_questions_retry_a_text_only_answer(monkeypatch, question):
@@ -808,6 +811,8 @@ def test_control_questions_retry_a_text_only_answer(monkeypatch, question):
         "Which key should I press to cancel?",
         "What keyboard shortcut can I press?",
         "Which hotkey should I press?",
+        "Which key should I tap?",
+        "Which keyboard shortcut should I choose?",
         "Which keybinding should I press?",
         "What combination should I press?",
         "What happens if I click Cancel?",
