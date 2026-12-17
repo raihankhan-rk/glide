@@ -81,7 +81,10 @@ payment and other sensitive steps. Never claim success without seeing it. If stu
 
 def base_url(settings):
     base = settings.base if settings.provider == "custom" else PROVIDERS[settings.provider]["base"]
-    url = urlparse(base)
+    try:
+        url = urlparse(base)
+    except ValueError:
+        raise Problem("That endpoint is not a valid address.") from None
     local = url.hostname in ("127.0.0.1", "localhost", "::1")
     if url.scheme != "https" and not (url.scheme == "http" and local):
         raise Problem("Use an https endpoint, or http on this computer only.")
@@ -228,7 +231,7 @@ def reach(settings):
     started = perf_counter()
     try:
         response = client(base).get(base + path, timeout=6, headers=headers(settings))
-    except httpx.HTTPError:
+    except (httpx.HTTPError, httpx.InvalidURL):
         raise Problem("not reachable") from None
     if response.status_code in (401, 403):
         raise Problem("the key was not accepted")
