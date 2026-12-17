@@ -1294,6 +1294,8 @@ class Controller(QObject):
 
     def microphone(self):
         """The mic button and the right Option tap: talk until toggled off."""
+        if self.paused:
+            self.unpause()
         if self.stream:
             self.end_live()
             return
