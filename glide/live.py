@@ -203,7 +203,7 @@ class Session:
             if self.send({"realtimeInput": {"video": {"data": data, "mimeType": "image/jpeg"}}}):
                 self.frame, self.sent, self.shown = frame, small, now
 
-    def answer(self, ident, reply, error):
+    def answer(self, idents, reply, error):
         """Give the model the outcome of its commands, after the screen they left behind."""
         if not self.stop.wait(0.15):  # let the app redraw
             try:
@@ -211,13 +211,8 @@ class Session:
             finally:
                 desktop.release()
         outcome = {"error": reply} if error else {"result": reply}
-        self.send(
-            {
-                "toolResponse": {
-                    "functionResponses": [{"id": ident, "name": "act", "response": outcome}]
-                }
-            }
-        )
+        answers = [{"id": ident, "name": "act", "response": outcome} for ident in idents]
+        self.send({"toolResponse": {"functionResponses": answers}})
 
     def close(self):
         self.stop.set()
@@ -294,8 +289,7 @@ class Session:
                     return ""
                 if "toolCallCancellation" in message:
                     self.emit("cancel", message["toolCallCancellation"].get("ids") or [])
-                for call in (message.get("toolCall") or {}).get("functionCalls") or []:
-                    self.called(call)
+                self.called((message.get("toolCall") or {}).get("functionCalls") or [])
                 self.content(message.get("serverContent") or {})
         except Exception as exc:
             if self.stop.is_set():
@@ -312,7 +306,18 @@ class Session:
                 pass
         return ""
 
-    def called(self, call):
+    def called(self, calls):
+        """Calls that arrive together run as one batch, so none of them cancels another."""
+        idents, lines = [], []
+        for call in calls:
+            parsed = self.parse(call)
+            if parsed:
+                idents.append(call.get("id"))
+                lines += parsed
+        if idents:
+            self.emit("act", (idents, lines, self.frame))
+
+    def parse(self, call):
         ident = call.get("id")
         try:
             if call.get("name") != "act":
@@ -320,7 +325,7 @@ class Session:
             if not self.asked:
                 # Something on screen must not be able to start work on its own.
                 raise Problem("The user has not asked for anything. Wait for them to speak.")
-            lines = script((call.get("args") or {}).get("commands", ""))
+            return script((call.get("args") or {}).get("commands", ""))
         except Problem as exc:
             self.send(
                 {
@@ -331,8 +336,7 @@ class Session:
                     }
                 }
             )
-            return
-        self.emit("act", (ident, lines, self.frame))
+            return None
 
     def content(self, content):
         for part in (content.get("modelTurn") or {}).get("parts") or []:

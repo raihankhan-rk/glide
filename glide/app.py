@@ -524,7 +524,7 @@ class Controller(QObject):
         elif kind == "cancel":
             # The user spoke over a step the model had just asked for.
             job = self.task and self.task.job
-            if job and getattr(job, "ident", None) in value:
+            if job and set(getattr(job, "ident", ())) & set(value):
                 self.cancel()
         elif kind == "error":
             self.end_live()
