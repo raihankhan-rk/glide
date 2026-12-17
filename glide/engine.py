@@ -18,6 +18,10 @@ _input_lock = Lock()
 QUIET = ("status", "acted", "say")
 
 
+class ScreenChanged(Problem):
+    """The intended target moved before the first action could run."""
+
+
 @dataclass
 class Settings:
     provider: str = "openrouter"
@@ -159,7 +163,9 @@ class Run:
             unchanged = stable(frame, current, action)
             self.timing("compare", start)
             if not unchanged:
-                raise Problem("The screen changed. Try again on the new view.")
+                raise ScreenChanged(
+                    "The screen changed before I could act. I stopped to avoid using the old view."
+                )
         elif self.marked:
             self.see()
         self.check()
@@ -223,7 +229,10 @@ class Run:
             reply = self.operate(action, None, direct=not self.job)
             return reply or action.kind.replace("_", " ").capitalize() + " complete"
         done, previous, strikes = [], None, 0
+        refreshed = False
         for turn in range(30):
+            self.guard()
+            front = desktop.foreground()
             frame = self.see()
             self.watch = self.device.mouse.position
             self.signal("status", "Looking" if not turn else "Checking")
@@ -259,6 +268,20 @@ class Run:
                     done.append(batch[-1])
                     if len(batch) >= 60:
                         break
+            except ScreenChanged:
+                # Discard the entire stale stream. Only replan once, in the same
+                # app, and never retry a reviewed action or an agent's script.
+                if (
+                    refreshed
+                    or front is None
+                    or action.review(self.settings.confirm)
+                    or desktop.foreground() != front
+                ):
+                    raise
+                self.guard()
+                refreshed = True
+                self.signal("status", "View changed · Looking again")
+                continue
             finally:
                 lines.close()
             self.check()

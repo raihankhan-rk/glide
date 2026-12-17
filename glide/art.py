@@ -1,6 +1,6 @@
 """Glide's light chrome: the orb, soft white surfaces and the click-through drawing layer."""
 
-from math import pi
+from math import cos, pi, sin
 from functools import lru_cache
 
 from PySide6.QtCore import Qt, QRectF, QPointF, QTimer
@@ -68,13 +68,13 @@ def icon(name, color=MUTED):
     return QIcon(pix)
 
 
-def orb(p, rect, phase=0.0, level=0.0, busy=False):
-    """The dawn sky and two overlapping ridges, with a meter in place of the ridges in voice."""
+def orb(p, rect, phase=0.0, busy=False):
+    """The dawn sky and two overlapping ridges."""
     p.save()
     p.setRenderHint(QPainter.Antialiasing)
     centre = rect.center()
     size = min(rect.width(), rect.height())
-    radius = size * (0.26 if busy else 0.44 + 0.05 * min(1, level))
+    radius = size * (0.26 if busy else 0.44)
     body = QRadialGradient(centre + QPointF(radius * 0.36, radius * 0.12), radius * 1.44)
     for stop, color in (
         (0, "#fff2cc"),
@@ -94,11 +94,6 @@ def orb(p, rect, phase=0.0, level=0.0, busy=False):
         p.setPen(QPen(sweep, 2, Qt.SolidLine, Qt.RoundCap))
         p.setBrush(Qt.NoBrush)
         p.drawEllipse(centre, radius + 4, radius + 4)
-    elif level:
-        p.setPen(QPen(QColor("white"), 2, Qt.SolidLine, Qt.RoundCap))
-        for i in range(-2, 3):
-            height = 1 + min(1, level) * radius * (0.58 - abs(i) * 0.20)
-            p.drawLine(centre + QPointF(i * 4, -height), centre + QPointF(i * 4, height))
     else:
         p.translate(centre)
         p.scale(radius, radius)
@@ -210,38 +205,76 @@ def card(p, rect, radius):
     p.drawRoundedRect(rect, radius, radius)
 
 
+def voice_orb(p, size, phase, volume, warning):
+    """A drifting sunrise around a glider. The outer edge follows the microphone."""
+    p.setRenderHint(QPainter.Antialiasing)
+    p.translate(size / 2, size / 2)
+    p.scale(size / 64, size / 64)
+    radius = 20 + 1.6 * sin(phase) + 5 * volume
+    halo = QRadialGradient(0, 0, 32)
+    halo.setColorAt(0.44, QColor(115, 86, 221, 130))
+    halo.setColorAt(1, QColor(147, 108, 241, 0))
+    p.setPen(Qt.NoPen)
+    p.setBrush(halo)
+    p.drawEllipse(QPointF(), 32, 32)
+
+    rim = QPainterPath()
+    for i in range(81):
+        angle = i * pi / 40
+        fold = sin(5 * angle + phase) + 0.48 * cos(3 * angle - 2 * phase)
+        r = radius + (1.35 + 1.3 * volume) * fold
+        point = QPointF(r * cos(angle), r * sin(angle))
+        if i == 0:
+            rim.moveTo(point)
+        else:
+            rim.lineTo(point)
+    rim.closeSubpath()
+    sky = QRadialGradient(7 * sin(phase), -5, radius * 1.4)
+    sky.setColorAt(0, QColor("#fff7dc"))
+    sky.setColorAt(0.34, QColor("#ffbe86" if warning else "#ffc5b7"))
+    sky.setColorAt(0.68, QColor("#cfadff").darker(100 + int(volume * 24)))
+    sky.setColorAt(1, QColor("#7062de"))
+    p.setPen(QPen(QColor(255, 255, 255, 200), 1.2))
+    p.setBrush(sky)
+    p.drawPath(rim)
+
+    p.setPen(QPen(QColor("#392768"), 3.1, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.setBrush(Qt.NoBrush)
+    if warning:
+        p.drawLine(0, -7, 0, 1)
+        p.drawPoint(0, 6)
+    else:
+        wing = QPainterPath(QPointF(-9, -2))
+        wing.quadTo(-3, -1, -1, 4)
+        wing.quadTo(2, -3, 9, -5)
+        p.drawPath(wing)
+
+
 class Orb(QWidget):
     def __init__(self, size=28):
         super().__init__()
         self.setFixedSize(size, size)
         self.phase = 0.0
-        self._level = 0.0
+        self.level = self.envelope = 0.0
+        self.voice = ""
         self.busy = False
         self.timer = QTimer(self, interval=42)
         self.timer.timeout.connect(self.tick)
 
-    @property
-    def level(self):
-        return self._level
-
-    @level.setter
-    def level(self, value):
-        # Quantise to visible meter steps. Silent input should cost no paint events.
-        level = round(value, 1)
-        if level != self._level:
-            self._level = level
-            if not self.busy:
-                self.update()
-
     def tick(self):
-        self.phase = (self.phase + 0.16) % (2 * pi)
+        self.envelope += (self.level - self.envelope) * (
+            0.72 if self.level > self.envelope else 0.2
+        )
+        speed = 0.16 if self.busy else 0.088 + self.envelope * 0.16
+        self.phase = (self.phase + speed) % (2 * pi)
         self.update()
 
-    def animate(self, busy, listening):
+    def animate(self, busy, voice):
         self.busy = busy
-        if not listening:
-            self.level = 0.0
-        if busy:
+        self.voice = voice
+        if voice != "Listening":
+            self.level = self.envelope = 0.0
+        if busy or (voice and voice != "Check mic"):
             self.timer.start()
         else:
             self.timer.stop()
@@ -249,7 +282,10 @@ class Orb(QWidget):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        orb(p, QRectF(self.rect()), self.phase, self.level, self.busy)
+        if self.voice and not self.busy:
+            voice_orb(p, self.width(), self.phase, self.envelope, self.voice == "Check mic")
+        else:
+            orb(p, QRectF(self.rect()), self.phase, self.busy)
         p.end()
 
 

@@ -9,6 +9,7 @@ MARKS = ("circle", "arrow", "box", "label")
 PAIRS = ("drag", "arrow", "box")
 KINDS = (*POINTER, *MARKS, "type", "key", "scroll", "wait", "ask", "done", "say", "open")
 MAC_APPS = {
+    "youtube": "https://www.youtube.com/",
     "safari": "com.apple.Safari",
     "finder": "com.apple.finder",
     "notes": "com.apple.Notes",
@@ -260,8 +261,17 @@ def reflex(prompt: str) -> Action | None:
     """Only exact user commands bypass inference. Do not parse model prose here."""
     raw = prompt.strip()
     cmd = raw.lower().rstrip(".!")
-    if cmd.startswith("open ") and cmd[5:] in APPS:
-        return Action("open", cmd[5:])
+    launch = re.fullmatch(r"(?:please )?(?:open|launch|start|go to) (.+?)(?: please)?", cmd)
+    if launch:
+        name = {
+            "you tube": "youtube",
+            "google chrome": "chrome",
+            "system settings": "settings",
+        }.get(launch[1], launch[1])
+        if name in APPS:
+            return Action("open", name)
+    if cmd in ("youtube", "you tube") and "youtube" in APPS:
+        return Action("open", "youtube")
     if cmd in SHORTCUTS:
         return Action("key", f"{PRIMARY}+{SHORTCUTS[cmd]}")
     if cmd in ("next tab", "previous tab", "switch apps"):

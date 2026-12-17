@@ -5,8 +5,8 @@ scrolls for you, points things out when you would rather do it yourself, and sto
 touch the mouse. It is an independent open-source project inspired by OpenAI's Skydive, and is
 not affiliated with OpenAI.
 
-It lives in a small pill under the notch. Press **Control + Option + Space**, tap the **right
-Option** key to talk, or say **"Hey Glide"**. With [live voice](#live-voice) on, it hears you and
+It lives under the notch. Press **Control + Option + Space** or tap **right Option** to
+talk. Click the orb to type. With [live voice](#live-voice) on, it hears you and
 watches the screen continuously, talks back, and can be interrupted mid-sentence.
 
 > Developer preview. Built and tested on Linux and run on a macOS virtual machine; the Windows path
@@ -43,7 +43,7 @@ are there too. Closing the window leaves Glide running.
    Choose **Quit Glide**, reopen the launcher if prompted, start Glide again and select
    **Check again**. You can reopen Home from the sliders in the pill or the menu bar.
 3. Close Home, bring a long page to the front in Safari and leave the pointer over a word.
-   Press **Control + Option + Space**, type `circle here`, then press Return. A ring should
+   Press **Control + Option + Shift + Space**, type `circle here`, then press Return. A ring should
    appear around the pointer. Try `scroll down` and `new tab`. All three work without a key.
    Click the small working orb to cancel the task or press **Esc twice** to stop everything.
 4. For questions about your screen, choose **Model → Gemini**, save a
@@ -53,10 +53,13 @@ are there too. Closing the window leaves Glide running.
    display, ask “Summarize this page in one sentence.” **Control → Guide me** lets you
    preview actions. The default **Risky steps** setting asks before actions Glide recognizes
    as risky.
-5. For conversation, enable **Voice → Use Gemini Live when I talk**, tap **right Option**
-   and grant Microphone permission. Ask “What do you see?” Tap the key again to end the
-   session. For offline transcription or the wake phrase, download the English voice pack.
-   The microphone is optional for typed requests.
+5. Under **Voice**, download the English voice pack or choose **Upgrade** if you have the
+   original pack. Press **Control + Option + Space**, grant Microphone permission, and
+   say “Open Safari” when the orb shows **Listening**. Press the same shortcut again or
+   click the square to stop. If **Check mic** appears, check the input source and mute
+   under **System Settings → Sound → Input** and the Microphone privacy permission.
+   With **Hey Glide** enabled, stopping returns to local wake detection.
+   For conversation, enable **Voice → Use Gemini Live when I talk**.
 
 If the hotkey does nothing, click the orb, check **Home → Shortcuts** and relaunch the
 same copy of Glide after granting permissions. When switching between a Terminal launch
@@ -141,6 +144,14 @@ appears at a time; those are comparable to `reflex`, not to `burst`.
 - **Echo**: teach a routine once and replay it by name. Echo finds each target again after
   windows move, and asks for fresh text each time instead of saving what you typed.
 
+### Offline voice
+
+The English pack uses Zipformer for partial speech, Silero for speech boundaries and
+Whisper Tiny English for the final words. **Upgrade** adds about 106 MB to the original
+pack. Glide verifies the downloads and runs all three models on your computer.
+On Mac, “Open Safari” and “Open YouTube” skip screen capture and model requests.
+YouTube opens in your default browser.
+
 ### Live voice
 
 In Settings > Voice, paste a [Gemini API key](https://aistudio.google.com/apikey) and turn on
@@ -208,7 +219,8 @@ on the pill, moving the mouse stops the run, and no tool can approve for you.
 
 | Shortcut | Does |
 | --- | --- |
-| Control + Option + Space | Open or minimise Glide |
+| Control + Option + Space | Start or stop talking |
+| Control + Option + Shift + Space | Open or minimise the text prompt |
 | Tap right Option | Start or stop talking |
 | Esc twice | Stop everything |
 | Move the mouse or type | Take over |

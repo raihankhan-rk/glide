@@ -22,6 +22,12 @@ def open_app(name):
         from AppKit import NSWorkspace
 
         workspace = NSWorkspace.sharedWorkspace()
+        if target.startswith("https://"):
+            from Foundation import NSURL
+
+            if not workspace.openURL_(NSURL.URLWithString_(target)):
+                raise Problem("Could not open the site in your browser.")
+            return
         path = workspace.absolutePathForAppBundleWithIdentifier_(target)
         if not path or not workspace.launchApplication_(path):
             raise Problem("The selected app is unavailable.")
@@ -447,13 +453,14 @@ class Desktop:
 def shortcuts(summon, cancel, takeover, talk):
     """Only shortcut state is retained. Ordinary keys can interrupt an active plan.
 
-    Control + Option/Alt + Space opens Glide. A lone tap of the right Option/Alt key starts or
-    stops listening. Escape twice within a second stops everything.
+    Control + Option/Alt + Space or a lone right Option/Alt tap toggles listening.
+    Add Shift for the text prompt. Escape twice within a second stops everything.
     """
     from pynput.keyboard import Key, Listener
 
     control = {Key.ctrl, Key.ctrl_l, Key.ctrl_r}
     option = {Key.alt, Key.alt_l, Key.alt_r, Key.alt_gr}
+    shift = {Key.shift, Key.shift_l, Key.shift_r}
     held = set()
     last_escape = 0
     lone = False
@@ -461,8 +468,15 @@ def shortcuts(summon, cancel, takeover, talk):
     def press(key):
         nonlocal last_escape, lone
         lone = key in (Key.alt_r, Key.alt_gr) and not held
-        if key in control | option:
+        if key in control | option | shift:
             held.add(key)
+        elif key == Key.space and held & control and held & option:
+            if key not in held:  # Ignore auto-repeat until the space bar comes up.
+                held.add(key)
+                if held & shift:
+                    summon()
+                else:
+                    talk()
         elif key == Key.esc:
             now = time.monotonic()
             if now - last_escape < 1:
@@ -470,8 +484,6 @@ def shortcuts(summon, cancel, takeover, talk):
                 last_escape = 0
             else:
                 last_escape = now
-        elif key == Key.space and held & control and held & option:
-            summon()
         else:
             takeover()
 

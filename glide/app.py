@@ -95,7 +95,7 @@ class Controller(QObject):
     show_bar = Signal()
     stop_all = Signal()
     talk = Signal()
-    voice_update = Signal(object, str, bool)
+    voice_update = Signal(object, object, str, bool)
     volume = Signal(object, float)
     report = Signal(str, bool)
     connected = Signal(str)
@@ -114,6 +114,7 @@ class Controller(QObject):
         self.stream = None
         self.calls = []  # live tool calls waiting for the one before them
         self.heard_at = 0.0
+        self.mic_deadline = 0.0
         self.first = ""
         self.paused = False
         self.checks = None
@@ -122,6 +123,7 @@ class Controller(QObject):
         self.recording = None
         self.task = self.pending = self.listener = None
         self.mic = self.recognizer = self.installing = None
+        self.voice_turn = object()
         self.awake = self.once = False
         self.ollama = None
         self.call = None
@@ -184,6 +186,9 @@ class Controller(QObject):
 
     def track(self):
         self.target = desktop.foreground() or self.target
+        if self.mic_deadline and monotonic() >= self.mic_deadline:
+            self.mic_deadline = 0.0
+            self.bar.voice_status("Check mic")
         if self.call and self.call.live() != self.on_call:
             self.on_call = not self.on_call
             if self.tray:
@@ -258,6 +263,7 @@ class Controller(QObject):
         if self.stream:
             self.end_live()
         if self.settings.wake:
+            self.voice_turn = object()
             self.awake = self.once = False
             self.refresh()
         else:
@@ -303,21 +309,22 @@ class Controller(QObject):
         interval = 110 if self.task or self.stream else 500
         if self.focus_timer.interval() != interval:
             self.focus_timer.setInterval(interval)
-        self.bar.working(
-            bool(self.task), bool(self.stream or (self.mic and (self.awake or self.once)))
-        )
+        listening = bool(self.stream or (self.mic and (self.awake or self.once)))
+        if not listening:
+            self.mic_deadline = 0.0
+            self.bar.voice_status("")
+        elif not self.bar.voice_label.text():
+            self.bar.voice_status("Connecting…" if self.stream else "Starting…")
+            if not self.stream:
+                self.mic_deadline = monotonic() + 3
+        self.bar.working(bool(self.task), listening)
         self.placeholder()
 
     def placeholder(self, text=""):
         self.bar.edit.setPlaceholderText(
             text
-            or (
-                "Listening…"
-                if self.stream or (self.mic and (self.awake or self.once))
-                else "Show me how to…"
-                if self.settings.guide
-                else "Ask Glide…"
-            )
+            or self.bar.voice_label.text()
+            or ("Show me how to…" if self.settings.guide else "Ask Glide…")
         )
         self.mirror()
 
@@ -506,7 +513,10 @@ class Controller(QObject):
         took = f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.1f} s"
         if task.count:
             took += f"   ·   {task.count} action{'s' if task.count > 1 else ''}"
-        self.bar.say(message, error, "" if error else took)
+        if self.awake and not error and message == "Open complete":
+            self.bar.say()
+        else:
+            self.bar.say(message, error, "" if error else took)
         self.refresh()
 
     # ---- live voice -----------------------------------------------------------------------
@@ -530,9 +540,8 @@ class Controller(QObject):
         self.stream, self.first, self.heard_at = session, first, monotonic()
         self.rebuild("home")
         background(session.run)
-        self.bar.expand()
+        self.show_voice()
         self.refresh()
-        self.placeholder("Connecting…")
 
     def end_live(self):
         session, self.stream = self.stream, None
@@ -551,15 +560,22 @@ class Controller(QObject):
         if session is not self.stream:
             return
         if kind == "level":
-            self.bar.orb.level = value
+            self.mic_sample(value)
             return
         if kind in ("heard", "said", "act"):
             self.heard_at = monotonic()
         if kind == "ready":
-            self.placeholder("Listening…")
+            if self.bar.voice_label.text() == "Connecting…":
+                self.bar.voice_status("Starting…")
+                self.mic_deadline = monotonic() + 3
             if self.first:
                 background(session.text, self.first)
                 self.first = ""
+        elif kind == "mic_error":
+            self.mic_deadline = 0.0
+            self.bar.voice_status("Check mic")
+            if not self.pending:
+                self.bar.say(value, True)
         elif kind == "heard":
             self.placeholder(value)
         elif kind == "said" and not self.task or kind == "notice":
@@ -811,7 +827,7 @@ class Controller(QObject):
             if self.paused
             else "Audio and screenshots go to Google."
             if self.stream
-            else f"Press {hotkey} to open Glide."
+            else f"Press {hotkey} to talk."
         )
         hero = Sunrise()
         hero.setMinimumHeight(120)
@@ -1079,6 +1095,7 @@ class Controller(QObject):
         layout = stack(content, 4, 8, 12)
         layout.addWidget(label("On this computer", "heading"))
         installed = voice.available()
+        upgraded = installed and voice.upgraded()
         wake = Switch("Listen for “Hey Glide”")
         wake.setChecked(self.settings.wake)
         wake.setEnabled(installed)
@@ -1088,11 +1105,13 @@ class Controller(QObject):
                 row(
                     label("English voice pack", ""),
                     None,
-                    label("Installed", "good") if installed else label("74 MB", "hint"),
+                    label("Installed", "good")
+                    if upgraded
+                    else label("+106 MB" if installed else "179 MB", "hint"),
                     button(
-                        "Repair" if installed else "Download",
+                        "Repair" if upgraded else "Upgrade" if installed else "Download",
                         self.download,
-                        role="soft" if installed else "primary",
+                        role="soft" if upgraded else "primary",
                         width=0,
                         height=32,
                     ),
@@ -1102,8 +1121,12 @@ class Controller(QObject):
         )
         layout.addWidget(
             label(
-                ("Tap right Option" if sys.platform == "darwin" else "Tap right Alt")
-                + " or the mic to talk. With the wake phrase on, Glide keeps the mic open and listens locally.",
+                (
+                    "Control + Option + Space"
+                    if sys.platform == "darwin"
+                    else "Control + Alt + Space"
+                )
+                + " toggles voice. With the wake phrase on, Glide keeps the mic open and listens locally.",
                 "hint",
                 True,
             )
@@ -1143,6 +1166,7 @@ class Controller(QObject):
 
     def wake(self, value):
         self.setting("wake", value)
+        self.voice_turn = object()
         self.awake = self.once = False
         if value:
             self.listen()
@@ -1181,13 +1205,13 @@ class Controller(QObject):
         rules.editingFinished.connect(lambda: self.setting("rules", rules.text().strip()))
         layout.addWidget(group(label("Standing instructions", ""), rules))
         keys = [
-            ("Control + Option + Space", "Open or minimise Glide"),
-            ("Tap right Option", "Start or stop talking"),
+            ("Control + Option + Space", "Talk or stop (also tap right Option)"),
+            ("Control + Option + Shift + Space", "Open or minimise text"),
             ("Esc twice", "Stop everything"),
             ("Move the mouse or type", "Take over from Glide"),
         ]
         if sys.platform != "darwin":
-            keys = [(k.replace("Option", "Alt"), v) for k, v in keys]
+            keys = [(k.replace("Option", "Alt"), v.replace("Option", "Alt")) for k, v in keys]
         layout.addWidget(label("Shortcuts", "heading"))
         layout.addWidget(group(*[row(label(v), None, label(k, "keycap")) for k, v in keys]))
         if sys.platform == "darwin":
@@ -1358,31 +1382,47 @@ class Controller(QObject):
             return
         if done:
             self.installing = None
+            if not error:
+                self.recognizer = None
+                if self.mic:
+                    self.end_voice()
+                    if self.settings.wake:
+                        self.listen()
             self.rebuild("voice")
         self.window.say(text, error)
 
+    def show_voice(self):
+        # Preserve a pending decision or an unfinished typed request.
+        if not self.task and not self.bar.edit.text():
+            self.bar.say()
+            self.bar.expand(False)
+            desktop.restore(self.target)
+
     def microphone(self):
-        """The mic button and the right Option tap: talk until toggled off."""
+        """The mic button and both voice shortcuts toggle the same session."""
         if self.paused:
             self.unpause()
         if self.stream:
             self.end_live()
             return
-        if self.settings.live and providers.key("gemini"):
-            self.go_live()
-            return
         if self.mic and (self.awake or self.once):
+            self.voice_turn = object()
             self.awake = self.once = False
             if not self.settings.wake:
                 self.end_voice()
             self.refresh()
             return
+        self.target = desktop.foreground() or self.target
+        if self.settings.live and providers.key("gemini"):
+            self.go_live()
+            return
         if not voice.available():
             self.open_page("voice")
-            self.window.say("Download the voice pack to talk to Glide.")
+            self.window.say("Download the voice pack or enable Gemini Live to talk.")
             return
+        self.voice_turn = object()
         self.awake = True
-        self.bar.expand()
+        self.show_voice()
         self.listen()
 
     def listen(self):
@@ -1392,21 +1432,24 @@ class Controller(QObject):
         self.refresh()
 
     def audio(self, stop):
-        def emit(text, final):
-            self.voice_update.emit(stop, text, final)
+        def emit(turn, text, final):
+            self.voice_update.emit(stop, turn, text, final)
 
         try:
-            if self.recognizer is None:
-                self.recognizer = voice.load()
+            models = self.recognizer
+            if models is None:
+                models = voice.load()
+                if not stop.is_set():
+                    self.recognizer = models
             if not stop.is_set():
 
                 def meter(value):
                     if self.awake or self.once:
                         self.volume.emit(stop, value)
 
-                voice.listen(self.recognizer, emit, meter, stop)
+                voice.listen(models, emit, meter, stop, lambda: self.voice_turn)
         except Exception:
-            emit("", True)
+            emit(None, "", True)
 
     def end_voice(self):
         if self.mic:
@@ -1417,10 +1460,18 @@ class Controller(QObject):
 
     def level(self, stop, value):
         if stop is self.mic and (self.awake or self.once):
-            self.bar.orb.level = value
+            self.mic_sample(value)
 
-    def speech(self, stop, text, final):
-        if stop is not self.mic:
+    def mic_sample(self, value):
+        # A connected service is not proof the microphone is producing samples.
+        # Digital zero over a sustained period can also indicate a muted device.
+        if value > 0:
+            self.mic_deadline = monotonic() + 2
+            self.bar.voice_status("Listening")
+        self.bar.orb.level = value
+
+    def speech(self, stop, turn, text, final):
+        if stop is not self.mic or (turn is not None and turn is not self.voice_turn):
             return
         if not text:
             self.end_voice()
@@ -1429,17 +1480,15 @@ class Controller(QObject):
         if not (self.awake or self.once):
             # Wake mode: ignore everything that does not start with the phrase.
             command = voice.wake(text)
-            if command is None:
-                return
-            self.bar.expand()
-            self.placeholder(command or "Listening…")
-            if not final:
+            if command is None or not final:
                 return
             if self.settings.live and providers.key("gemini"):
                 # The wake phrase is heard on this computer; only what follows goes to Google.
                 self.go_live(command)
                 return
             if not command:
+                self.show_voice()
+                self.voice_turn = object()
                 self.once = True
                 self.refresh()
                 return
@@ -1447,7 +1496,9 @@ class Controller(QObject):
         if text in STOP_WORDS and (final or self.task):
             self.stop()
         elif final:
-            self.once = False
+            if self.once:
+                self.voice_turn = object()
+                self.once = False
             if self.pending and self.pending.kind == "input":
                 self.pending.value = text
                 self.approve()

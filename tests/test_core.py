@@ -272,6 +272,120 @@ def test_reflex_only_for_exact_requests(monkeypatch):
     assert "approve" not in notices
 
 
+def test_mac_launches_skip_vision_for_exact_requests(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    task, _, ran = simulate(monkeypatch)
+    monkeypatch.setattr(desktop, "capture", lambda: pytest.fail("unexpected screenshot"))
+    for prompt in (
+        "Open Safari",
+        "Please open Safari.",
+        "launch safari",
+        "go to YouTube",
+        "YouTube",
+    ):
+        task.execute(prompt)
+    assert [a.text for a in ran] == ["safari"] * 3 + ["youtube"] * 2
+    assert reflex("You do it") is None
+    assert reflex("open safari and click the first link") is None
+    assert reflex("open https://example.org") is None
+
+
+def test_changed_target_discards_old_batch_and_replans_once(monkeypatch):
+    plan = ["click 575 310 Continue", "key enter"]
+    task, _, ran = simulate(monkeypatch, script=[plan, ["click 300 310 Continue", "done ok"]])
+    first, moved = screen(), screen(-220)
+    frames = iter([first, moved, moved, moved])
+    monkeypatch.setattr(desktop, "capture", lambda: next(frames))
+    monkeypatch.setattr(desktop, "foreground", lambda: "Safari")
+    assert task.execute("continue") == "ok"
+    assert ran == [Action("click", "Continue", 300, 310)]
+
+    for confirm in ("all", "risky"):
+        task, _, ran = simulate(monkeypatch, confirm=confirm, script=[plan, plan])
+        frames = iter([first, moved] * 2)
+        monkeypatch.setattr(desktop, "capture", lambda: next(frames))
+        with pytest.raises(Problem, match="screen changed"):
+            task.execute("continue")
+        assert not ran
+        if confirm == "all":
+            assert next(frames) is first
+
+
+def test_voice_chord_and_mic_feedback(monkeypatch):
+    import sys
+    from PySide6.QtWidgets import QApplication
+    from glide import app
+
+    keys = SimpleNamespace(
+        **{
+            name: name
+            for name in (
+                "ctrl",
+                "ctrl_l",
+                "ctrl_r",
+                "alt",
+                "alt_l",
+                "alt_r",
+                "alt_gr",
+                "shift",
+                "shift_l",
+                "shift_r",
+                "space",
+                "esc",
+            )
+        }
+    )
+    keyboard = SimpleNamespace(
+        Key=keys, Listener=lambda **kw: SimpleNamespace(start=lambda: None, **kw)
+    )
+    monkeypatch.setitem(sys.modules, "pynput.keyboard", keyboard)
+    monkeypatch.setattr(desktop, "permissions", lambda: (True, True))
+    monkeypatch.setattr(desktop, "pin", lambda *a: None)
+    monkeypatch.setattr(desktop, "restore", lambda *a: None)
+    monkeypatch.setattr(providers, "ready", lambda s: True)
+    monkeypatch.setattr(app, "read_settings", lambda: Settings(wake=True))
+    monkeypatch.setattr(app, "background", lambda *a: None)
+    monkeypatch.setattr(voice, "available", lambda: True)
+    qt = QApplication.instance() or QApplication([])
+    c = app.Controller()
+    b = c.bar
+    assert c.mic and not c.awake and not b.orb.timer.isActive()
+    for key in ("ctrl", "alt_r", "space", "space"):
+        c.listener.on_press(key)
+    for key in ("space", "alt_r", "ctrl"):
+        c.listener.on_release(key)
+    assert c.awake and b.voice_chip.isVisible() and b.voice_label.text() == "Starting…"
+    c.level(c.mic, 0.01)
+    assert b.voice_label.text() == "Listening" and b.orb.timer.isActive()
+    b.orb.tick()
+    assert b.orb.envelope > 0
+    c.mic_deadline = -1
+    c.track()
+    assert b.voice_label.text() == "Check mic" and not b.orb.timer.isActive()
+    c.level(c.mic, 0.2)
+    assert b.voice_label.text() == "Listening"
+    old_turn = c.voice_turn
+    b.end_voice.click()
+    assert not c.awake and c.mic and not b.voice_chip.isVisible()
+    assert not b.orb.timer.isActive()
+    c.listener.on_press("alt_r")
+    c.listener.on_release("alt_r")
+    assert c.awake
+    c.voice_update.emit(c.mic, old_turn, "open safari", True)
+    assert c.task is None
+    b.mic.click()
+    assert not c.awake
+    for key in ("ctrl", "alt_l", "shift", "space"):
+        c.listener.on_press(key)
+    assert not c.awake and b.focus_requested
+    c.end_voice()
+    c.focus_timer.stop()
+    b.hide()
+    qt.processEvents()
+
+
 def test_guide_is_input_free_even_for_model_clicks(monkeypatch):
     task, notices, actions = simulate(monkeypatch, guide=True, script=[["click 575 310 Continue"]])
     task.execute("Find the button")

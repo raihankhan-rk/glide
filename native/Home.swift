@@ -155,7 +155,7 @@ private struct Home: View {
             Text(
                 state.paused
                     ? "Resume to use Glide again."
-                    : state.live ? "Audio and screenshots go to Google." : "Press ⌃ ⌥ Space to open Glide."
+                    : state.live ? "Audio and screenshots go to Google." : "Press ⌃ ⌥ Space to talk."
             )
             .foregroundStyle(Color(0x585369))
             .fixedSize(horizontal: false, vertical: true)

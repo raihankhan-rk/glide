@@ -171,7 +171,7 @@ class Speaker:
 class Session:
     """emit(kind, value) is called off the main thread:
     ready, level (0..1), heard (text), said (text), act ((id, lines, frame)), cancel (ids),
-    notice (text), error (text), closed."""
+    notice (text), mic_error (text), error (text), closed."""
 
     def __init__(self, key, model, rules, emit, url=None, sound=True, dial=None, hands=False):
         self.key, self.model, self.rules, self.emit = key, model, rules, emit
@@ -458,4 +458,6 @@ class Session:
                         )
         except Exception:
             if not done.is_set():
-                self.emit("notice", "No microphone found. Type to Glide instead.")
+                self.emit(
+                    "mic_error", "Check microphone access and your input device, or type to Glide."
+                )
