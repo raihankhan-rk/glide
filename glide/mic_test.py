@@ -29,7 +29,13 @@ class MicTest(QDialog):
         layout = stack(self, 22, 20, 14)
         self.status = label("Starting…", "caption")
         layout.addLayout(
-            row(label("Test microphone", "title"), None, Waveform(orb), self.status, spacing=10)
+            row(
+                label("Test microphone", "title"),
+                None,
+                Waveform(orb, dark=True),
+                self.status,
+                spacing=10,
+            )
         )
         layout.addWidget(
             label("Speak a phrase. Commands are disabled during this test.", "hint", True)

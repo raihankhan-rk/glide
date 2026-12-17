@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from . import desktop, health, providers, voice
 from .actions import POINTER, Problem
-from .art import Overlay, Sunrise, brand, code, icon
+from .art import Orb, Overlay, Sky, brand, code, icon
 from .call import Call, tunnel_ready
 from .echo import DATA, load_library, save_library, write_local
 from .engine import Run, Settings
@@ -34,6 +34,8 @@ from .widgets import (
     Bar,
     Window,
     STYLE,
+    TALK_KEYS,
+    TYPE_KEYS,
     ModelPicker,
     Switch,
     button,
@@ -319,6 +321,8 @@ class Controller(QObject):
         if self.focus_timer.interval() != interval:
             self.focus_timer.setInterval(interval)
         listening = bool(self.stream or (self.mic and (self.awake or self.once)))
+        if listening != bool(self.bar.voice_label.text()):
+            self.rebuild("home")
         if not listening:
             self.mic_deadline = 0.0
             self.bar.voice_status("")
@@ -402,7 +406,7 @@ class Controller(QObject):
             except Exception:
                 self.bar.say("Could not reach the mouse and keyboard. Check OS permissions.", True)
                 return
-        # Only the orb stays up during a run, so the bar never covers what Glide must click.
+        # Collapse the editor before the first screen observation.
         self.bar.collapse_for_task()
         desktop.restore(self.target)
         task = Run(
@@ -421,6 +425,8 @@ class Controller(QObject):
         task.started = started
         self.task = task
         self.refresh()
+        if spoken:
+            self.bar.transcript(prompt)
         self.placeholder(prompt)
         # Always defer by at least one event-loop turn. serve() attaches the MCP/Live
         # job and its reference frame after start() returns.
@@ -461,6 +467,7 @@ class Controller(QObject):
             self.overlay.mark(event.action)
             self.bar.raise_()
         elif event.kind in ("status", "acted"):
+            self.bar.task_status(event.message if event.kind == "status" else "Working")
             self.placeholder(event.message + "…" if event.kind == "status" else event.message)
         elif event.kind == "say":
             self.placeholder(event.message)
@@ -490,6 +497,8 @@ class Controller(QObject):
         self.overlay.hide()
         self.bar.say()
         self.bar.collapse_for_task()
+        if self.task.spoken:
+            self.bar.transcript(self.task.prompt)
         if event.kind != "next":
             desktop.restore(self.task.target)
         QTimer.singleShot(85, partial(self.resume, self.task, event))
@@ -825,6 +834,14 @@ class Controller(QObject):
         self.window.raise_()
         self.window.activateWindow()
 
+    def home_talk(self):
+        self.window.hide()
+        self.microphone()
+
+    def home_type(self):
+        self.window.hide()
+        self.summon()
+
     def home_page(self):
         from .native_home import home_page
 
@@ -832,21 +849,10 @@ class Controller(QObject):
             return native
         content = QWidget()
         layout = stack(content, 4, 8, 12)
-        state = "Paused" if self.paused else "Live voice" if self.stream else "Glide is running"
-        hotkey = "Control + Option + Space" if sys.platform == "darwin" else "Control + Alt + Space"
-        detail = (
-            "Resume to use Glide again."
-            if self.paused
-            else "Audio and screenshots go to Google."
-            if self.stream
-            else f"Press {hotkey} to talk."
-        )
-        hero = Sunrise()
-        hero.setMinimumHeight(120)
-        text = stack(hero, 20, 14, 4)
-        text.addWidget(label(state, "title"))
-        text.addWidget(label(detail, "hint"))
-        text.addSpacing(5)
+        listening = bool(self.stream or (self.mic and (self.awake or self.once)))
+        state = "Paused" if self.paused else "Listening" if listening else "Running"
+        hero = Sky()
+        text = stack(hero, 16, 12, 6)
         pause = button(
             "Resume" if self.paused else "Pause",
             self.unpause if self.paused else self.pause,
@@ -855,7 +861,45 @@ class Controller(QObject):
             0,
             28,
         )
-        text.addLayout(row(pause, None))
+        text.addLayout(row(label(state, "hint" if self.paused else "good"), None, pause))
+        text.addLayout(row(None, Orb(64), None))
+        title = (
+            "Glide is paused"
+            if self.paused
+            else "I’m listening."
+            if listening
+            else "Hey, I’m Glide."
+        )
+        text.addLayout(row(None, label(title, "section"), None))
+        if self.stream:
+            text.addLayout(row(None, label("Audio and screenshots go to Google.", "hint"), None))
+        text.addSpacing(6)
+        talk = "Stop" if listening else "Talk"
+        text.addLayout(
+            row(
+                None,
+                button(
+                    f"{talk}   {TALK_KEYS}",
+                    self.home_talk,
+                    "stop" if listening else "wave",
+                    "primary",
+                    0,
+                    38,
+                    color="#30212c",
+                ),
+                button(
+                    f"Type   {TYPE_KEYS}",
+                    self.home_type,
+                    "keyboard",
+                    "type",
+                    0,
+                    38,
+                    color="#30212c",
+                ),
+                None,
+                spacing=10,
+            )
+        )
         layout.addWidget(hero)
         checks = self.checks
         layout.addWidget(
@@ -866,10 +910,10 @@ class Controller(QObject):
             )
         )
         rows = []
-        for check in checks or ():
+        for check in sorted(checks or (), key=lambda item: item.state != "bad"):
             symbol, color = {
-                "good": ("check", "#10865c"),
-                "bad": ("alert", "#b65908"),
+                "good": ("check", "#95dcbe"),
+                "bad": ("alert", "#ffbd99"),
                 "off": ("minus", "#8994ab"),
             }[check.state]
             status = label()
@@ -1163,14 +1207,20 @@ class Controller(QObject):
                 wake,
             )
         )
+        layout.addLayout(
+            row(
+                label("Toggle voice", "hint"),
+                label(TALK_KEYS, "keycap"),
+                None,
+                label("Type", "hint"),
+                label(TYPE_KEYS, "keycap"),
+                spacing=8,
+            )
+        )
+        option = "Option" if sys.platform == "darwin" else "Alt"
         layout.addWidget(
             label(
-                (
-                    "Control + Option + Space"
-                    if sys.platform == "darwin"
-                    else "Control + Alt + Space"
-                )
-                + " toggles voice. With the wake phrase on, Glide keeps the mic open and listens locally.",
+                f"Tap right {option} to start or stop listening. With “Hey Glide” on, the mic stays open locally for the wake phrase.",
                 "hint",
                 True,
             )
@@ -1622,8 +1672,7 @@ def main():
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("Glide")
     app.setWindowIcon(QIcon(brand(128)))
-    # Glide draws itself light; without this macOS dark mode gives its windows a dark title bar.
-    app.styleHints().setColorScheme(Qt.ColorScheme.Light)
+    app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
     if sys.platform != "darwin":
         font = QFont()
         font.setFamilies(["Segoe UI", "Inter", "DejaVu Sans"])

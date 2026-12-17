@@ -69,6 +69,10 @@ class HomePage(QWidget):
             controller.recheck()
         elif action == "access":
             controller.access()
+        elif action == "talk":
+            controller.home_talk()
+        elif action == "type":
+            controller.home_type()
         elif action in controller.window.names:
             controller.open_page(action)
 
@@ -95,6 +99,9 @@ def home_page(controller):
     snapshot = {
         "paused": controller.paused,
         "live": bool(controller.stream),
+        "listening": bool(
+            controller.stream or (controller.mic and (controller.awake or controller.once))
+        ),
         "summary": "Checking…" if checks is None else health.summary(checks),
         "checks": None
         if checks is None

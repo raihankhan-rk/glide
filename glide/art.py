@@ -1,4 +1,4 @@
-"""Glide's light chrome: the orb, soft white surfaces and the click-through drawing layer."""
+"""Glide's companion, floating panels and click-through drawing layer."""
 
 from collections import deque
 from math import atan2, cos, pi, sin
@@ -20,10 +20,10 @@ from PySide6.QtGui import (
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication, QWidget
 
-ACCENT = "#654dae"
-INK = "#292639"
-MUTED = "#676279"
-RED = "#e5484d"
+ACCENT = "#d4befc"
+INK = "#f9f5f4"
+MUTED = "#bcb6c5"
+RED = "#ff989c"
 
 ICONS = {
     "chevron": "M6 9l6 6 6-6",
@@ -40,6 +40,7 @@ ICONS = {
     "minus": "M5 12h14",
     "settings": "M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
     "mic": "M9 5a3 3 0 1 1 6 0v7a3 3 0 1 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4",
+    "keyboard": "M2 5h20v14H2zM6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 14h10",
     "send": "M5 11l7-7 7 7M12 4v16",
     "echo": "M4 8h13a4 4 0 0 1 0 8H7m8-11 3 3-3 3M9 13l-3 3 3 3",
     "history": "M4 5h16M4 12h16M4 19h11",
@@ -69,93 +70,77 @@ def icon(name, color=MUTED):
     return QIcon(pix)
 
 
-def orb(p, rect, phase=0.0, busy=False):
-    """The dawn sky and two overlapping ridges."""
+def glider(p, rect, *, eyes_closed=False, level=0.0, tilt=-6):
+    """The same folded wings as the SwiftUI companion, on a 120 × 72 artboard."""
     p.save()
     p.setRenderHint(QPainter.Antialiasing)
-    centre = rect.center()
-    size = min(rect.width(), rect.height())
-    radius = size * (0.26 if busy else 0.44)
-    body = QRadialGradient(centre + QPointF(radius * 0.36, radius * 0.12), radius * 1.44)
-    for stop, color in (
-        (0, "#fff2cc"),
-        (0.34, "#ffc9af"),
-        (0.61, "#d1adf0"),
-        (1, "#8270d6"),
-    ):
-        body.setColorAt(stop, QColor(color))
+    p.translate(rect.center())
+    p.rotate(tilt)
+    scale = min(rect.width() / 120, rect.height() / 72)
+    p.scale(scale, scale)
+    p.translate(-60, -36)
     p.setPen(Qt.NoPen)
-    p.setBrush(body)
-    p.drawEllipse(centre, radius, radius)
-    if busy:
-        sweep = QConicalGradient(centre, -phase * 180 / pi)
-        sweep.setColorAt(0, QColor(ACCENT))
-        sweep.setColorAt(0.55, QColor("#d9a5cf"))
-        sweep.setColorAt(1, QColor(101, 77, 174, 10))
-        p.setPen(QPen(sweep, 2, Qt.SolidLine, Qt.RoundCap))
-        p.setBrush(Qt.NoBrush)
-        p.drawEllipse(centre, radius + 4, radius + 4)
+
+    folds = QPainterPath(QPointF(5, 19))
+    folds.lineTo(115, 19)
+    folds.quadTo(87, 46, 87, 61)
+    folds.quadTo(60, 41, 33, 61)
+    folds.quadTo(33, 46, 5, 19)
+    p.fillPath(folds, QColor("#ad89db"))
+    wings = QPainterPath(QPointF(60, 8))
+    wings.cubicTo(38, 8, 34, 22, 7, 14)
+    wings.quadTo(-2, 11, 4, 22)
+    wings.cubicTo(21, 47, 36, 64, 60, 64)
+    wings.cubicTo(84, 64, 99, 47, 116, 22)
+    wings.quadTo(122, 11, 113, 14)
+    wings.cubicTo(86, 22, 82, 8, 60, 8)
+    wash = QLinearGradient(0, 8, 0, 64)
+    wash.setColorAt(0, QColor("#fff8e7"))
+    wash.setColorAt(1, QColor("#ffb690"))
+    p.fillPath(wings, wash)
+    face = QColor("#352435")
+    for side in (-1, 1):
+        p.setBrush(QColor("#ff9983"))
+        p.drawEllipse(QPointF(60 + side * 22, 43), 6, 3)
+        p.setBrush(face)
+        height = 4 if eyes_closed else 16
+        p.drawRoundedRect(QRectF(55.5 + side * 14, 35 - height / 2, 9, height), 4, 4)
+    if level > 0.08:
+        p.drawEllipse(QPointF(60, 44), 4, 3 + level * 5)
     else:
-        p.translate(centre)
-        p.scale(radius, radius)
-        p.setBrush(QColor("#fffae8"))
-        p.drawEllipse(QPointF(0.37, -0.19), 0.21, 0.21)
-        ridge = QPainterPath(QPointF(-1, 0))
-        ridge.cubicTo(-0.20, -0.33, 0.36, 0.65, 1, 0)
-        ridge.arcTo(QRectF(-1, -1, 2, 2), 0, -180)
-        p.fillPath(ridge, QColor("#7961bd"))
-        foreground = QPainterPath(QPointF(-0.8, 0.6))
-        foreground.cubicTo(0.05, 0.74, 0.12, 0.01, 1, 0)
-        foreground.arcTo(QRectF(-1, -1, 2, 2), 0, -143.13)
-        p.fillPath(foreground, QColor("#493982"))
+        smile = QPainterPath(QPointF(55, 42))
+        smile.quadTo(60, 49, 65, 42)
+        p.setPen(QPen(face, 3.5, Qt.SolidLine, Qt.RoundCap))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(smile)
     p.restore()
 
 
-class Sunrise(QWidget):
-    """A scalable illustration behind the dashboard controls."""
+def dots(p, rect, spacing):
+    p.setPen(QPen(QColor(212, 190, 252, 33), 1.5, Qt.SolidLine, Qt.RoundCap))
+    p.drawPoints(
+        [
+            QPointF(x, y)
+            for x in range(int(rect.left()) + 9, int(rect.right()), spacing)
+            for y in range(int(rect.top()) + 9, int(rect.bottom()), spacing)
+        ]
+    )
 
+
+class Sky(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
+        rect = QRectF(self.rect())
         clip = QPainterPath()
-        clip.addRoundedRect(QRectF(self.rect()), 18, 18)
+        clip.addRoundedRect(rect, 20, 20)
         p.setClipPath(clip)
-        p.scale(self.width() / 600, self.height() / 120)
-        sky = QLinearGradient(0, 0, 0, 120)
-        sky.setColorAt(0, QColor("#d7d3fa"))
-        sky.setColorAt(0.65, QColor("#ffddd6"))
-        sky.setColorAt(1, QColor("#ffe9c7"))
-        p.fillRect(0, 0, 600, 120, sky)
-        sun = QPointF(469, 64)
-        light = QRadialGradient(sun, 94)
-        light.setColorAt(0, QColor("#ffdfab"))
-        light.setColorAt(1, QColor(255, 212, 170, 0))
-        p.fillRect(0, 0, 600, 120, light)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#fff7df"))
-        p.drawEllipse(sun, 21, 21)
-        for color, y, first, second in (
-            ("#dabed6", 82, (294, 22, 363, 98, 465, 74), (527, 61, 546, 27, 600, 51)),
-            ("#baa7d7", 70, (235, 97, 316, 32, 414, 78), (510, 121, 525, 61, 600, 69)),
-            ("#988bc8", 90, (190, 50, 349, 128, 456, 93), (522, 70, 563, 86, 600, 64)),
-            ("#7060a9", 120, (236, 102, 354, 108, 453, 115), (521, 120, 554, 88, 600, 83)),
-        ):
-            hill = QPainterPath(QPointF(0, y))
-            hill.cubicTo(*first)
-            hill.cubicTo(*second)
-            hill.lineTo(600, 120)
-            hill.lineTo(0, 120)
-            p.fillPath(hill, QColor(color))
-        mist = QLinearGradient(220, 0, 440, 0)
-        mist.setColorAt(0, QColor("#efebfa"))
-        mist.setColorAt(1, QColor(239, 235, 250, 0))
-        p.fillRect(0, 0, 600, 120, mist)
-        p.setPen(QPen(QColor("#6d5b89"), 1.3, Qt.SolidLine, Qt.RoundCap))
-        for x, y, span in [(379, 30, 8), (401, 22, 5), (409, 36, 4)]:
-            wing = QPainterPath(QPointF(x - span, y - 2))
-            wing.quadTo(x - 2, y - 2, x, y + 1)
-            wing.quadTo(x + 1, y - 2, x + span, y - 3)
-            p.drawPath(wing)
+        sky = QRadialGradient(rect.center().x(), 34, 246)
+        sky.setColorAt(0, QColor("#594052"))
+        sky.setColorAt(0.5, QColor("#332c40"))
+        sky.setColorAt(1, QColor("#232129"))
+        p.fillRect(rect, sky)
+        dots(p, rect, 16)
         p.end()
 
 
@@ -163,7 +148,7 @@ def brand(size):
     pix = QPixmap(size, size)
     pix.fill(Qt.transparent)
     p = QPainter(pix)
-    orb(p, QRectF(0, 0, size, size).adjusted(size * 0.06, size * 0.06, -size * 0.06, -size * 0.06))
+    glider(p, QRectF(0, 0, size, size))
     p.end()
     return pix
 
@@ -186,69 +171,29 @@ def code(text, size=188):
     return pix
 
 
-def card(p, rect, radius, dark=False):
-    """A rounded surface with a shadow inside the window's transparent margin."""
+def card(p, rect, radius):
+    """Paint a continuous surface as the island grows around a reply."""
     p.setRenderHint(QPainter.Antialiasing)
     p.setPen(Qt.NoPen)
     for spread in range(10, 0, -1):
-        p.setBrush(QColor(38, 26, 65, 11 - spread))
+        p.setBrush(QColor(14, 9, 23, 13 - spread))
         p.drawRoundedRect(
             rect.adjusted(-spread, -spread + 3, spread, spread + 3),
             radius + spread,
             radius + spread,
         )
     wash = QLinearGradient(rect.topLeft(), rect.bottomRight())
-    wash.setColorAt(0, QColor("#342c4d" if dark else "#f4f0ff"))
-    wash.setColorAt(0.44, QColor("#221f2e" if dark else "#fffdfc"))
-    wash.setColorAt(1, QColor("#17151f" if dark else "#ffffff"))
+    wash.setColorAt(0, QColor("#322b3e"))
+    wash.setColorAt(0.46, QColor("#211f28"))
+    wash.setColorAt(1, QColor("#18171c"))
     p.setBrush(wash)
-    p.setPen(QPen(QColor(255, 255, 255, 55) if dark else QColor(73, 57, 130, 46), 1))
+    p.setPen(QPen(QColor(255, 255, 255, 46), 1))
     p.drawRoundedRect(rect, radius, radius)
-
-
-def voice_orb(p, size, phase, volume, warning):
-    """A drifting sunrise around a glider. The outer edge follows the microphone."""
-    p.setRenderHint(QPainter.Antialiasing)
-    p.translate(size / 2, size / 2)
-    p.scale(size / 64, size / 64)
-    radius = 20 + 1.6 * sin(phase) + 5 * volume
-    halo = QRadialGradient(0, 0, 32)
-    halo.setColorAt(0.44, QColor(115, 86, 221, 130))
-    halo.setColorAt(1, QColor(147, 108, 241, 0))
-    p.setPen(Qt.NoPen)
-    p.setBrush(halo)
-    p.drawEllipse(QPointF(), 32, 32)
-
-    rim = QPainterPath()
-    for i in range(81):
-        angle = i * pi / 40
-        fold = sin(5 * angle + phase) + 0.48 * cos(3 * angle - 2 * phase)
-        r = radius + (1.35 + 1.3 * volume) * fold
-        point = QPointF(r * cos(angle), r * sin(angle))
-        if i == 0:
-            rim.moveTo(point)
-        else:
-            rim.lineTo(point)
-    rim.closeSubpath()
-    sky = QRadialGradient(7 * sin(phase), -5, radius * 1.4)
-    sky.setColorAt(0, QColor("#fff7dc"))
-    sky.setColorAt(0.34, QColor("#ffbe86" if warning else "#ffc5b7"))
-    sky.setColorAt(0.68, QColor("#cfadff").darker(100 + int(volume * 24)))
-    sky.setColorAt(1, QColor("#7062de"))
-    p.setPen(QPen(QColor(255, 255, 255, 200), 1.2))
-    p.setBrush(sky)
-    p.drawPath(rim)
-
-    p.setPen(QPen(QColor("#392768"), 3.1, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-    p.setBrush(Qt.NoBrush)
-    if warning:
-        p.drawLine(0, -7, 0, 1)
-        p.drawPoint(0, 6)
-    else:
-        wing = QPainterPath(QPointF(-9, -2))
-        wing.quadTo(-3, -1, -1, 4)
-        wing.quadTo(2, -3, 9, -5)
-        p.drawPath(wing)
+    if rect.height() > 58:
+        clip = QPainterPath()
+        clip.addRoundedRect(rect, radius, radius)
+        p.setClipPath(clip)
+        dots(p, rect, 15)
 
 
 class Orb(QWidget):
@@ -262,6 +207,30 @@ class Orb(QWidget):
         self.busy = False
         self.timer = QTimer(self, interval=42)
         self.timer.timeout.connect(self.tick)
+        self.blink = QTimer(self, interval=4800)
+        self.blink.timeout.connect(self.blink_eyes)
+        self.eyes_closed = False
+
+    def blink_eyes(self):
+        self.eyes_closed = not self.eyes_closed
+        self.blink.start(120 if self.eyes_closed else 4800)
+        self.update()
+
+    def enterEvent(self, event):
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.update()
+        super().leaveEvent(event)
+
+    def showEvent(self, event):
+        self.blink.start()
+        super().showEvent(event)
+
+    def hideEvent(self, event):
+        self.blink.stop()
+        super().hideEvent(event)
 
     def tick(self):
         self.envelope += (self.level - self.envelope) * (
@@ -269,14 +238,14 @@ class Orb(QWidget):
         )
         speed = 0.16 if self.busy else 0.088 + self.envelope * 0.16
         self.phase = (self.phase + speed) % (2 * pi)
-        if self.voice == "Listening" and not self.busy:
+        if self.voice == "Listening":
             self.levels.append(self.envelope)
         self.update()
 
     def animate(self, busy, voice):
         self.busy = busy
         self.voice = voice
-        if voice != "Listening" or busy:
+        if voice != "Listening":
             self.level = self.envelope = 0.0
             self.levels.clear()
         if busy or (voice and voice != "Check mic"):
@@ -287,10 +256,23 @@ class Orb(QWidget):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        if self.voice and not self.busy:
-            voice_orb(p, self.width(), self.phase, self.envelope, self.voice == "Check mic")
-        else:
-            orb(p, QRectF(self.rect()), self.phase, self.busy)
+        rect = QRectF(self.rect())
+        tilt = -6
+        if self.busy:
+            p.setRenderHint(QPainter.Antialiasing)
+            sweep = QConicalGradient(rect.center(), -self.phase * 180 / pi)
+            sweep.setColorAt(0, QColor("#ffbd99"))
+            sweep.setColorAt(0.55, QColor(212, 190, 252, 120))
+            sweep.setColorAt(1, QColor(212, 190, 252, 0))
+            p.setPen(QPen(sweep, 2))
+            p.drawEllipse(rect.adjusted(3, 3, -3, -3))
+            rect.adjust(6, 6, -6, -6)
+        elif self.voice:
+            tilt += (5 + self.envelope * 10) * sin(self.phase)
+            rect.translate(0, sin(self.phase * 2) * 1.5)
+        elif self.underMouse():
+            tilt = 6
+        glider(p, rect, eyes_closed=self.eyes_closed, level=self.envelope, tilt=tilt)
         p.end()
 
 
@@ -394,7 +376,7 @@ class Overlay(QWidget):
             circle = QRectF(x - 27, y - 27, 54, 54)
             path.arcMoveTo(circle, 105)
             path.arcTo(circle, 105, -360 * progress)
-        accent = "#b55908" if not self.expiry.isActive() else ACCENT
+        accent = "#b55908" if not self.expiry.isActive() else "#654dae"
         p.setBrush(Qt.NoBrush)
         for color, width in [("#ffffff", 6), (accent, 3)]:
             pen = QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)

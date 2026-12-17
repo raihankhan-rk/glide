@@ -12,6 +12,7 @@ private struct Snapshot: Decodable {
 
     let paused: Bool
     let live: Bool
+    let listening: Bool
     let summary: String
     let checks: [Check]?
 }
@@ -192,7 +193,7 @@ private struct Home: View {
             Circle()
                 .fill(state.paused ? Color.muted : state.live ? Color.peach : Color.seafoam)
                 .frame(width: 7, height: 7)
-            Text(state.paused ? "Paused" : state.live ? "Live voice" : "Running")
+            Text(state.paused ? "Paused" : state.live ? "Live voice" : state.listening ? "Listening" : "Running")
                 .font(.system(size: 12, weight: .medium))
             Spacer()
             Button {
@@ -240,21 +241,23 @@ private struct Home: View {
 
     private var banner: some View {
         VStack(spacing: 0) {
-            Glider(paused: state.paused, live: state.live)
+            Glider(paused: state.paused, live: state.listening)
             if state.paused {
                 Text("Glide is paused")
-            } else if state.live {
+            } else if state.listening {
                 Text("I’m listening.")
-                Text("Audio and screenshots go to Google.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Color.ink)
-                    .padding(.top, 3)
+                if state.live {
+                    Text("Audio and screenshots go to Google.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.ink)
+                        .padding(.top, 3)
+                }
             } else {
                 Text("Hey, I’m ") + Text("Glide.").foregroundColor(.peach)
             }
             HStack(spacing: 10) {
                 action(
-                    state.live ? "Stop" : "Talk", icon: state.live ? "stop.fill" : "waveform",
+                    state.listening ? "Stop" : "Talk", icon: state.listening ? "stop.fill" : "waveform",
                     keys: "⌃ ⌥ Space", tint: .peach
                 ) { send("talk") }
                 .help("Control + Option + Space")

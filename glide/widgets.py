@@ -1,4 +1,6 @@
-"""Native light controls. All text from models and users is rendered as plain text."""
+"""Desktop controls. All text from models and users is rendered as plain text."""
+
+import sys
 
 from PySide6.QtCore import Qt, QEasingCurve, QRect, QRectF, QSize, QVariantAnimation, Signal, QTimer
 from PySide6.QtGui import QColor, QPainter, QRegion
@@ -16,72 +18,83 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QWidget,
 )
-from .art import Orb, Waveform, brand, card, icon, ACCENT, INK, MUTED, RED
+from .art import Orb, Waveform, card, icon, ACCENT, INK, MUTED, RED
+
+TALK_KEYS = "⌃ ⌥ Space" if sys.platform == "darwin" else "Ctrl + Alt + Space"
+TYPE_KEYS = "⌃ ⌥ ⇧ Space" if sys.platform == "darwin" else "Ctrl + Alt + Shift + Space"
 
 STYLE = """
-QWidget {color:#292639; font-size:14px;}
-QWidget#window, QWidget#page {background:#fcfbfa;}
-QFrame#rail {background:qlineargradient(x1:0,y1:0,x2:0.45,y2:1,stop:0 #f1eff9,stop:0.63 #f5f3f8,stop:1 #f7f1f0);border-right:1px solid #e9e6ed;}
+QWidget {color:#f9f5f4; font-size:14px;}
+QWidget#window, QWidget#page {background:#18171c;}
+QFrame#rail {background:#201e25;border-right:1px solid #35333d;}
 QLabel#brand {font-size:21px;font-weight:700;}
 QLabel#section {font-size:25px;font-weight:700;}
-QLabel#category {font-size:12px;color:#726b84;font-weight:600;padding-left:12px;}
-QLabel#warning {color:#974508;font-weight:600;font-size:13px;}
-QLabel#caption {color:#654dae;font-weight:600;font-size:13px;}
-QLabel#keycap {border-radius:6px;background:#f7f6fa;border:1px solid #e9e6ed;padding:3px 7px;font-size:12px;}
-QToolTip {color:#292639;background:white;padding:6px;border:1px solid #e9e6ed;}
-QLabel#small, QLabel#hint {font-size:12px;color:#676279;}
+QLabel#category {font-size:12px;color:#a7a1b2;font-weight:600;padding-left:12px;}
+QLabel#warning {color:#ffbd99;font-weight:600;font-size:13px;}
+QLabel#caption {color:#d4befc;font-weight:600;font-size:13px;}
+QLabel#keycap {border-radius:6px;background:#2f2b37;border:1px solid #35333d;padding:3px 7px;font-size:12px;}
+QMenu {background:#232129;color:#f9f5f4;}
+QMenu::item:selected {background:#463854;}
+QToolTip {color:#f9f5f4;background:#2c2933;padding:6px;border:1px solid #35333d;}
+QLabel#small, QLabel#hint {font-size:12px;color:#bcb6c5;}
 QLabel#hint {font-size:13px;}
-QLabel#heading {font-size:15px;font-weight:600;color:#383247;}
+QLabel#heading {font-size:15px;font-weight:600;color:#f7f3fc;}
 QLabel#title {font-size:20px;font-weight:600;}
 QLabel#name {font-weight:600;font-size:13px;}
-QLabel#error {color:#b52c35;}
-QLabel#good {color:#12774f;font-size:13px;}
+QLabel#error {color:#ff989c;}
+QLabel#good {color:#95dcbe;font-size:13px;}
 QLabel#bubble, QLabel#error {background:transparent;}
 QLabel#bubble {font-size:15px;}
-QLabel#meta {font-size:12px;color:#706b81;}
-QPushButton {border:0;background:transparent;padding:0;border-radius:9px;color:#413c52;font-weight:500;font-size:13px;}
-QPushButton:hover {background:#efecf5;}
-QPushButton:pressed {background:#e5dfef;}
-QPushButton:focus {border:1px solid #9177cf;}
-QPushButton:disabled {color:#96909f;}
-QPushButton[role="nav"] {text-align:left;padding-left:12px;font-size:14px;color:#484359;}
-QPushButton[role="nav"]:checked {background:white;color:#513995;font-weight:600;border:1px solid #e6e0f1;}
-QPushButton[role="nav"]:hover:!checked {background:#eae6f2;}
-QPushButton[role="primary"], QPushButton[role="round"] {background:#654dae;color:white;font-weight:600;border-radius:10px;padding:0 14px;}
-QPushButton[role="primary"]:hover, QPushButton[role="round"]:hover {background:#533e9b;}
-QPushButton[role="primary"]:pressed {background:#47347d;}
+QLabel#meta {font-size:12px;color:#bcb6c5;}
+QPushButton {border:0;background:transparent;padding:0;border-radius:9px;color:#e3dfed;font-weight:500;font-size:13px;}
+QPushButton:hover {background:#35313f;}
+QPushButton:pressed {background:#423a4d;}
+QPushButton:focus {border:1px solid #d4befc;}
+QPushButton:disabled {color:#898491;}
+QPushButton[role="nav"] {text-align:left;padding-left:12px;font-size:14px;color:#c7c1d2;}
+QPushButton[role="nav"]:checked {background:#40364e;color:#f5eaff;font-weight:600;border:1px solid #51455e;}
+QPushButton[role="nav"]:hover:!checked {background:#2a2731;}
+QPushButton[role="primary"], QPushButton[role="round"] {background:#ffbd99;color:#30212c;font-weight:600;border-radius:10px;padding:0 14px;}
+QPushButton[role="primary"]:hover, QPushButton[role="round"]:hover {background:#ffcfb6;}
+QPushButton[role="primary"]:pressed {background:#e5ac91;}
 QPushButton[role="round"] {border-radius:15px;padding:0;}
-QPushButton[role="active"] {background:#e9e1fc;border-radius:15px;}
+QPushButton[role="active"] {background:#453854;border-radius:15px;}
 QPushButton[role="endVoice"] {background:#494452;border-radius:13px;}
-QPushButton[role="endVoice"]:hover {background:#b52c35;}
+QPushButton[role="endVoice"]:hover {background:#ad434e;}
 QLabel#voiceStatus {color:#ffffff;font-size:13px;font-weight:600;}
+QLabel#recording {background:#85e5b7;border-radius:4px;}
+QLabel#voiceStatus[active="true"] {color:#a3efcc;}
+QLabel#progress {color:#ffbd99;font-size:12px;font-weight:600;}
+QPushButton[role="quick"] {background:#41384c;border-radius:14px;}
+QPushButton[role="quick"]:hover {background:#605174;}
+QPushButton[role="type"] {background:#d4befc;border-radius:12px;color:#30212c;font-weight:600;padding:0 14px;}
 QLabel#transcript {color:#e2d8ff;font-size:13px;}
-QPushButton[role="halt"] {background:#fde8e8;border-radius:15px;}
-QPushButton[role="halt"]:hover {background:#fbd5d5;}
-QPushButton[role="soft"] {background:white;border:1px solid #ddd9e5;padding:0 12px;}
-QPushButton[role="soft"]:hover {background:#f7f4ff;border-color:#b1a2d6;}
-QPushButton[role="soft"]:disabled {color:#817b8b;background:#f8f7f9;}
-QPushButton[role="soft"]:focus {border-color:#654dae;}
-QFrame#choices {background:#eeebf2;border-radius:10px;}
+QPushButton[role="halt"] {background:#4c282e;border-radius:15px;}
+QPushButton[role="halt"]:hover {background:#67343d;}
+QPushButton[role="soft"] {background:#2c2933;border:1px solid #484450;padding:0 12px;}
+QPushButton[role="soft"]:hover {background:#3b3546;border-color:#8d75ae;}
+QPushButton[role="soft"]:disabled {color:#a6a2b0;background:#29262d;}
+QPushButton[role="soft"]:focus {border-color:#d4befc;}
+QFrame#choices {background:#18171c;border-radius:10px;}
 QFrame#choices QPushButton {padding:0 11px;border-radius:8px;border:1px solid transparent;}
-QFrame#choices QPushButton:hover {background:#f8f7fb;}
-QFrame#choices QPushButton:checked {background:white;border-color:#e1dcea;color:#50368d;}
-QFrame#choices QPushButton:focus {border-color:#9276d1;}
-QPushButton[role="danger"] {background:#fde8e8;color:#b42318;padding:0 12px;}
-QPushButton[role="danger"]:hover {background:#fbd5d5;}
-QFrame#line {background:#eeebf1;}
-QFrame#group {background:white;border:1px solid #e9e6ed;border-radius:15px;}
-QLineEdit, QComboBox {border:1px solid #e3e0ea;background:#fcfbfd;border-radius:8px;padding:8px 10px;selection-background-color:#ddd3f7;selection-color:#292639;}
-QLineEdit:focus, QComboBox:focus {border-color:#8067bb;background:white;}
+QFrame#choices QPushButton:hover {background:#2e2a37;}
+QFrame#choices QPushButton:checked {background:#463854;border-color:#635079;color:#f0e4ff;}
+QFrame#choices QPushButton:focus {border-color:#c9abef;}
+QPushButton[role="danger"] {background:#4c282e;color:#ff989c;padding:0 12px;}
+QPushButton[role="danger"]:hover {background:#67343d;}
+QFrame#line {background:#37353d;}
+QFrame#group {background:#212026;border:1px solid #35333d;border-radius:15px;}
+QLineEdit, QComboBox {placeholder-text-color:#a9a1b7;border:1px solid #43404b;background:#19181e;border-radius:8px;padding:8px 10px;selection-background-color:#504068;selection-color:#f9f5f4;}
+QLineEdit:focus, QComboBox:focus {border-color:#b69bda;background:#201e25;}
 QComboBox::drop-down {border:0;width:22px;}
-QComboBox QAbstractItemView {background:white;border:1px solid #e9e6ed;selection-background-color:#efebfa;selection-color:#292639;}
+QComboBox QAbstractItemView {background:#2c2933;border:1px solid #35333d;selection-background-color:#453950;selection-color:#f9f5f4;}
 QLineEdit#prompt {background:transparent;border:0;font-size:16px;padding:0;}
 QScrollArea,QScrollArea>QWidget {border:0;background:transparent;}
 QScrollBar:vertical {background:transparent;width:7px;}
-QScrollBar::handle:vertical {background:#ccc8d6;border-radius:3px;min-height:24px;}
+QScrollBar::handle:vertical {background:#544e61;border-radius:3px;min-height:24px;}
 QScrollBar::add-line,QScrollBar::sub-line {height:0px;}
 QCheckBox {spacing:9px;font-size:14px;}
-QCheckBox:disabled {color:#797284;}
+QCheckBox:disabled {color:#a49faf;}
 """
 
 
@@ -107,9 +120,9 @@ class Switch(QCheckBox):
         if self.hasFocus():
             p.setBrush(QColor("#cdbcf8"))
             p.drawRoundedRect(track.adjusted(-2, -2, 2, 2), 12, 12)
-        p.setBrush(QColor(ACCENT if self.isChecked() else "#c6c2d1"))
+        p.setBrush(QColor(ACCENT if self.isChecked() else "#5d5967"))
         p.drawRoundedRect(track, 10, 10)
-        p.setBrush(Qt.white)
+        p.setBrush(QColor("#302539") if self.isChecked() else Qt.white)
         p.drawEllipse(
             track.adjusted(18 if self.isChecked() else 2, 2, -2 if self.isChecked() else -18, -2)
         )
@@ -198,7 +211,7 @@ def line():
 
 
 def group(*rows):
-    """A white rounded card holding a few settings rows."""
+    """A rounded card holding a few settings rows."""
     frame = QFrame(objectName="group")
     layout = stack(frame, 18, 16, 14)
     for item in rows:
@@ -226,9 +239,9 @@ class Bar(QWidget):
 
     changed = Signal()
     MARGIN = 14
-    WIDTH = 500
-    HEIGHT = 54
-    CHIP = 36
+    WIDTH = 524
+    HEIGHT = 58
+    CHIP = 40
 
     def __init__(self, controller):
         super().__init__(
@@ -245,14 +258,17 @@ class Bar(QWidget):
         self.orb = Orb(32)
         self.orb.setParent(self)
         self.orb.setCursor(Qt.PointingHandCursor)
-        self.orb.setToolTip("Open Glide")
+        self.orb.setToolTip(f"Type  ·  {TYPE_KEYS}")
         self.orb.mousePressEvent = self.mousePressEvent
         self.orb.mouseMoveEvent = self.mouseMoveEvent
         self.orb.mouseReleaseEvent = self.mouseReleaseEvent
         self.voice_label = label("", "voiceStatus")
+        self.live_dot = label("", "recording")
+        self.live_dot.setFixedSize(8, 8)
+        self.live_dot.hide()
         self.heard = label("", "transcript")
         self.heard.hide()
-        self.heard_timer = QTimer(self, singleShot=True, interval=3500)
+        self.heard_timer = QTimer(self, singleShot=True, interval=10000)
         self.reveal = QVariantAnimation(self, duration=190)
         self.reveal.setEasingCurve(QEasingCurve.OutCubic)
         self.reveal.valueChanged.connect(self.resize_transcript)
@@ -262,12 +278,29 @@ class Bar(QWidget):
             "", controller.microphone, "stop", "endVoice", 26, 26, "Stop listening", "#ffffff"
         )
         self.end_voice.setIconSize(QSize(14, 14))
+        self.quick_mic = button(
+            "", controller.microphone, "wave", "quick", 28, 28, f"Talk  ·  {TALK_KEYS}", ACCENT
+        )
+        self.quick_mic.setParent(self)
+        self.progress = label("Thinking", "progress")
+        self.progress.hide()
+        self.stop_work = button(
+            "", controller.cancel, "stop", "halt", 26, 26, "Stop task  ·  Esc twice", RED
+        )
+        self.stop_work.hide()
         self.wave = Waveform(self.orb, dark=True)
         self.voice_chip = row_widget(
-            self.voice_label, self.heard, self.wave, self.end_voice, spacing=10
+            self.live_dot,
+            self.voice_label,
+            self.progress,
+            self.heard,
+            self.wave,
+            self.end_voice,
+            self.stop_work,
+            spacing=8,
         )
         self.voice_chip.setParent(self)
-        self.voice_chip.layout().setContentsMargins(43, 0, 8, 0)
+        self.voice_chip.layout().setContentsMargins(50, 0, 8, 0)
         self.voice_chip.hide()
         self.orb.raise_()
         self.focus_requested = False
@@ -277,13 +310,19 @@ class Bar(QWidget):
         self.edit.setAccessibleName("Ask Glide")
         self.edit.returnPressed.connect(controller.submit)
         self.mic = button("", controller.microphone, "mic", "", 30, 30, "Talk")
-        self.send = button("", controller.submit, "send", "round", 30, 30, "Run", color="#ffffff")
+        self.send = button("", controller.submit, "send", "round", 30, 30, "Run", color="#30212c")
         self.halt = button("", controller.cancel, "stop", "halt", 30, 30, "Stop", color=RED)
         self.halt.hide()
         self.more = button("", controller.preferences, "settings", "", 30, 30, "Settings")
         self.shut = button("", controller.minimize, "minus", "", 30, 30, "Minimize")
+        self.input_wave = Waveform(self.orb, dark=True)
+        self.input_wave.hide()
+        self.input_state = label("", "progress")
+        self.input_state.hide()
         tools = row(
             self.edit,
+            self.input_state,
+            self.input_wave,
             self.mic,
             line_vertical(),
             self.more,
@@ -317,7 +356,7 @@ class Bar(QWidget):
         self.actions.setFixedHeight(32)
         body.addWidget(self.actions)
         self.bubble.hide()
-        self.motion = QVariantAnimation(self, duration=190)
+        self.motion = QVariantAnimation(self, duration=240)
         self.motion.setEasingCurve(QEasingCurve.OutQuart)
         self.motion.valueChanged.connect(self.slide)
         self.arrange()
@@ -331,9 +370,8 @@ class Bar(QWidget):
     def transcript(self, words):
         """Show the exact request used, without changing the user's draft."""
         # A wake-phrase request finishes with the input open and the mic back on standby.
-        if self.voice_label.text() not in ("", "Listening"):
-            return
-        self.heard.setText(self.heard.fontMetrics().elidedText(words, Qt.ElideRight, 245))
+        self.heard.setText(self.heard.fontMetrics().elidedText(words, Qt.ElideRight, 216))
+        self.heard.setToolTip(words)
         self.heard.show()
         if self.text.text():
             # The expanded reply hides the compact chip, and a draft hides the placeholder.
@@ -341,6 +379,7 @@ class Bar(QWidget):
                 self.reply_heard.fontMetrics().elidedText(words, Qt.ElideRight, 220)
             )
             self.reply_heard.show()
+            self.reply_heard.setToolTip(words)
         else:
             self.edit.setPlaceholderText(words)
             self.reveal.setStartValue(0)
@@ -348,7 +387,8 @@ class Bar(QWidget):
                 self.heard.fontMetrics().horizontalAdvance(self.heard.text()) + 2
             )
             self.reveal.start()
-        self.heard_timer.start()
+        if not self.orb.busy:
+            self.heard_timer.start()
         self.arrange()
 
     def resize_transcript(self, width):
@@ -374,17 +414,28 @@ class Bar(QWidget):
         self.heard_timer.stop()
         self.heard.hide()
         self.heard.clear()
+        self.heard.setToolTip("")
         self.reply_heard.hide()
         self.reply_heard.clear()
+        self.reply_heard.setToolTip("")
         self.controller.placeholder()
         self.arrange()
 
     def voice_status(self, status):
         if self.voice_label.text() == status:
             return
-        self.clear_transcript()
+        if not status and not self.orb.busy:
+            self.clear_transcript()
         self.voice_label.setText(status)
+        self.voice_label.setProperty("active", status == "Listening")
+        self.voice_label.style().unpolish(self.voice_label)
+        self.voice_label.style().polish(self.voice_label)
+        self.live_dot.setVisible(status == "Listening")
+        self.live_dot.setToolTip("Microphone active")
         self.wave.setVisible(status == "Listening")
+        self.input_state.setText(status)
+        self.input_state.setVisible(bool(status))
+        self.input_wave.setVisible(status == "Listening")
         self.voice_chip.setToolTip(
             "Check microphone access, mute and input device." if status == "Check mic" else ""
         )
@@ -394,9 +445,9 @@ class Bar(QWidget):
 
     def capsule(self):
         full = self.WIDTH - 2 * self.MARGIN
-        listening = self.orb.voice and not self.orb.busy
-        chip = 42 if listening else 32 if self.orb.busy else self.CHIP
-        compact = min(full, self.voice_chip.sizeHint().width()) if listening else chip
+        active = self.orb.voice or self.orb.busy
+        chip = 38 if self.orb.busy else 44 if active else self.CHIP
+        compact = min(full, self.voice_chip.sizeHint().width()) if active else 86
         width = compact + (full - compact) * self.open
         height = chip + (self.HEIGHT - chip) * self.open
         left = (
@@ -410,14 +461,16 @@ class Bar(QWidget):
 
     def arrange(self):
         pill = self.capsule().toRect()
-        compact_voice = bool(self.orb.voice and not self.orb.busy and self.open == 0)
+        compact_voice = bool((self.orb.voice or self.orb.busy) and self.open == 0)
+        self.quick_mic.setVisible(not compact_voice and self.open == 0)
+        self.quick_mic.move(pill.right() - 34, pill.top() + 6)
         self.voice_chip.setVisible(compact_voice)
         if compact_voice:
             self.voice_chip.setGeometry(pill)
-        size = 38 if compact_voice else 32
+        size = 32 if self.orb.busy else 42
         self.orb.setFixedSize(size, size)
         self.orb.move(
-            pill.left() + (pill.height() - self.orb.width()) // 2,
+            pill.left() + (pill.height() - self.orb.width()) // 2 + 5,
             pill.top() + (pill.height() - self.orb.height()) // 2,
         )
         shown = self.open > 0.86
@@ -426,11 +479,12 @@ class Bar(QWidget):
             if self.focus_requested:
                 self.edit.setFocus()
                 self.focus_requested = False
-            self.tools.setGeometry(pill.adjusted(51, 0, -12, 0))
+            self.tools.setGeometry(pill.adjusted(61, 0, -12, 0))
         height = self.MARGIN * 2 + pill.height()
         region = QRegion(pill.adjusted(-self.MARGIN, -self.MARGIN, self.MARGIN, self.MARGIN))
-        self.bubble.setVisible(shown and bool(self.text.text()))
-        if self.bubble.isVisibleTo(self):
+        replying = bool(self.text.text()) and self.open > 0
+        self.bubble.setVisible(self.open >= 0.99 and replying)
+        if replying:
             width = self.WIDTH - 2 * self.MARGIN
             lines = min(190, max(22, self.text.heightForWidth(width - 44) + 4))
             self.area.setFixedHeight(lines)
@@ -442,7 +496,7 @@ class Bar(QWidget):
             )
             box = QRect(self.MARGIN, self.MARGIN + pill.height(), width, tall)
             self.bubble.setGeometry(box)
-            height += tall
+            height += round(tall * self.open)
             region += QRegion(box.adjusted(-self.MARGIN, -4, self.MARGIN, self.MARGIN))
         self.setFixedSize(self.WIDTH, height)
         # Everything outside the two cards stays click-through for the apps underneath.
@@ -521,34 +575,41 @@ class Bar(QWidget):
         self.changed.emit()
 
     def working(self, busy, listening=False):
-        if busy:
-            self.clear_transcript()
+        self.progress.setVisible(busy)
+        self.voice_label.setVisible(not busy)
+        self.stop_work.setVisible(busy)
+        self.end_voice.setVisible(not busy)
+        self.voice_chip.layout().setContentsMargins(42 if busy else 50, 0, 8, 0)
+        if busy and not self.orb.busy:
+            self.progress.setText("Thinking")
         self.send.setVisible(not busy)
         self.halt.setVisible(busy and not self.actions_shown)
         self.orb.animate(busy, self.voice_label.text())
-        self.orb.setToolTip("Stop task" if busy else "Open Glide")
+        self.orb.setToolTip("Stop task  ·  Esc twice" if busy else f"Type  ·  {TYPE_KEYS}")
         self.arrange()
         restyle(self.mic, "active" if listening else "")
-        self.mic.setToolTip("Stop listening" if listening else "Talk")
+        self.mic.setToolTip(("Stop listening" if listening else "Talk") + "  ·  " + TALK_KEYS)
         self.mic.setAccessibleName(self.mic.toolTip())
         self.mic.setIcon(icon("wave" if listening else "mic", ACCENT if listening else MUTED))
+
+    def task_status(self, status):
+        self.progress.setText(self.progress.fontMetrics().elidedText(status, Qt.ElideRight, 94))
+        self.progress.setToolTip(status)
+        self.arrange()
 
     def paintEvent(self, event):
         p = QPainter(self)
         pill = self.capsule()
-        if self.voice_chip.isVisible():
-            card(p, QRectF(self.voice_chip.geometry()), 21, dark=True)
-        elif self.bubble.isVisible():
-            card(p, pill.united(QRectF(self.bubble.geometry())), 22)
+        surface = pill.adjusted(0, 0, 0, max(0, self.height() - self.MARGIN * 2 - pill.height()))
+        card(p, surface, min(surface.height() / 2, 22))
+        if self.bubble.isVisible():
             p.fillRect(
                 self.bubble.x() + 18,
                 self.bubble.y(),
                 self.bubble.width() - 36,
                 1,
-                QColor("#e9e6ed"),
+                QColor("#433c4d"),
             )
-        else:
-            card(p, pill, pill.height() / 2)
         p.end()
 
     def mousePressEvent(self, event):
@@ -576,21 +637,20 @@ class Bar(QWidget):
 
 
 class Window(QWidget):
-    """Light settings shell. Construct only the selected page, including on refresh."""
+    """Construct only the selected settings page, including on refresh."""
 
     def __init__(self, controller):
         super().__init__(None, Qt.Window)
         self.setObjectName("window")
         self.setWindowTitle("Glide")
         self.setMinimumSize(764, 470)
-        self.resize(842, 686)
+        self.resize(868, 704)
         self.tabs = QStackedWidget()
         self.buttons = []
         rail = QFrame(objectName="rail")
-        rail.setFixedWidth(182)
+        rail.setFixedWidth(190)
         nav = stack(rail, 14, 24, 5)
-        mark = label()
-        mark.setPixmap(brand(44))
+        mark = Orb(44)
         nav.addLayout(row(mark, label("Glide", "brand"), None))
         nav.addSpacing(24)
         pages = [
@@ -620,13 +680,13 @@ class Window(QWidget):
                 0,
                 38,
                 color={
-                    "home": ACCENT,
-                    "model": "#56659f",
-                    "wave": "#a94979",
-                    "settings": "#746a8d",
-                    "echo": "#ba6a43",
-                    "phone": "#238173",
-                    "clock": "#596b98",
+                    "home": "#ffbd99",
+                    "model": "#bcb2ee",
+                    "wave": "#efabbf",
+                    "settings": "#c9c1dc",
+                    "echo": "#ffbd99",
+                    "phone": "#95dcbe",
+                    "clock": "#b3c6fb",
                 }[symbol],
             )
             item.setText("  " + name)
