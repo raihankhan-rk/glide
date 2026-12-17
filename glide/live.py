@@ -163,6 +163,7 @@ class Session:
         self.shown = 0.0
         self.speaker = Speaker()
         self.heard = self.said = ""
+        self.asked = False  # the user has spoken or typed in this turn
         self.fresh = True
 
     # ---- sending --------------------------------------------------------------------------
@@ -183,6 +184,7 @@ class Session:
             self.look(True)
         finally:
             desktop.release()
+        self.asked = True
         return self.send({"realtimeInput": {"text": prompt}})
 
     def look(self, force=False):
@@ -315,6 +317,9 @@ class Session:
         try:
             if call.get("name") != "act":
                 raise Problem("Unknown tool.")
+            if not self.asked:
+                # Something on screen must not be able to start work on its own.
+                raise Problem("The user has not asked for anything. Wait for them to speak.")
             lines = script((call.get("args") or {}).get("commands", ""))
         except Problem as exc:
             self.send(
@@ -341,11 +346,14 @@ class Session:
             if self.fresh:
                 self.heard, self.fresh = "", False
             self.heard += heard
+            self.asked = True
             self.emit("heard", self.heard.strip())
         said = (content.get("outputTranscription") or {}).get("text")
         if said:
             self.said += said
             self.emit("said", self.said.strip())
+        if content.get("turnComplete"):
+            self.asked = False
         if content.get("turnComplete") or content.get("interrupted"):
             self.said, self.fresh = "", True
 
@@ -387,6 +395,8 @@ class Session:
                     # Glide's own voice reaches the microphone; only a clearly louder one cuts in.
                     if self.speaker.active() and level < 0.05:
                         samples = np.zeros_like(samples)
+                    elif level > 0.02:
+                        self.asked = True  # the transcript can trail the model's first step
                     data = base64.b64encode(pcm(samples, rate)).decode()
                     self.send(
                         {
