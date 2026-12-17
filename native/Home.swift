@@ -25,122 +25,161 @@ extension Color {
         )
     }
 
-    fileprivate static let ink = Color(0x292639)
-    fileprivate static let muted = Color(0x706c80)
-    fileprivate static let iris = Color(0x654dae)
-    fileprivate static let rule = Color(0xe9e6ed)
+    fileprivate static let ink = Color(0xf9f5f4)
+    fileprivate static let muted = Color(0xbcb6c5)
+    fileprivate static let peach = Color(0xffbd99)
+    fileprivate static let lilac = Color(0xd4befc)
+    fileprivate static let seafoam = Color(0x95dcbe)
+    fileprivate static let rule = Color.white.opacity(0.08)
 }
 
-/// The ridge lines live in a 600 × 126 artboard. Keep the sun circular as the window grows.
-private struct Morning: View {
+/// Keep the desktop pattern and flight trail separate from the animated face.
+private struct Sky: View {
     var body: some View {
         Canvas { context, size in
-            let bounds = CGRect(origin: .zero, size: size)
-            let sky = Path(bounds)
+            let center = size.width / 2
+            let bounds = Path(CGRect(origin: .zero, size: size))
             context.fill(
-                sky,
-                with: .linearGradient(
-                    Gradient(colors: [Color(0xc4c6ef), Color(0xf4dfed), Color(0xffe6cf)]),
-                    startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height * 0.73)
-                ))
-            let sun = CGPoint(x: size.width * 0.78, y: size.height * 0.46)
-            context.fill(
-                sky,
+                bounds,
                 with: .radialGradient(
-                    Gradient(colors: [
-                        Color(0xffcb92), Color(0xffdec2).opacity(0.85), Color(0xffdec2).opacity(0.001),
-                    ]),
-                    center: sun, startRadius: 0, endRadius: 136
+                    Gradient(colors: [Color(0x594052), Color(0x332c40), Color(0x232129)]),
+                    center: CGPoint(x: center, y: 34), startRadius: 0, endRadius: 246
                 ))
-            let disk = CGRect(x: sun.x - 23, y: sun.y - 23, width: 46, height: 46)
-            context.fill(
-                Path(ellipseIn: disk),
-                with: .linearGradient(
-                    Gradient(colors: [Color(0xfff5d6), Color(0xffcb99)]),
-                    startPoint: disk.origin, endPoint: CGPoint(x: sun.x, y: disk.maxY)
-                ))
+            var dots = Path()
+            for y in stride(from: CGFloat(10), to: size.height, by: 16) {
+                for x in stride(from: center.truncatingRemainder(dividingBy: 16), to: size.width, by: 16) {
+                    dots.addEllipse(in: CGRect(x: x, y: y, width: 1.6, height: 1.6))
+                }
+            }
+            context.fill(dots, with: .color(Color.lilac.opacity(0.16)))
 
-            context.scaleBy(x: size.width / 600, y: size.height / 126)
-            for (x, y, w) in [(424.0, 57.0, 44.0), (441, 61, 31), (496, 48, 57), (523, 44, 19)] {
-                let wisp = CGRect(x: x, y: y, width: w, height: 1.4)
-                context.fill(Path(ellipseIn: wisp), with: .color(Color(0xfff6e3).opacity(0.65)))
-            }
-            func ridge(_ start: CGFloat, _ top: UInt32, _ base: UInt32, draw: (inout Path) -> Void) {
-                var path = Path()
-                path.move(to: CGPoint(x: 0, y: start))
-                draw(&path)
-                path.addLine(to: CGPoint(x: 600, y: 126))
-                path.addLine(to: CGPoint(x: 0, y: 126))
-                path.closeSubpath()
-                context.fill(
-                    path,
-                    with: .linearGradient(
-                        Gradient(colors: [Color(top), Color(base)]),
-                        startPoint: CGPoint(x: 0, y: path.boundingRect.minY),
-                        endPoint: CGPoint(x: 0, y: 126)
-                    ))
-            }
-            ridge(104, 0xc5b9e2, 0xffdfd6) { path in
-                path.addCurve(
-                    to: CGPoint(x: 332, y: 54), control1: CGPoint(x: 175, y: 112),
-                    control2: CGPoint(x: 285, y: 43))
-                path.addCurve(
-                    to: CGPoint(x: 491, y: 72), control1: CGPoint(x: 401, y: 68),
-                    control2: CGPoint(x: 427, y: 85))
-                path.addCurve(
-                    to: CGPoint(x: 600, y: 45), control1: CGPoint(x: 535, y: 64),
-                    control2: CGPoint(x: 558, y: 42))
-            }
-            ridge(113, 0xada9dc, 0xf3e4ee) { path in
-                path.addCurve(
-                    to: CGPoint(x: 295, y: 67), control1: CGPoint(x: 149, y: 122),
-                    control2: CGPoint(x: 196, y: 33))
-                path.addCurve(
-                    to: CGPoint(x: 600, y: 65), control1: CGPoint(x: 445, y: 114),
-                    control2: CGPoint(x: 520, y: 65))
-            }
-            ridge(144, 0x9291cf, 0xe0d5f3) { path in
-                path.addCurve(
-                    to: CGPoint(x: 381, y: 85), control1: CGPoint(x: 276, y: 117),
-                    control2: CGPoint(x: 333, y: 78))
-                path.addCurve(
-                    to: CGPoint(x: 600, y: 47), control1: CGPoint(x: 498, y: 102),
-                    control2: CGPoint(x: 513, y: 54))
-            }
-            ridge(119, 0x8986c6, 0xc2b9e7) { path in
-                path.addCurve(
-                    to: CGPoint(x: 331, y: 101), control1: CGPoint(x: 181, y: 137),
-                    control2: CGPoint(x: 211, y: 61))
-                path.addCurve(
-                    to: CGPoint(x: 600, y: 84), control1: CGPoint(x: 457, y: 145),
-                    control2: CGPoint(x: 529, y: 77))
-            }
-            ridge(139, 0x716db2, 0x9e94d3) { path in
-                path.addCurve(
-                    to: CGPoint(x: 600, y: 83), control1: CGPoint(x: 404, y: 105),
-                    control2: CGPoint(x: 477, y: 155))
-            }
-            for (x, y, span) in [(375.0, 35.0, 5.0), (394, 29, 7), (413, 39, 4)] {
-                var bird = Path()
-                bird.move(to: CGPoint(x: x - span, y: y - 1))
-                bird.addQuadCurve(to: CGPoint(x: x, y: y + 2), control: CGPoint(x: x - 2, y: y - 1))
-                bird.addQuadCurve(to: CGPoint(x: x + span, y: y - 3), control: CGPoint(x: x + 1, y: y - 2))
-                context.stroke(
-                    bird, with: .color(Color(0x645d89)), style: StrokeStyle(lineWidth: 1.1, lineCap: .round))
-            }
-            let haze = Color(0xf2effb)
-            context.fill(
-                Path(CGRect(x: 0, y: 0, width: 600, height: 126)),
-                with: .linearGradient(
-                    Gradient(stops: [
-                        .init(color: haze, location: 0),
-                        .init(color: haze.opacity(0.92), location: 0.4),
-                        .init(color: haze.opacity(0.001), location: 1),
-                    ]),
-                    startPoint: .zero, endPoint: CGPoint(x: 400, y: 0)
-                ))
+            context.translateBy(x: center, y: 0)
+            var trail = Path()
+            trail.move(to: CGPoint(x: -center, y: 112))
+            trail.addCurve(
+                to: CGPoint(x: -134, y: 70), control1: CGPoint(x: -200, y: 110),
+                control2: CGPoint(x: -151, y: 39))
+            trail.addCurve(
+                to: CGPoint(x: -166, y: 78), control1: CGPoint(x: -116, y: 102),
+                control2: CGPoint(x: -179, y: 100))
+            trail.addCurve(
+                to: CGPoint(x: -32, y: 47), control1: CGPoint(x: -143, y: 39),
+                control2: CGPoint(x: -92, y: 93))
+            context.stroke(
+                trail, with: .color(Color.lilac.opacity(0.48)),
+                style: StrokeStyle(lineWidth: 1.4, lineCap: .round, dash: [3, 5]))
         }
         .accessibilityHidden(true)
+    }
+}
+
+private struct Glider: View {
+    let paused: Bool
+    let live: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var blinking = false
+    @State private var hovering = false
+
+    /// A folded wing, drawn on a 120 × 72 point artboard.
+    private var wings: some View {
+        ZStack {
+            Path { path in
+                path.move(to: CGPoint(x: 5, y: 19))
+                path.addLine(to: CGPoint(x: 115, y: 19))
+                path.addQuadCurve(to: CGPoint(x: 87, y: 61), control: CGPoint(x: 87, y: 46))
+                path.addQuadCurve(to: CGPoint(x: 33, y: 61), control: CGPoint(x: 60, y: 41))
+                path.addQuadCurve(to: CGPoint(x: 5, y: 19), control: CGPoint(x: 33, y: 46))
+            }
+            .fill(LinearGradient(colors: [.lilac, Color(0x9871c2)], startPoint: .top, endPoint: .bottom))
+            Path { path in
+                path.move(to: CGPoint(x: 60, y: 8))
+                path.addCurve(
+                    to: CGPoint(x: 7, y: 14), control1: CGPoint(x: 38, y: 8),
+                    control2: CGPoint(x: 34, y: 22))
+                path.addQuadCurve(to: CGPoint(x: 4, y: 22), control: CGPoint(x: -2, y: 11))
+                path.addCurve(
+                    to: CGPoint(x: 60, y: 64), control1: CGPoint(x: 21, y: 47),
+                    control2: CGPoint(x: 36, y: 64))
+                path.addCurve(
+                    to: CGPoint(x: 116, y: 22), control1: CGPoint(x: 84, y: 64),
+                    control2: CGPoint(x: 99, y: 47))
+                path.addQuadCurve(to: CGPoint(x: 113, y: 14), control: CGPoint(x: 122, y: 11))
+                path.addCurve(
+                    to: CGPoint(x: 60, y: 8), control1: CGPoint(x: 86, y: 22),
+                    control2: CGPoint(x: 82, y: 8))
+            }
+            .fill(
+                LinearGradient(
+                    colors: [Color(0xfff8e7), Color(0xffd6b6), .peach],
+                    startPoint: .top, endPoint: .bottom))
+        }
+        .shadow(color: .black.opacity(0.22), radius: 5, y: 5)
+    }
+
+    private var face: some View {
+        ZStack {
+            ForEach([-1, 1], id: \.self) { side in
+                Ellipse()
+                    .fill(Color(0xff927e).opacity(0.74))
+                    .frame(width: 10, height: 5)
+                    .offset(x: CGFloat(side) * 21, y: 7)
+                Capsule()
+                    .frame(width: 7, height: 14)
+                    .scaleEffect(x: 1, y: paused || blinking ? 0.18 : 1)
+                    .offset(x: CGFloat(side) * 13, y: -1)
+            }
+            if live && !paused {
+                Ellipse().frame(width: 6, height: 8).offset(y: 6)
+            } else {
+                Path { mouth in
+                    mouth.move(to: CGPoint(x: 56, y: 41))
+                    mouth.addQuadCurve(
+                        to: CGPoint(x: 64, y: 41), control: CGPoint(x: 60, y: paused ? 41 : 47))
+                }
+                .stroke(style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+            }
+        }
+        .foregroundStyle(Color(0x352435))
+    }
+
+    var body: some View {
+        ZStack {
+            wings
+            face
+                .offset(y: hovering && !paused ? -3 : 0)
+            Image(systemName: paused ? "zzz" : "sparkle")
+                .font(.system(size: 17, weight: .bold))
+                .foregroundStyle(Color.lilac)
+                .offset(x: 77, y: -13)
+            if !paused {
+                Image(systemName: "sparkle")
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.peach)
+                    .offset(x: 90, y: 4)
+            }
+        }
+        .frame(width: 120, height: 72)
+        .rotationEffect(.degrees(paused ? 6 : hovering ? 4 : -6))
+        .offset(y: hovering && !paused ? -4 : 0)
+        .animation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.6), value: hovering)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .accessibilityHidden(true)
+        .task(id: reduceMotion) {
+            blinking = false
+            guard !paused, !reduceMotion else { return }
+            // Wake only for a blink, never on every frame while Home is idle.
+            while !Task.isCancelled {
+                do {
+                    try await Task.sleep(nanoseconds: 4_800_000_000)
+                    withAnimation(.easeIn(duration: 0.08)) { blinking = true }
+                    try await Task.sleep(nanoseconds: 120_000_000)
+                    withAnimation(.easeOut(duration: 0.1)) { blinking = false }
+                } catch {
+                    return
+                }
+            }
+        }
     }
 }
 
@@ -148,48 +187,102 @@ private struct Home: View {
     let state: Snapshot
     let send: (String) -> Void
 
-    private var banner: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(state.paused ? "Glide is paused" : state.live ? "Live voice is on" : "Glide is running")
-                .font(.system(size: 21, weight: .semibold, design: .rounded))
-            Text(
-                state.paused
-                    ? "Resume to use Glide again."
-                    : state.live ? "Audio and screenshots go to Google." : "Press ⌃ ⌥ Space to talk."
-            )
-            .foregroundStyle(Color(0x585369))
-            .fixedSize(horizontal: false, vertical: true)
+    private var status: some View {
+        HStack(spacing: 7) {
+            Circle()
+                .fill(state.paused ? Color.muted : state.live ? Color.peach : Color.seafoam)
+                .frame(width: 7, height: 7)
+            Text(state.paused ? "Paused" : state.live ? "Live voice" : "Running")
+                .font(.system(size: 12, weight: .medium))
+            Spacer()
             Button {
                 send(state.paused ? "resume" : "pause")
             } label: {
-                Label(
-                    state.paused ? "Resume" : "Pause", systemImage: state.paused ? "play.fill" : "pause.fill"
-                )
-                .font(.system(size: 12, weight: .medium))
-                .padding(.horizontal, 12)
-                .frame(height: 27)
-                .background(.white.opacity(0.83), in: Capsule())
+                Label(state.paused ? "Resume" : "Pause", systemImage: state.paused ? "play.fill" : "pause.fill")
+                    .font(.system(size: 12, weight: .medium))
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+                    .overlay(Capsule().strokeBorder(Color.rule))
             }
             .buttonStyle(.plain)
-            .padding(.top, 7)
         }
-        .padding(.leading, 21)
-        .padding(.vertical, 15)
-        .frame(maxWidth: .infinity, minHeight: 126, alignment: .leading)
-        .background(Morning())
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.leading, 19)
+        .padding(.trailing, 14)
+        .padding(.top, 13)
+    }
+
+    private func action(
+        _ title: String, icon: String, keys: String, tint: Color, perform: @escaping () -> Void
+    ) -> some View {
+        Button(action: perform) {
+            HStack(spacing: 7) {
+                Image(systemName: icon)
+                Text(title)
+                Text(keys)
+                    .font(.system(size: 11, weight: .medium))
+                    .padding(.horizontal, 6)
+                    .frame(height: 20)
+                    .background(Color.black.opacity(0.09), in: RoundedRectangle(cornerRadius: 5))
+                    .accessibilityHidden(true)
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(Color(0x2d2131))
+            .padding(.horizontal, 16)
+            .frame(height: 38)
+            .background(
+                LinearGradient(colors: [tint, tint.opacity(0.88)], startPoint: .top, endPoint: .bottom),
+                in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.3)))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var banner: some View {
+        VStack(spacing: 0) {
+            Glider(paused: state.paused, live: state.live)
+            if state.paused {
+                Text("Glide is paused")
+            } else if state.live {
+                Text("I’m listening.")
+                Text("Audio and screenshots go to Google.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Color.ink)
+                    .padding(.top, 3)
+            } else {
+                Text("Hey, I’m ") + Text("Glide.").foregroundColor(.peach)
+            }
+            HStack(spacing: 10) {
+                action(
+                    state.live ? "Stop" : "Talk", icon: state.live ? "stop.fill" : "waveform",
+                    keys: "⌃ ⌥ Space", tint: .peach
+                ) { send("talk") }
+                .help("Control + Option + Space")
+                action("Type", icon: "keyboard", keys: "⌃ ⌥ ⇧ Space", tint: .lilac) { send("type") }
+                    .help("Control + Option + Shift + Space")
+            }
+            .padding(.top, 14)
+        }
+        .font(.system(size: 26, weight: .semibold, design: .rounded))
+        .padding(.top, 12)
+        .padding(.bottom, 19)
+        .frame(maxWidth: .infinity)
+        .overlay(alignment: .top) { status }
+        .background(Sky())
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.rule))
     }
 
     private func row(_ check: Snapshot.Check) -> some View {
         let issue = check.state == "bad"
         let ready = check.state == "good"
-        return HStack(spacing: 11) {
+        return HStack(spacing: 10) {
             Image(
                 systemName: issue
                     ? "exclamationmark.triangle.fill" : ready ? "checkmark.circle.fill" : "minus.circle"
             )
             .font(.system(size: 15))
-            .foregroundStyle(issue ? Color(0xbb681e) : ready ? Color(0x39826e) : Color(0xa39fb0))
+            .foregroundStyle(issue ? Color.peach : ready ? Color.seafoam : Color.muted)
             .frame(width: 18)
             .accessibilityLabel(issue ? "Needs attention" : ready ? "Ready" : "Off")
             Text(check.name)
@@ -206,19 +299,20 @@ private struct Home: View {
                 } label: {
                     Text(check.fix)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(issue ? .white : Color.iris)
+                        .foregroundStyle(issue ? Color(0x30212c) : Color.lilac)
                         .padding(.horizontal, 11)
-                        .frame(minHeight: 26)
+                        .frame(minHeight: 25)
                         .background(
-                            issue ? Color.iris : Color(0xf2effa), in: RoundedRectangle(cornerRadius: 8))
+                            issue ? Color.peach : Color.lilac.opacity(0.1),
+                            in: RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
                 .fixedSize()
                 .accessibilityLabel("\(check.fix) \(check.name)")
             }
         }
-        .padding(.vertical, 7)
-        .frame(minHeight: 43)
+        .padding(.vertical, 6)
+        .frame(minHeight: 37)
     }
 
     var body: some View {
@@ -226,45 +320,46 @@ private struct Home: View {
             VStack(alignment: .leading, spacing: 0) {
                 banner
                 HStack {
-                    Text(state.summary).fontWeight(.semibold)
+                    Text(state.summary)
+                        .font(.system(size: 14, weight: .semibold))
                     Spacer()
                     Button {
                         send("recheck")
                     } label: {
                         Label("Check again", systemImage: "arrow.clockwise")
-                            .foregroundStyle(Color.iris)
+                            .foregroundStyle(Color.lilac)
                     }
                     .buttonStyle(.plain)
                     .disabled(state.checks == nil)
                 }
                 .padding(.horizontal, 3)
-                .frame(height: 47)
+                .frame(minHeight: 45)
                 if let checks = state.checks {
                     VStack(spacing: 0) {
                         ForEach(checks, id: \.name) { check in
                             if check.name != checks.first?.name {
-                                Color.rule.frame(height: 1).padding(.leading, 29)
+                                Color.rule.frame(height: 1).padding(.leading, 28)
                             }
                             row(check)
                         }
                     }
-                    .padding(.horizontal, 15)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 15))
+                    .padding(.horizontal, 14)
+                    .background(Color(0x212026), in: RoundedRectangle(cornerRadius: 15))
                     .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(Color.rule))
                 }
                 Text("Closing this window leaves Glide running.")
                     .font(.system(size: 12))
                     .foregroundStyle(Color.muted)
                     .padding(.leading, 3)
-                    .padding(.vertical, 13)
+                    .padding(.vertical, 10)
             }
             .padding(.horizontal, 3)
             .padding(.top, 4)
         }
-        .background(Color(0xfcfbfa))
+        .background(Color(0x18171c))
         .foregroundStyle(Color.ink)
         .font(.system(size: 13))
-        .environment(\.colorScheme, .light)
+        .environment(\.colorScheme, .dark)
     }
 }
 
