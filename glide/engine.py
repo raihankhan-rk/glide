@@ -30,6 +30,8 @@ class Settings:
     confirm: str = "risky"
     rules: str = ""
     wake: bool = False
+    live: bool = False
+    live_model: str = "gemini-live-1"
 
 
 @dataclass

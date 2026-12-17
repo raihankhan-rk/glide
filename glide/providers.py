@@ -9,6 +9,7 @@ from queue import Empty, Queue
 import secrets
 import sys
 from threading import Thread
+from time import perf_counter
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import cv2
@@ -48,6 +49,8 @@ PROVIDERS = {
     },
 }
 SERVICE = "Glide"
+# Where each key may come from in the environment. Gemini is only used for live voice.
+KEYS = {**{name: info["env"] for name, info in PROVIDERS.items()}, "gemini": "GEMINI_API_KEY"}
 
 SYSTEM = """You operate the user's computer for them. You get their request and one screenshot.
 Reply with commands only, one per line. Each line runs the instant you finish writing it, so
@@ -87,7 +90,7 @@ def base_url(settings):
 
 def key(provider):
     """Environment first so nothing needs storing for a quick try; otherwise the OS keychain."""
-    name = PROVIDERS[provider]["env"]
+    name = KEYS[provider]
     if name and os.environ.get(name):
         return os.environ[name]
     try:
@@ -107,7 +110,7 @@ def store_key(provider, value):
         elif keyring.get_password(SERVICE, provider):
             keyring.delete_password(SERVICE, provider)
     except Exception as exc:
-        name = PROVIDERS[provider]["env"]
+        name = KEYS[provider]
         raise Problem(f"No system keychain here. Set {name} in the environment instead.") from exc
 
 
@@ -215,6 +218,21 @@ def warm(settings):
         client(base).get(base + "/models", timeout=4, headers=headers(settings))
     except (Problem, httpx.HTTPError):
         pass
+
+
+def reach(settings):
+    """Milliseconds the provider took to answer with this key."""
+    base = base_url(settings)
+    # OpenRouter lists models for anyone; its key endpoint is the one that checks the key.
+    path = "/key" if settings.provider == "openrouter" else "/models"
+    started = perf_counter()
+    try:
+        response = client(base).get(base + path, timeout=6, headers=headers(settings))
+    except httpx.HTTPError:
+        raise Problem("not reachable") from None
+    if response.status_code in (401, 403):
+        raise Problem("the key was not accepted")
+    return (perf_counter() - started) * 1000
 
 
 def headers(settings):

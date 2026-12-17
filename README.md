@@ -6,7 +6,8 @@ touch the mouse. It is an independent open-source project inspired by OpenAI's S
 not affiliated with OpenAI.
 
 It lives in a small pill under the notch. Press **Control + Option + Space**, tap the **right
-Option** key to talk, or say **"Hey Glide"**.
+Option** key to talk, or say **"Hey Glide"**. With [live voice](#live-voice) on, it hears you and
+watches the screen continuously, talks back, and can be interrupted mid-sentence.
 
 > Developer preview. Built and tested on Linux and run on a macOS virtual machine; the Windows path
 > is written but has not been run yet. See [Status](#status).
@@ -22,7 +23,10 @@ uv run --locked --no-dev python launch.py
 or double-click `Start Glide.command` (macOS) or `Start Glide.cmd` (Windows). On macOS, allow
 Screen Recording and Accessibility when asked, then reopen Glide.
 
-The first launch opens Settings so you can pick a model.
+The first launch opens Glide Home so you can pick a model. Home shows what is working and what
+is not (screen and input permissions, shortcuts, the model, the microphone, live voice, calls),
+each line tried for real when the window opens, with a button to fix it. Pause, Resume and Quit
+are there too. Closing the window leaves Glide running.
 
 ## Models
 
@@ -88,6 +92,25 @@ appears at a time; those are comparable to `reflex`, not to `burst`.
 - **Echo**: teach a routine once and replay it by name. Echo finds each target again after
   windows move, and asks for fresh text each time instead of saving what you typed.
 
+### Live voice
+
+In Settings > Voice, paste a [Gemini API key](https://aistudio.google.com/apikey) and turn on
+"Use Gemini Live when I talk". Tapping the right Option key (or saying "Hey Glide") then opens
+one connection to Google's [Live API](https://ai.google.dev/gemini-api/docs/live-api) that stays
+open while you talk:
+
+- your microphone streams in 20 ms pieces and the screen is sent whenever it changes, so the
+  model already has both when you stop speaking and nothing is uploaded at that point,
+- it answers out loud, and talking over it cuts it off,
+- when it wants something done it sends Glide's own commands, many per call. They are checked
+  against the screenshot it was looking at and wait for your approval exactly as any other
+  model's do; it cannot approve for itself,
+- typing in the pill during a session joins the same conversation.
+
+While a session is open your microphone audio and screenshots go to Google. It ends when you
+tap the key again, press Esc twice, or after 45 seconds of quiet. The wake phrase is still
+recognised on your computer, so nothing is sent until you say it.
+
 ### Call Glide
 
 Use your computer from your phone. In Settings > Call, turn calls on and scan the code with the
@@ -150,6 +173,7 @@ on the pill, moving the mouse stops the run, and no tool can approve for you.
 - `open` only launches apps on a short allowlist.
 - Custom endpoints must be https, or http on this computer.
 
+- Live voice dials Google only; a test address is refused unless it is on this computer.
 - A paired phone can see the screen and ask Glide to act, exactly as someone at the keyboard
   can. In "From anywhere" mode the screen and audio pass through Cloudflare's network.
 
@@ -159,7 +183,9 @@ A model can still click the wrong thing. Watch it, especially before anything is
 
 | Area | State |
 | --- | --- |
-| Engine, providers, benchmark, 47 tests | Run on Linux and macOS |
+| Engine, providers, benchmark, 50 tests | Run on Linux; the first 45 also on macOS |
+| Live voice | Run on Linux against a local stand-in that speaks Google's documented messages: 32 clicks in 4 calls, 1.06 s after a typed request, 0 misses. Not run against Google, with a microphone or speaker, or on macOS. |
+| Glide Home | Run on Linux. macOS permission lines not run. |
 | Pill, bubbles, settings, drawing layer | Run on Linux under a virtual display |
 | OpenRouter sign-in | Flow tested against a local stand-in, not against openrouter.ai |
 | Claude and OpenRouter requests | Request format follows their docs; not run with a real key |
@@ -169,7 +195,7 @@ A model can still click the wrong thing. Watch it, especially before anything is
 | MCP server | Run on Linux with a scripted client: 8 clicks plus the follow-up screenshot in 225 ms. Not run with a real coding agent or on macOS. |
 | Windows | Written, not run |
 | Wake phrase | Works on synthetic voices in testing; not tried with a live microphone |
-| Skydive's separate cursor and speaking mid-sentence | Not implemented. Glide moves your pointer and acts when you pause. |
+| Skydive's separate cursor | Not implemented. Glide moves your pointer. |
 
 ## Develop
 

@@ -23,6 +23,11 @@ QToolTip { color:#1d1d1f; background:#ffffff; padding:5px; border:1px solid #d2d
 QLabel#small, QLabel#hint {font-size:12px;color:#6e6e73;}
 QLabel#hint {font-size:13px;}
 QLabel#heading {font-size:13px;font-weight:600;color:#6e6e73;}
+QLabel#title {font-size:21px;font-weight:600;}
+QLabel#name {font-weight:500;}
+QLabel#good-dot {color:#1a8f4c;font-size:15px;}
+QLabel#bad-dot {color:#c9302c;font-size:15px;}
+QLabel#off-dot {color:#c7c7cc;font-size:15px;}
 QLabel#error {color:#c9302c;}
 QLabel#good {color:#1a8f4c;font-size:13px;}
 QLabel#bubble {font-size:14px;color:#1d1d1f;}
@@ -76,6 +81,12 @@ def row(*items, spacing=6):
         else:
             layout.addWidget(item)
     return layout
+
+
+def row_widget(*items, spacing=6):
+    widget = QWidget()
+    widget.setLayout(row(*items, spacing=spacing))
+    return widget
 
 
 def stack(parent, sides=0, top=0, gap=10):
@@ -323,7 +334,7 @@ class Window(QWidget):
         super().__init__(None, Qt.Window)
         self.setObjectName("window")
         self.setWindowTitle("Glide")
-        self.resize(560, 640)
+        self.resize(600, 680)
         self.controller = controller
         self.tabs = QTabWidget()
         self.tabs.setDocumentMode(True)

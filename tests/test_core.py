@@ -452,6 +452,7 @@ def test_settings_button_opens_the_window(monkeypatch):
     monkeypatch.setattr(providers, "ready", lambda s: True)
     monkeypatch.setattr(providers, "local_models", lambda: ())
     monkeypatch.setattr(app, "read_settings", Settings)
+    monkeypatch.setattr(app.health, "survey", lambda *a: [])
     qt = QApplication.instance() or QApplication([])
     controller = app.Controller()
     controller.window.hide()
@@ -671,3 +672,145 @@ def test_agent_commands_are_reviewed_like_a_models():
 
     run = Run(Device(), Settings(guide=True), notify)
     assert "shown, not run" in run.execute("", script=["key enter", "circle 5 5 here"])
+
+
+class Wire:
+    """A stand-in for the live connection: plays back what the service would send."""
+
+    def __init__(self, messages):
+        self.messages, self.sent, self.closed = messages, [], False
+
+    def __iter__(self):
+        return (json.dumps(m) for m in self.messages)
+
+    def send(self, text):
+        self.sent.append(json.loads(text))
+
+    def close(self):
+        self.closed = True
+
+
+def test_live_session_plays_the_documented_protocol(monkeypatch):
+    from glide import live
+
+    monkeypatch.setattr(desktop, "capture", screen)
+    config = live.setup("", "use Safari")["setup"]
+    assert config["model"] == "models/gemini-live-1"
+    assert config["tools"][0]["functionDeclarations"][0]["name"] == "act"
+    assert "use Safari" in config["systemInstruction"]["parts"][0]["text"]
+    assert live.setup("m", handle="h")["setup"]["sessionResumption"] == {"handle": "h"}
+    # The key rides in the address, so a test endpoint has to be this computer.
+    with pytest.raises(Problem):
+        live.endpoint("wss://example.com/live")
+    assert live.endpoint("ws://127.0.0.1:9/x") == "ws://127.0.0.1:9/x"
+    assert len(live.pcm(np.zeros(960, np.float32), 48000)) == 640
+
+    wire = Wire(
+        [
+            {"setupComplete": {}},
+            {"serverContent": {"inputTranscription": {"text": "open "}}},
+            {"serverContent": {"inputTranscription": {"text": "mail"}}},
+            {
+                "toolCall": {
+                    "functionCalls": [{"id": "a", "name": "act", "args": {"commands": "x"}}]
+                }
+            },
+            {
+                "toolCall": {
+                    "functionCalls": [
+                        {
+                            "id": "b",
+                            "name": "act",
+                            "args": {"commands": "click 5 5 Mail\nkey enter"},
+                        }
+                    ]
+                }
+            },
+            {"toolCallCancellation": {"ids": ["b"]}},
+            {"serverContent": {"outputTranscription": {"text": "Done."}, "turnComplete": True}},
+        ]
+    )
+    events = []
+    session = live.Session(
+        "k", "", "", lambda *e: events.append(e), sound=False, dial=lambda u: wire
+    )
+    session.run()
+    kinds = [kind for kind, _ in events]
+    assert kinds[0] == "ready" and kinds[-2:] == ["error", "closed"] and wire.closed
+    assert ("heard", "open mail") in events and ("said", "Done.") in events
+    assert ("cancel", ["b"]) in events
+    ident, lines, _ = next(value for kind, value in events if kind == "act")
+    assert (ident, lines) == ("b", ["click 5 5 Mail", "key enter"])
+    assert "setup" in wire.sent[0]
+    # A command outside the fixed set is refused to the model and never reaches the desktop.
+    refused = next(m["toolResponse"] for m in wire.sent if "toolResponse" in m)
+    assert refused["functionResponses"][0]["id"] == "a"
+    assert "error" in refused["functionResponses"][0]["response"]
+
+    session.socket = wire
+    session.stop.clear()
+    session.answer("b", "Ran 2 commands", False)
+    assert "video" in wire.sent[-2]["realtimeInput"]
+    assert wire.sent[-1]["toolResponse"]["functionResponses"][0]["response"] == {
+        "result": "Ran 2 commands"
+    }
+
+
+def test_health_reports_what_works_and_what_does_not(monkeypatch):
+    from glide import health
+
+    monkeypatch.setattr(desktop, "capture", screen)
+    monkeypatch.setattr(health, "microphone", lambda: "")
+    monkeypatch.setattr(voice, "available", lambda: False)
+    monkeypatch.setattr(providers, "key", lambda provider: "")
+    checks = {c.name: c for c in health.survey(Settings(live=True), False, "off", probe=False)}
+    assert checks["Screen Recording"].state == "good"
+    assert [checks[n].state for n in ("Shortcuts", "Model", "Microphone", "Live voice")] == [
+        "bad"
+    ] * 4
+    assert checks["Model"].go == "model" and checks["Call Glide"].state == "off"
+    assert health.summary(checks.values()) == "4 things need attention."
+
+    monkeypatch.setattr(health, "microphone", lambda: "Built-in")
+    monkeypatch.setattr(providers, "key", lambda provider: "secret-key")
+    checks = health.survey(Settings(live=True), True, "phone", probe=False)
+    assert all(c.state != "bad" for c in checks)
+    assert health.summary(checks) == "Everything Glide needs is working."
+    assert not any("secret-key" in c.detail for c in checks)
+
+
+def test_home_pauses_glide_and_live_voice_runs_through_review(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+
+    from glide import app
+
+    monkeypatch.setattr(desktop, "shortcuts", lambda *a: None)
+    monkeypatch.setattr(desktop, "pin", lambda *a: None)
+    monkeypatch.setattr(providers, "ready", lambda s: True)
+    monkeypatch.setattr(providers, "local_models", lambda: ())
+    monkeypatch.setattr(app, "read_settings", Settings)
+    monkeypatch.setattr(app.health, "survey", lambda *a: [])
+    monkeypatch.setattr(app, "background", lambda fn, *args: None)
+    qt = QApplication.instance() or QApplication([])
+    controller = app.Controller()
+    controller.window.hide()
+    controller.pause()
+    assert controller.paused and not controller.bar.isVisible()
+    controller.summon()
+    assert not controller.paused and controller.bar.isVisible()
+
+    typed, served = [], []
+    session = SimpleNamespace(text=typed.append, close=lambda: typed.append("closed"))
+    controller.stream = session
+    monkeypatch.setattr(app, "background", lambda fn, *args: fn(*args) if args else None)
+    controller.ask("open mail")
+    assert typed == ["open mail"] and controller.task is None
+    # What the live model asks for becomes an agent job: reviewed, never run directly.
+    monkeypatch.setattr(controller, "serve", served.append)
+    controller.on_live(session, "act", ("id", ["click 1 1 Send"], None))
+    assert served[0].script == ["click 1 1 Send"] and served[0].ident == "id"
+    controller.on_live(session, "error", "Gemini did not accept the key.")
+    assert controller.stream is None and typed[-1] == "closed"
+    assert "key" in controller.bar.text.text()
+    controller.bar.hide()
+    qt.processEvents()
