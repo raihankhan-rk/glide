@@ -548,3 +548,22 @@ def test_phone_approval_only_counts_for_the_step_it_showed(monkeypatch):
     controller.call = None
     controller.bar.hide()
     qt.processEvents()
+
+
+def test_call_server_frees_the_slot_when_a_worker_cannot_start(monkeypatch):
+    from socketserver import ThreadingMixIn
+
+    from glide import call as calls
+
+    def fail(self, request, client):
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(ThreadingMixIn, "process_request", fail)
+    server = calls.Server(("127.0.0.1", 0), None)
+    try:
+        for _ in range(60):
+            with pytest.raises(RuntimeError):
+                server.process_request(None, None)
+        assert server.room.acquire(blocking=False)
+    finally:
+        server.server_close()

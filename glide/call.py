@@ -91,10 +91,14 @@ class Server(ThreadingHTTPServer):
         self.room = BoundedSemaphore(48)
 
     def process_request(self, request, client):
-        if self.room.acquire(blocking=False):
+        if not self.room.acquire(blocking=False):
+            return self.shutdown_request(request)
+        try:
             super().process_request(request, client)
-        else:
-            self.shutdown_request(request)
+        except BaseException:
+            # The worker never started, so it will not give the slot back itself.
+            self.room.release()
+            raise
 
     def process_request_thread(self, request, client):
         try:
