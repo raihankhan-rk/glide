@@ -149,8 +149,11 @@ appears at a time; those are comparable to `reflex`, not to `burst`.
 The English pack uses Zipformer for partial speech, Silero for speech boundaries and
 Whisper Tiny English for the final words. **Upgrade** adds about 106 MB to the original
 pack. Glide verifies the downloads and runs all three models on your computer.
-On Mac, “Open Safari” and “Open YouTube” skip screen capture and model requests.
-YouTube opens in your default browser.
+On Mac, “Open YouTube in Safari” and “Open Safari and go to YouTube” send one
+request directly to macOS without a screenshot or a model call. This also works
+with Chrome and Firefox, and with GitHub, Google, Gmail and Wikipedia. “Open
+YouTube” uses your default browser. A request with more work, such as “Open
+Safari and find a cooking video on YouTube”, goes to the desktop model.
 
 ### Live voice
 

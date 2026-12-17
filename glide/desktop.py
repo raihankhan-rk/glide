@@ -17,7 +17,8 @@ from .actions import Action, APPS, POINTER, Problem
 
 
 def open_app(name):
-    target = APPS[name.lower()]
+    app, _, browser = name.lower().partition(" in ")
+    target = APPS[app]
     if sys.platform == "darwin":
         from AppKit import NSWorkspace
 
@@ -25,7 +26,10 @@ def open_app(name):
         if target.startswith("https://"):
             from Foundation import NSURL
 
-            if not workspace.openURL_(NSURL.URLWithString_(target)):
+            url = NSURL.URLWithString_(target)
+            if browser:
+                open_in_browser(workspace, url, browser)
+            elif not workspace.openURL_(url):
                 raise Problem("Could not open the site in your browser.")
             return
         path = workspace.absolutePathForAppBundleWithIdentifier_(target)
@@ -36,6 +40,28 @@ def open_app(name):
         from pathlib import Path
 
         subprocess.Popen([str(Path(os.environ["SystemRoot"]) / "System32" / target)])
+
+
+def open_in_browser(workspace, url, browser):
+    """Launch Services accepts the URL and browser together, even on cold start."""
+    from AppKit import NSWorkspaceOpenConfiguration
+
+    application = workspace.URLForApplicationWithBundleIdentifier_(APPS[browser])
+    if not application:
+        raise Problem(f"Could not find {browser.title()} on this Mac.")
+    finished = threading.Event()
+    opened = False
+
+    def completed(app, error):
+        nonlocal opened
+        opened = app is not None and error is None
+        finished.set()
+
+    workspace.openURLs_withApplicationAtURL_configuration_completionHandler_(
+        [url], application, NSWorkspaceOpenConfiguration.configuration(), completed
+    )
+    if not finished.wait(8) or not opened:
+        raise Problem(f"Could not confirm the site opened in {browser.title()}.")
 
 
 def foreground():

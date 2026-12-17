@@ -292,6 +292,43 @@ def test_mac_launches_skip_vision_for_exact_requests(monkeypatch):
     assert reflex("open https://example.org") is None
 
 
+def test_browser_and_site_are_one_local_operation(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    task, _, ran = simulate(monkeypatch)
+    monkeypatch.setattr(desktop, "capture", lambda: pytest.fail("unexpected screenshot"))
+    for prompt in (
+        "Open Safari and go to YouTube",
+        "Open YouTube in Safari",
+        "Open Safari and YouTube in it",
+        "Open Safari on YouTube in it",
+        "Open Safari, then open YouTube.",
+        "Please launch Safari and then visit youtube.com",
+        "Could you open You Tube on Safari for me?",
+        "YouTube in Safari",
+    ):
+        ran.clear()
+        task.execute(prompt)
+        assert ran == [Action("open", "youtube in safari")]
+        assert Action.line(ran[0].command()) == ran[0]
+        assert Action.parse(ran[0].data()) == ran[0]
+    assert reflex("open GitHub in Google Chrome") == Action("open", "github in chrome")
+    assert reflex("go to www.youtube.com") == Action("open", "youtube")
+    for prompt in (
+        "Open Safari and go to YouTube and play music",
+        "Open Safari and delete history",
+        "Open YouTube in Terminal",
+        "Open youtube.com.example.org in Safari",
+        "Open YouTube in Safari or Firefox",
+        "Open U2 in Safari",
+    ):
+        assert reflex(prompt) is None
+    for name in ("youtube in terminal", "notes in safari", "youtube in safari in chrome"):
+        with pytest.raises(Problem):
+            Action("open", name)
+
+
 def test_changed_target_discards_old_batch_and_replans_once(monkeypatch):
     plan = ["click 575 310 Continue", "key enter"]
     task, _, ran = simulate(monkeypatch, script=[plan, ["click 300 310 Continue", "done ok"]])

@@ -8,8 +8,16 @@ POINTER = ("click", "double_click", "right_click", "move", "drag", "chase")
 MARKS = ("circle", "arrow", "box", "label")
 PAIRS = ("drag", "arrow", "box")
 KINDS = (*POINTER, *MARKS, "type", "key", "scroll", "wait", "ask", "done", "say", "open")
-MAC_APPS = {
+SITES = {
     "youtube": "https://www.youtube.com/",
+    "github": "https://github.com/",
+    "google": "https://www.google.com/",
+    "gmail": "https://mail.google.com/",
+    "wikipedia": "https://www.wikipedia.org/",
+}
+BROWSERS = ("safari", "chrome", "firefox")
+MAC_APPS = {
+    **SITES,
     "safari": "com.apple.Safari",
     "finder": "com.apple.finder",
     "notes": "com.apple.Notes",
@@ -117,8 +125,10 @@ class Action:
                 raise Problem("Target outside the screen.")
         if self.kind == "key" and self.text not in KEYS:
             raise Problem("Unsupported keyboard shortcut.")
-        if self.kind == "open" and self.text.lower() not in APPS:
-            raise Problem("Use the desktop to open that app.")
+        if self.kind == "open":
+            name, separator, browser = self.text.lower().partition(" in ")
+            if name not in APPS or (separator and (name not in SITES or browser not in BROWSERS)):
+                raise Problem("Use the desktop to open that app.")
         if self.kind == "type" and (not self.text or "\n" in self.text):
             raise Problem("Type a single line at a time.")
         if self.kind == "scroll" and (
@@ -257,21 +267,56 @@ SHORTCUTS = {
 }
 
 
+SITE_NAMES = {
+    "you tube": "youtube",
+    "git hub": "github",
+    "g mail": "gmail",
+    "gmail.com": "gmail",
+    **{
+        url.removeprefix("https://").removeprefix("www.").rstrip("/"): site
+        for site, url in SITES.items()
+    },
+}
+LAUNCH = r"(?:open(?: up)?|launch|start|go to|navigate to|visit)"
+BROWSER = "|".join(BROWSERS)
+
+
+def launch_command(cmd: str) -> Action | None:
+    """Only collapse a whole request for a known destination into one launch."""
+    cmd = re.sub(r"^(?:(?:can|could|would) you )?(?:please,? )?", "", cmd)
+    cmd = re.sub(r",? (?:for me|please)$", "", cmd)
+    cmd = cmd.replace("google chrome", "chrome").replace("system settings", "settings")
+    launch = re.fullmatch(rf"{LAUNCH} (.+)", cmd)
+    target = launch[1] if launch else cmd
+    if launch and target in APPS:
+        return Action("open", target)
+
+    # A named browser must win over the system default, in either word order.
+    browser = ""
+    browser_first = re.fullmatch(
+        rf"({BROWSER})(?:[,.]? (?:and then|and|then) |[,.] | on (?=.+ in it$))"
+        rf"(?:{LAUNCH} )?(.+?)(?: (?:in it|there))?",
+        target,
+    )
+    if launch and browser_first:
+        browser, target = browser_first.groups()
+    elif match := re.fullmatch(rf"(.+?) (?:in|on|using) ({BROWSER})", target):
+        target, browser = match.groups()
+    target = target.removeprefix("https://").removeprefix("www.").removesuffix("/")
+    site = SITE_NAMES.get(target, target)
+    if site not in SITES or site not in APPS:
+        return None
+    if not launch and not browser and site != "youtube":
+        return None
+    return Action("open", f"{site} in {browser}" if browser else site)
+
+
 def reflex(prompt: str) -> Action | None:
     """Only exact user commands bypass inference. Do not parse model prose here."""
     raw = prompt.strip()
     cmd = raw.lower().rstrip(".!")
-    launch = re.fullmatch(r"(?:please )?(?:open|launch|start|go to) (.+?)(?: please)?", cmd)
-    if launch:
-        name = {
-            "you tube": "youtube",
-            "google chrome": "chrome",
-            "system settings": "settings",
-        }.get(launch[1], launch[1])
-        if name in APPS:
-            return Action("open", name)
-    if cmd in ("youtube", "you tube") and "youtube" in APPS:
-        return Action("open", "youtube")
+    if action := launch_command(" ".join(cmd.rstrip("?").split())):
+        return action
     if cmd in SHORTCUTS:
         return Action("key", f"{PRIMARY}+{SHORTCUTS[cmd]}")
     if cmd in ("next tab", "previous tab", "switch apps"):
