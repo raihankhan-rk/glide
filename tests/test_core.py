@@ -439,3 +439,23 @@ def test_reply_cut_at_token_limit_drops_the_fragment():
     lines = list(providers.stream(screen(), "go", [], [], settings, Event()))
     server.server_close()
     assert lines == ["click 10 20 Go"]
+
+
+def test_settings_button_opens_the_window(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+
+    from glide import app
+
+    monkeypatch.setattr(desktop, "shortcuts", lambda *a: None)
+    monkeypatch.setattr(desktop, "pin", lambda *a: None)
+    monkeypatch.setattr(providers, "ready", lambda s: True)
+    monkeypatch.setattr(providers, "local_models", lambda: ())
+    monkeypatch.setattr(app, "read_settings", Settings)
+    qt = QApplication.instance() or QApplication([])
+    controller = app.Controller()
+    controller.window.hide()
+    controller.bar.more.click()
+    assert controller.window.isVisible()
+    controller.window.hide()
+    controller.bar.hide()
+    qt.processEvents()

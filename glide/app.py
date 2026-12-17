@@ -375,7 +375,13 @@ class Controller(QObject):
 
     # ---- settings window ------------------------------------------------------------------
 
-    def preferences(self, front=True):
+    def preferences(self):
+        self.pages()
+        self.window.show()
+        self.window.raise_()
+        self.window.activateWindow()
+
+    def pages(self):
         self.window.fill(
             [
                 ("Model", self.model_page()),
@@ -385,17 +391,13 @@ class Controller(QObject):
                 ("History", self.history_page()),
             ]
         )
-        if front:
-            self.window.show()
-            self.window.raise_()
-            self.window.activateWindow()
         if self.ollama is None:
             background(self.find_local)
 
     def rebuild(self):
         """Refresh an open Settings window in place, without taking focus from the app in use."""
         if self.window.isVisible():
-            self.preferences(False)
+            self.pages()
 
     def find_local(self):
         self.ollama = providers.local_models() or ()
