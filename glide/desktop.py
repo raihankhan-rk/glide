@@ -289,7 +289,7 @@ def unseen(widget):
 
 
 def pin(widget, hide_from_capture=True):
-    """Keep a window above the menu bar on every Space, and out of Glide's own screenshots."""
+    """Keep the non-activating panels with the active app across Spaces and Stage Manager."""
     if sys.platform != "darwin":
         return
     import AppKit
@@ -297,14 +297,18 @@ def pin(widget, hide_from_capture=True):
     window = native(widget)
     if window is None:
         return
+    window.setHidesOnDeactivate_(False)
     window.setLevel_(AppKit.NSStatusWindowLevel)
     window.setCollectionBehavior_(
         AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces
         | AppKit.NSWindowCollectionBehaviorStationary
         | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary
+        | getattr(AppKit, "NSWindowCollectionBehaviorCanJoinAllApplications", 0)
     )
     if hide_from_capture:
         unseen(widget)
+    if widget.isVisible():
+        window.orderFrontRegardless()
 
 
 class MacAnchor:

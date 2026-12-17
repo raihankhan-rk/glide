@@ -155,7 +155,13 @@ and ask “What does this do?” or “What should I do here?” Keep pointing u
 starts looking. With the typing shortcut, press Return to submit while pointing.
 Glide marks the pointer in a copy of the screenshot for the selected vision model.
 It can draw several click-through marks and explain the next step in the same response.
-“Point here” also works offline.
+“Point here” and “Circle this” also work offline.
+
+Try “Where is the Apply button?” followed by “Can you mark?” or “Where is it?”
+Glide looks for the target again on the current screen. On Mac it can find a unique
+label with Apple Vision. The glider flies from the top strip to the target, draws
+the mark and hovers. If the target is unclear, Glide can ask you to identify it.
+The strip follows app switches on the main display and shows listening and task status.
 
 Glide treats common English help questions as guide requests. Turn on **Control → Guide me**
 to prevent clicks and typing for every request. Marks last 12 seconds. On macOS,

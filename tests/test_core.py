@@ -568,6 +568,18 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     b.orb.tick()
     assert b.orb.envelope > 0
     assert b.wave.isVisible() and b.orb.levels[-1] == b.orb.envelope
+    with monkeypatch.context() as patch:
+        front = object()
+        patch.setattr(desktop, "foreground", lambda: front)
+        b.say("Previous answer")
+        b.motion.setCurrentTime(b.motion.duration())
+        b.hide()
+        c.track()
+        b.motion.setCurrentTime(b.motion.duration())
+        assert b.isVisible() and b.voice_chip.isVisible() and b.live_dot.isVisible()
+        assert b.text.text() == "Previous answer" and not b.bubble.isVisible()
+        b.say()
+        c.target = None
     c.mic_deadline = -1
     c.track()
     assert b.voice_label.text() == "Check mic" and not b.orb.timer.isActive()
@@ -717,7 +729,105 @@ def test_hover_question_cannot_click_even_if_model_tries(monkeypatch):
     assert "mark" in notices and not actions
 
 
+def test_help_defaults_to_drawing_even_for_text_only_responses(monkeypatch):
+    marks = []
+
+    def receive(event):
+        if event.kind == "mark":
+            marks.append(event.action)
+
+    task, _, actions = simulate(monkeypatch, respond=receive, script=[['done "This is Apply."']])
+    assert task.execute("Can you tell me this?") == "This is Apply."
+    assert task.settings.guide and marks.pop() == Action("point", "Here", 575, 310)
+    assert not actions
+
+    task, _, actions = simulate(monkeypatch, respond=receive)
+    task.history = [{"request": "Where should I apply?", "reply": "Use Apply."}]
+
+    def planner(frame, prompt, history, done, settings, stop, pointer):
+        assert settings.guide and history == task.history
+        assert providers.body(settings, "", "")[1]["messages"][0]["content"] == providers.GUIDE
+        if not done:
+            yield 'done "It is in the lower right."'
+        else:
+            assert "Missing drawing" in done[-1]
+            yield "point 810 752 Apply"
+
+    monkeypatch.setattr(providers, "stream", planner)
+    assert task.execute("Where is it?") == "It is in the lower right."
+    assert marks.pop() == Action("point", "Apply", 810, 752) and not actions
+
+    task, notices, actions = simulate(monkeypatch, script=[['done "Over there."']] * 2)
+    task.history = [{"request": "Where should I apply?", "reply": "Use Apply."}]
+    assert "Which item" in task.execute("Can you mark?")
+    assert not actions and "mark" not in notices and notices.count("status") == 3
+
+
+def test_claude_guide_uses_the_actual_image_pixel_grid(monkeypatch):
+    frame = np.zeros((1520, 2400, 3), np.uint8)
+    size = providers.image_size(frame)
+    assert size == (1280, 811)
+    assert providers.normalize_mark("box 0 0 1279 810 Apply", size) == "box 0 0 1000 1000 Apply"
+    with pytest.raises(Problem):
+        Action.line(providers.normalize_mark("point 1280 811 Unknown", size))
+
+    def pump(settings, text, image, out, quit):
+        assert '"user pointer X Y (pixels)": [991, 600]' in text
+        out.put("point 991 600 Apply here")
+        out.put('done "Start registration."')
+        out.put(None)
+
+    monkeypatch.setattr(providers, "_pump", pump)
+    settings = Settings(provider="anthropic", guide=True)
+    pointer = Action("point", "", 775, 741)
+    lines = list(providers.stream(frame, "Where is it?", [], [], settings, Event(), pointer))
+    assert lines == ["point 775 741 Apply here", 'done "Start registration."']
+
+
+def test_guide_aligns_marks_to_named_controls_and_preserves_uncertainty(monkeypatch):
+    marks = []
+    task, _, actions = simulate(
+        monkeypatch,
+        script=[["point 921 563 Apply button", 'done "Start registration."']],
+        respond=lambda event: marks.append(event.action) if event.kind == "mark" else None,
+    )
+
+    def match(frame, command):
+        if command == "point to Apply":
+            return Action("circle", "Apply", 775, 741)
+
+    monkeypatch.setattr(desktop, "label_command", match)
+    task.execute("Where is it?")
+    assert marks == [Action("point", "Apply button", 775, 741)] and not actions
+    task, notices, actions = simulate(monkeypatch, script=[['ask "Which button?"']])
+    assert task.execute("Where is it?") == "Which button?"
+    assert "mark" not in notices and not actions
+
+
+def test_mark_at_pointer_and_find_named_followup_locally(monkeypatch):
+    task, notices, actions = simulate(monkeypatch)
+    monkeypatch.setattr(desktop, "capture", lambda: pytest.fail("unexpected screenshot"))
+    task.execute("Can you mark?")
+    task.execute("Please circle this.")
+    assert notices == ["mark", "mark"] and not actions
+
+    for prompt in ("Where is the Apply button?", "Can you mark?", "Where is it?"):
+        task, notices, actions = simulate(monkeypatch)
+        task.history = [
+            {"request": "How do I join?", "reply": "The Apply button is below the dates."}
+        ]
+
+        def find(frame, command):
+            assert command == "point to Apply"
+            return Action("circle", "Apply", 842, 706)
+
+        monkeypatch.setattr(desktop, "label_command", find)
+        assert task.execute(prompt) == "Apply"
+        assert "mark" in notices and not actions
+
+
 def test_guide_marks_follow_scroll_and_never_mix_with_approval(monkeypatch):
+    from PySide6.QtCore import QAbstractAnimation
     from PySide6.QtWidgets import QApplication
     from glide.art import Overlay
 
@@ -737,9 +847,13 @@ def test_guide_marks_follow_scroll_and_never_mix_with_approval(monkeypatch):
         layer.mark(action)
     qt.processEvents()
     assert len(layer.marks) == 3 and not layer.grab().isNull()
+    assert layer.stroke.state() == QAbstractAnimation.Running
+    layer.stroke.setCurrentTime(layer.stroke.duration())
+    assert layer.hover.state() == QAbstractAnimation.Running
     layer.follow_controls()
     assert len(layer.marks) == 1 and layer.marks[0][2].toTuple() == (12, -38)
     layer.mark(Action.line("click 20 30 Delete"), persistent=True)
+    assert layer.hover.state() == layer.stroke.state() == QAbstractAnimation.Stopped
     assert len(layer.marks) == 1 and not layer.expiry.isActive()
     assert layer.marks[0][0].kind == "click"
     layer.hide()

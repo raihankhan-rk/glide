@@ -18,12 +18,52 @@ from .echo import Step, canvas, patch
 _input_lock = Lock()
 QUIET = ("status", "acted", "say")
 GUIDANCE = re.compile(
-    r"^(?:(?:can|could|would) you )?(?:please )?(?:tell me )?"
-    r"(?:what(?:'s|’s| is| are| does| do| should| can| am| would| happens)|"
-    r"where(?:'s|’s| is| are| do| should| can| would)|how (?:do I|can I|should I|to)|"
-    r"show me (?:how|where|what)|explain|help me understand|point (?:at|to|out)|guide me)\b",
+    r"^(?:(?:hey )?glide[, ]+)?(?:please[, ]+)?(?:(?:can|could|would|will) you )?(?:please[, ]+)?"
+    r"(?:what|where|which|how (?:do I|can I|should I|to|does|would I)|"
+    r"show me|tell me|explain|help me (?:understand|find|with|locate)|"
+    r"point (?:at|to|out)|guide me|circle|highlight|underline|"
+    r"mark(?! .*\b(?:as )?(?:read|unread|done|complete|spam)\b))\b",
     re.I,
 )
+HOVER = re.compile(
+    r"\b(?:hovering|under (?:my|the) (?:cursor|pointer)|this(?: one)?[?.! ]*$|"
+    r"this (?:do|mean|work|for)\b)",
+    re.I,
+)
+LOCATION = re.compile(
+    r"^(?:(?:can|could|would) you )?(?:please )?(?:tell me )?"
+    r"(?:where(?: is|['’]s)?|mark|point to|show me|circle) "
+    r"(?:the )?[“\"]?([\w &+-]{1,48}?)[”\"]? (?:button|tab|link|menu|icon)(?: is)?[?!.]*$",
+    re.I,
+)
+FOLLOW_UP = re.compile(
+    r"(?:(?:can|could|would) you )?(?:please )?"
+    r"(?:(?:mark|circle|show me|point to)(?: it| that)?|where(?: is|['’]s) (?:it|that))",
+    re.I,
+)
+
+
+def guide_label(prompt, history):
+    """Only reuse a name. Its location must be found again on the current screen."""
+    target = LOCATION.match(prompt)
+    if not target and history and FOLLOW_UP.fullmatch(prompt.rstrip("!?. ")):
+        last = history[-1]
+        target = LOCATION.match(last["request"]) or re.match(
+            r"^(?:The )?([\w &+-]{1,48}?) (?:button|tab|link|menu|icon) is\b", last["reply"], re.I
+        )
+    return target[1] if target else ""
+
+
+def align_mark(frame, action):
+    """Snap a named pointer to one exact visible label, never to an ambiguous match."""
+    if action.kind not in ("point", "circle", "label") or not action.text:
+        return action
+    label = re.sub(r" (button|tab|link|menu|icon)$", "", action.text, flags=re.I)
+    try:
+        target = desktop.label_command(frame, f"point to {label}")
+    except Problem:
+        return action
+    return replace(action, x=target.x, y=target.y) if target else action
 
 
 class ScreenChanged(Problem):
@@ -251,12 +291,26 @@ class Run:
             return "Walkthrough finished" if self.settings.guide else "Echo finished"
         if GUIDANCE.match(prompt.strip()):
             self.settings = replace(self.settings, guide=True)
+        location = guide_label(prompt.strip(), self.history) if self.settings.guide else ""
         command = prompt.lower().rstrip(".!")
-        if command in (
+        drawing = command.strip().rstrip("?")
+        if not self.history and re.fullmatch(
+            r"(?:(?:can|could|would) you )?(?:please )?mark", drawing
+        ):
+            self.watch = None
+            action = replace(self.device.here("point"), text="Here")
+        elif re.fullmatch(
+            r"(?:(?:can|could|would) you )?(?:please )?(mark|circle|point (?:at|to)) (?:this|here|this one)",
+            drawing,
+        ):
+            self.watch = None
+            action = replace(
+                self.device.here("circle" if "circle" in command else "point"), text="Here"
+            )
+        elif command in (
             "click here",
             "double click here",
             "right click here",
-            "circle here",
             "point here",
         ):
             self.watch = None
@@ -269,6 +323,7 @@ class Run:
             return reply or action.kind.replace("_", " ").capitalize() + " complete"
         done, previous, strikes = [], [], 0
         repeated = False
+        unmarked_answer = ""
         waits = 0
         refreshed = False
         for turn in range(30):
@@ -290,9 +345,8 @@ class Run:
             self.signal("status", "Looking" if not turn else "Checking")
             if not turn:
                 start = monotonic()
-                action = desktop.color_command(frame, prompt) or desktop.label_command(
-                    frame, prompt
-                )
+                label = f"point to {location}" if location else prompt
+                action = desktop.color_command(frame, prompt) or desktop.label_command(frame, label)
                 self.timing("local_match", start)
                 if action:
                     return self.operate(action, frame) or action.describe()
@@ -302,6 +356,7 @@ class Run:
                 frame, prompt, self.history, done, self.settings, self.stop, pointer
             )
             last_mark = None
+            retry_mark = False
             try:
                 for line in lines:
                     if not batch:
@@ -330,6 +385,31 @@ class Run:
                     if line.lower().startswith("seek ") and batch:
                         # Timeline geometry must come from a fresh view of the controls.
                         break
+                    if self.settings.guide and action.kind in MARKS:
+                        if (
+                            pointer
+                            and HOVER.search(prompt)
+                            and not location
+                            and not last_mark
+                            and action.kind == "point"
+                        ):
+                            action = replace(action, x=pointer.x, y=pointer.y)
+                        else:
+                            action = align_mark(frame, action)
+                    if self.settings.guide and action.kind == "done" and not last_mark:
+                        if pointer and HOVER.search(prompt) and not location:
+                            self.operate(replace(pointer, text="Here"), None)
+                        else:
+                            if unmarked_answer:
+                                break
+                            unmarked_answer = action.text or "I couldn't find a target."
+                            done.append(
+                                f"(Missing drawing for: {unmarked_answer} "
+                                "Point at the visible target first, or ask if unclear.)"
+                            )
+                            self.signal("status", "Locating")
+                            retry_mark = True
+                            break
                     reply = self.operate(action, None if batch else frame)
                     if action.kind in MARKS:
                         # Keep reading the same stream for the explanation and other marks.
@@ -357,8 +437,12 @@ class Run:
             finally:
                 lines.close()
             self.check()
+            if retry_mark:
+                continue
+            if unmarked_answer and not last_mark:
+                return unmarked_answer + " I couldn't pinpoint it. Which item do you mean?"
             if last_mark and self.settings.guide:
-                return last_mark.describe()
+                return unmarked_answer or last_mark.describe()
             if not batch:
                 strikes += 1
                 if strikes > 1:

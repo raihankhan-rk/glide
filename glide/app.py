@@ -172,8 +172,8 @@ class Controller(QObject):
             self.tray.setContextMenu(menu)
             self.tray.setToolTip("Glide")
             self.tray.show()
-        self.bar.show()
-        desktop.pin(self.bar)
+        self.present_bar()
+        QApplication.instance().primaryScreenChanged.connect(self.display_changed)
         # Call Glide captures guide marks and approval targets with the desktop.
         desktop.pin(self.overlay, hide_from_capture=False)
         # Settings shows the pairing code, which a phone already on a call must not read.
@@ -195,10 +195,27 @@ class Controller(QObject):
 
     # ---- pill -----------------------------------------------------------------------------
 
+    def present_bar(self):
+        if self.paused:
+            return
+        self.bar.show()
+        self.bar.place()
+        desktop.pin(self.bar)
+
+    def display_changed(self, screen):
+        if screen:
+            self.overlay.hide()
+            self.present_bar()
+
     def track(self):
         front = desktop.foreground()
-        if front and front != self.target and not self.task:
-            self.overlay.hide()
+        if front and front != self.target:
+            if not self.task:
+                self.overlay.hide()
+                # Keep the answer and any draft available when the user reopens the pill.
+                if not self.pending:
+                    self.bar.expand(False)
+            self.present_bar()
         self.target = front or self.target
         if self.wake_preview_until and monotonic() >= self.wake_preview_until:
             self.wake_preview_until = 0.0
@@ -320,7 +337,7 @@ class Controller(QObject):
 
     def unpause(self):
         self.paused = False
-        self.bar.show()
+        self.present_bar()
         if self.settings.wake and voice.available():
             self.listen()
         self.rebuild()
@@ -427,6 +444,7 @@ class Controller(QObject):
                 return
         # Collapse the editor before the first screen observation.
         self.bar.collapse_for_task()
+        self.present_bar()
         desktop.restore(self.target)
         task = Run(
             self.device,
@@ -486,8 +504,10 @@ class Controller(QObject):
             if self.bar.uncover(event.action):
                 event.value = "moved"
         elif event.kind == "mark":
-            self.overlay.mark(event.action)
             self.bar.uncover(event.action)
+            origin = self.bar.orb.mapToGlobal(self.bar.orb.rect().center())
+            self.overlay.mark(event.action, origin=origin)
+            self.bar.task_status("Pointing")
             self.bar.raise_()
         elif event.kind in ("status", "acted"):
             self.bar.task_status(event.message if event.kind == "status" else "Working")
@@ -1564,6 +1584,7 @@ class Controller(QObject):
 
     def show_voice(self):
         # Preserve a pending decision or an unfinished typed request.
+        self.present_bar()
         if not self.task and not self.bar.edit.text():
             self.bar.say()
             self.bar.expand(False)

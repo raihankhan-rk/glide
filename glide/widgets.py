@@ -260,6 +260,7 @@ class Bar(QWidget):
         )
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setWindowTitle("Glide")
         self.controller = controller
         self.open = 0.0
@@ -369,7 +370,13 @@ class Bar(QWidget):
         self.motion = QVariantAnimation(self, duration=240)
         self.motion.setEasingCurve(QEasingCurve.OutQuart)
         self.motion.valueChanged.connect(self.slide)
+        self.compact_timer = QTimer(self, singleShot=True, interval=10000)
+        self.compact_timer.timeout.connect(self.compact_reply)
         self.arrange()
+
+    def compact_reply(self):
+        if not self.underMouse() and not self.edit.hasFocus() and not self.actions_shown:
+            self.expand(False)
 
     def focus_prompt(self):
         if self.tools.isVisible():
@@ -569,6 +576,7 @@ class Bar(QWidget):
         self.slide(0.0)
 
     def expand(self, yes=True):
+        self.compact_timer.stop()
         if not yes:
             self.focus_requested = False
         self.motion.stop()
@@ -582,6 +590,7 @@ class Bar(QWidget):
 
     def say(self, message="", error=False, meta="", approve=""):
         """Show a bubble under the pill: a reply, an error, or a step waiting for approval."""
+        self.compact_timer.stop()
         self.clear_transcript()
         message = message if isinstance(message, str) else ""
         self.caption.setText(
@@ -614,6 +623,8 @@ class Bar(QWidget):
         if message:
             # Also reverses a collapse that is still animating.
             self.expand()
+            if not approve and not error and self.controller.overlay.isVisible():
+                self.compact_timer.start()
         self.arrange()
         self.changed.emit()
 

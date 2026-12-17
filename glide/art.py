@@ -7,7 +7,7 @@ import sys
 
 from . import desktop
 
-from PySide6.QtCore import Qt, QEasingCurve, QRectF, QPointF, QTimer, QVariantAnimation
+from PySide6.QtCore import Qt, QRectF, QPointF, QTimer, QVariantAnimation
 from PySide6.QtGui import (
     QColor,
     QPainter,
@@ -326,14 +326,24 @@ class Overlay(QWidget):
         self.scroll_monitor = None
         self.follow = QTimer(self, singleShot=True, interval=55)
         self.follow.timeout.connect(self.follow_controls)
-        self.stroke = QVariantAnimation(self, duration=390)
+        self.origin = QPointF()
+        self.stroke = QVariantAnimation(self, duration=760)
         self.stroke.setStartValue(0.0)
         self.stroke.setEndValue(1.0)
-        self.stroke.setEasingCurve(QEasingCurve.OutCubic)
         self.stroke.valueChanged.connect(lambda _: self.update())
+        self.hover = QVariantAnimation(self, duration=2300)
+        self.hover.setStartValue(0.0)
+        self.hover.setEndValue(1.0)
+        self.hover.valueChanged.connect(self.pulse)
+        self.stroke.finished.connect(self.hover.start)
+        self.hotspot = QRectF()
+
+    def pulse(self):
+        self.update(self.hotspot.adjusted(-48, -48, 48, 48).toAlignedRect())
 
     def hideEvent(self, event):
         self.stroke.stop()
+        self.hover.stop()
         self.expiry.stop()
         self.stop_tracking()
         self.marks.clear()
@@ -383,19 +393,28 @@ class Overlay(QWidget):
         else:
             self.hide()
 
-    def mark(self, action, persistent=False):
+    def mark(self, action, persistent=False, *, origin=None):
         self.setGeometry(QApplication.primaryScreen().geometry())
         self.expiry.stop()
         self.stroke.stop()
+        self.hover.stop()
         # Never mix an approval with explanatory drawings.
         if persistent or self.persistent:
             self.stop_tracking()
             self.marks.clear()
         self.persistent = persistent
+        if self.marks and not self.hotspot.isEmpty():
+            self.origin = self.hotspot.center()
+        elif origin is not None:
+            self.origin = QPointF(self.mapFromGlobal(origin))
+        else:
+            self.origin = QPointF(self.width() / 2, 32)
+        self.hotspot = QRectF()
         anchor = None if persistent else self.track_control(action)
         self.marks.append((action, anchor, QPointF()))
         self.show()
         self.raise_()
+        desktop.pin(self, hide_from_capture=False)
         if not persistent:
             self.stroke.start()
             self.expiry.start(12000)
@@ -416,16 +435,41 @@ class Overlay(QWidget):
         for index, (action, anchor, offset) in enumerate(self.marks):
             latest = index == len(self.marks) - 1
             color = QColor("#ffc16e" if self.persistent else colors[index])
-            progress = 1.0
+            phase = 1.0
             if latest and self.stroke.state() == QVariantAnimation.Running:
-                progress = self.stroke.currentValue()
+                phase = self.stroke.currentValue()
+            progress = 1 - min(1, (1 - phase) / 0.68) ** 2
             p.save()
             p.translate(offset)
             bounds = self.draw_mark(p, action, color, progress).translated(offset)
             p.restore()
             if self.rect().contains(bounds.center().toPoint()):
-                labels.append(self.callout(p, action, bounds, color, progress, labels, latest))
+                if latest:
+                    self.hotspot = bounds
+                labels.append(self.callout(p, action, bounds, color, phase, labels, latest))
         p.end()
+
+    def fly(self, p, target, color, phase):
+        """Glide leaves the strip in an arc and lands beside the control."""
+        path = QPainterPath(self.origin)
+        mid = (self.origin + target) / 2
+        bend = min(140, (target - self.origin).manhattanLength() * 0.20)
+        mid.setX(mid.x() + (bend if mid.x() < self.width() / 2 else -bend))
+        mid.setY(max(30, mid.y() - bend * 0.55))
+        path.quadTo(mid, target)
+        t = phase * phase * (3 - 2 * phase)
+        p.save()
+        p.setPen(Qt.NoPen)
+        p.setBrush(color)
+        for i in range(1, 8):
+            p.setOpacity((1 - i / 8) * (1 - t))
+            pos = path.pointAtPercent(max(0, t - i * 0.024))
+            p.drawEllipse(pos, 4 - i * 0.4, 4 - i * 0.4)
+        p.translate(path.pointAtPercent(t))
+        p.setOpacity(min(1, (1 - phase) * 5))
+        tilt = 16 if target.x() > self.origin.x() else -16
+        glider(p, QRectF(-22, -22, 44, 44), tilt=tilt * sin(pi * phase))
+        p.restore()
 
     def draw_mark(self, p, action, color, progress):
         start = self.point(action.x, action.y)
@@ -448,16 +492,15 @@ class Overlay(QWidget):
                     path.moveTo(tip)
                     path.lineTo(tip - QPointF(15 * cos(angle + delta), 15 * sin(angle + delta)))
         elif action.kind in ("point", "label"):
-            # Keep the text at the hotspot readable after the initial pulse.
-            if progress < 1:
-                radius = 6 + 25 * progress
-                halo = QColor(color)
-                halo.setAlphaF(1 - progress)
-                p.setPen(QPen(halo, 3))
-                p.drawEllipse(start, radius, radius)
-            return QRectF(start.x() - 12, start.y() - 12, 24, 24)
+            half = min(85, max(14, p.fontMetrics().horizontalAdvance(action.text) / 2 + 6))
+            return QRectF(start.x() - half, start.y() - 15, 2 * half, 30)
         else:
-            circle = QRectF(start.x() - 25, start.y() - 25, 50, 50)
+            radius = 25
+            if action.kind == "circle":
+                radius = max(
+                    radius, min(95, p.fontMetrics().horizontalAdvance(action.text) / 2 + 22)
+                )
+            circle = QRectF(start.x() - radius, start.y() - 25, radius * 2, 50)
             path.arcMoveTo(circle, 105)
             path.arcTo(circle, 105, -360 * progress)
         p.setBrush(Qt.NoBrush)
@@ -473,13 +516,13 @@ class Overlay(QWidget):
             return QRectF(start.x() - 3, start.y() - 3, 6, 6)
         return path.boundingRect()
 
-    def callout(self, p, action, bounds, color, progress, labels, latest):
+    def callout(self, p, action, bounds, color, phase, labels, latest):
         title = p.fontMetrics().elidedText(
             action.describe(), Qt.ElideRight, min(330, self.width() - 70)
         )
         width = p.fontMetrics().horizontalAdvance(title) + (50 if latest else 24)
         x, y = bounds.center().toTuple()
-        gap = 34
+        gap = 40
         candidates = [
             QRectF(x - width / 2, bounds.bottom() + gap, width, 32),
             QRectF(x - width / 2, bounds.top() - gap - 32, width, 32),
@@ -499,22 +542,35 @@ class Overlay(QWidget):
                 max(box.top(), min(box.bottom(), point.y())),
             )
 
-        p.save()
-        p.setOpacity(progress)
         end = nearest(bounds, rect.center())
         begin = nearest(rect.adjusted(8, 8, -8, -8), end)
-        # A separate pointer flies from the label to the target. It never moves the mouse.
-        tip = begin + (end - begin) * progress
+        if phase < 0.60:
+            self.fly(p, end, color, phase / 0.60)
+        reveal = max(0, min(1, (phase - 0.42) / 0.40))
+        p.save()
+        p.setOpacity(reveal)
+        bob = 0
+        if latest and self.hover.state() == QVariantAnimation.Running:
+            t = self.hover.currentValue()
+            bob = sin(t * 3 * pi) ** 2 * (1 - t)
+            if action.kind in ("point", "label", "circle"):
+                spread = 13 * bob
+                halo = QColor(color)
+                halo.setAlphaF(bob * 0.8)
+                p.setPen(QPen(halo, 2.5))
+                p.setBrush(Qt.NoBrush)
+                p.drawEllipse(bounds.adjusted(-spread, -spread, spread, spread))
+        tip = end + (begin - end) * ((1 - reveal) * 0.6 + bob * 0.17)
         p.setPen(QPen(color, 2))
         p.drawLine(begin, tip)
         if latest or action.kind in ("point", "label"):
             p.save()
             p.translate(tip)
-            p.rotate(atan2(begin.y() - tip.y(), begin.x() - tip.x()) * 180 / pi)
+            p.rotate(atan2(begin.y() - end.y(), begin.x() - end.x()) * 180 / pi)
             pointer = QPainterPath(QPointF())
-            pointer.lineTo(19, -8)
-            pointer.lineTo(15, 0)
-            pointer.lineTo(19, 8)
+            pointer.lineTo(23, -10)
+            pointer.lineTo(18, 0)
+            pointer.lineTo(23, 10)
             pointer.closeSubpath()
             p.setPen(QPen(QColor("#33273f"), 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.setBrush(color)
