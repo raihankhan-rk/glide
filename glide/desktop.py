@@ -180,6 +180,13 @@ def screen():
     return _local.source, _local.monitor
 
 
+def release():
+    """Close this thread's capture handle; each one holds a display connection."""
+    source = _local.__dict__.pop("source", None)
+    if source:
+        source.close()
+
+
 def capture():
     if not permissions()[1]:
         raise Problem("Enable Screen Recording for Glide, then relaunch.")

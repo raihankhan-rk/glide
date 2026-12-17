@@ -287,6 +287,8 @@ class Controller(QObject):
             self.done.emit(task, str(exc), True)
         except Exception:
             self.done.emit(task, "Desktop unavailable. Check permissions and your display.", True)
+        finally:
+            desktop.release()
 
     def handle(self, task, event):
         if self.task is not task or task.stop.is_set():
