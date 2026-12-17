@@ -533,7 +533,8 @@ class Bar(QWidget):
             if self.mask().contains(self.mapFromGlobal(target)):
                 self.task_side = -1 if x > 500 else 1
                 self.arrange()
-                break
+                return True
+        return False
 
     def place(self):
         area = QApplication.primaryScreen().availableGeometry()

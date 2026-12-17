@@ -21,6 +21,12 @@ QUIET = ("status", "acted", "say")
 class ScreenChanged(Problem):
     """The intended target moved before the first action could run."""
 
+    def __init__(self, approved):
+        super().__init__(
+            "The screen changed before I could act. I stopped to avoid using the old view."
+        )
+        self.approved = approved
+
 
 @dataclass
 class Settings:
@@ -131,6 +137,14 @@ class Run:
             self.stop.set()
             raise Problem("You moved the pointer, so I stopped.")
 
+    def verify_target(self, frame, action, *, approved):
+        current = self.see()
+        start = monotonic()
+        unchanged = stable(frame, current, action)
+        self.timing("compare", start)
+        if not unchanged:
+            raise ScreenChanged(approved)
+
     def operate(self, action, frame, *, direct=False, replay=False):
         self.check()
         if action.kind in ("ask", "done"):
@@ -151,29 +165,30 @@ class Run:
                 return None
             return action.describe() if self.settings.guide else None
         scroll_origin = self.device.mouse.position if action.kind == "scroll" else None
-        if replay and action.kind == "type":
-            action = Action("type", self.signal("input", "What should I type?"))
-        elif action.review(self.settings.confirm, direct):
-            self.signal("approve", action.describe(), action)
-            self.marked = True
+        review = action.review(self.settings.confirm, direct)
         if action.kind in POINTER and (
             action.y <= 160 or (action.kind == "drag" and action.y2 <= 160)
         ):
-            # The floating transcript is excluded from Mac screenshots. Move it
-            # out of the way before clicking a toolbar it could be covering.
-            self.signal("uncover", action=action)
+            # On systems that capture Glide, moving it can reveal a different
+            # target. Replan before showing an approval for the old view.
+            moved = self.signal("uncover", action=action)
+            if moved:
+                if self.stop.wait(0.034):
+                    self.check()
+                if review and frame is not None:
+                    self.verify_target(frame, action, approved=False)
+        approved = False
+        if replay and action.kind == "type":
+            action = Action("type", self.signal("input", "What should I type?"))
+        elif review:
+            self.signal("approve", action.describe(), action)
+            approved = True
+            self.marked = True
         if self.teach and action.kind in POINTER:
             self.stop.wait(0.15)
             frame = self.see()
         elif frame is not None:
-            current = self.see()
-            start = monotonic()
-            unchanged = stable(frame, current, action)
-            self.timing("compare", start)
-            if not unchanged:
-                raise ScreenChanged(
-                    "The screen changed before I could act. I stopped to avoid using the old view."
-                )
+            self.verify_target(frame, action, approved=approved)
         elif self.marked:
             self.see()
         self.check()
@@ -293,15 +308,10 @@ class Run:
                         or action.kind == "wait"
                     ):
                         break
-            except ScreenChanged:
+            except ScreenChanged as change:
                 # Discard the entire stale stream. Only replan once, in the same
                 # app, and never retry a reviewed action or an agent's script.
-                if (
-                    refreshed
-                    or front is None
-                    or action.review(self.settings.confirm)
-                    or desktop.foreground() != front
-                ):
+                if refreshed or front is None or change.approved or desktop.foreground() != front:
                     raise
                 self.guard()
                 refreshed = True

@@ -478,7 +478,8 @@ class Controller(QObject):
         if event.kind == "clear":
             self.overlay.hide()
         elif event.kind == "uncover":
-            self.bar.uncover(event.action)
+            if self.bar.uncover(event.action):
+                event.value = "moved"
         elif event.kind == "mark":
             self.overlay.mark(event.action)
             self.bar.raise_()

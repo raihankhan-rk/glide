@@ -366,6 +366,31 @@ def test_changed_target_discards_old_batch_and_replans_once(monkeypatch):
             assert next(frames) is first
 
 
+def test_captured_strip_moves_before_approval_and_replans(monkeypatch):
+    before = screen()
+    before[:60, 300:500] = 0
+    clear = screen()
+    frames = iter([before, clear, clear, clear])
+    targets = []
+
+    def answer(event):
+        if event.kind == "uncover" and event.action.x == 500:
+            event.value = "moved"
+        if event.kind == "approve":
+            targets.append(event.action.x)
+
+    task, _, ran = simulate(
+        monkeypatch,
+        respond=answer,
+        script=[["click 500 60 Send"], ["click 525 60 Send", "done ok"]],
+    )
+    monkeypatch.setattr(desktop, "capture", lambda: next(frames))
+    monkeypatch.setattr(desktop, "foreground", lambda: "Browser")
+    assert task.execute("Send the message") == "ok"
+    assert targets == [525]
+    assert ran == [Action("click", "Send", 525, 60)]
+
+
 def test_optional_speech_model_and_existing_preferences(monkeypatch, tmp_path):
     from contextlib import nullcontext
     from hashlib import sha256
