@@ -27,8 +27,10 @@ GUIDANCE = re.compile(
     re.I,
 )
 HOVER = re.compile(
-    r"\b(?:hovering|under (?:my|the) (?:cursor|pointer)|this(?: one)?[?.! ]*$|"
-    r"this (?:do|mean|work|for)\b)",
+    r"^(?:(?:can|could|would) you )?(?:please )?(?:tell me )?"
+    r"(?:(?:what(?: is|['’]s)|explain) (?:this(?: one)?|under (?:my|the) (?:cursor|pointer))|"
+    r"what does this (?:do|mean)|how does this work|what am I hovering (?:on|over)|"
+    r"(?:tell me (?:about )?)?this(?: one)?)[?.! ]*$",
     re.I,
 )
 LOCATION = re.compile(
@@ -293,6 +295,7 @@ class Run:
         if GUIDANCE.match(prompt.strip()):
             self.settings = replace(self.settings, guide=True)
         location = guide_label(prompt.strip(), self.history) if self.settings.guide else ""
+        hovered = HOVER.fullmatch(prompt.strip())
         command = prompt.lower().rstrip(".!")
         drawing = command.strip().rstrip("?")
         if not self.history and re.fullmatch(
@@ -387,18 +390,12 @@ class Run:
                         # Timeline geometry must come from a fresh view of the controls.
                         break
                     if self.settings.guide and action.kind in MARKS:
-                        if (
-                            pointer
-                            and HOVER.search(prompt)
-                            and not location
-                            and not last_mark
-                            and action.kind == "point"
-                        ):
+                        if pointer and hovered and not last_mark and action.kind == "point":
                             action = replace(action, x=pointer.x, y=pointer.y)
                         else:
                             action = align_mark(frame, action)
                     if self.settings.guide and action.kind == "done" and not last_mark:
-                        if pointer and HOVER.search(prompt) and not location:
+                        if pointer and hovered:
                             self.operate(replace(pointer, text="Here"), None)
                         else:
                             if unmarked_answer:

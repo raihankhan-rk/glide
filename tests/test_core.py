@@ -778,6 +778,21 @@ def test_help_defaults_to_drawing_even_for_text_only_responses(monkeypatch):
     assert not actions and "mark" not in notices and notices.count("status") == 3
 
 
+def test_neighbor_is_distinct_from_the_hovered_control(monkeypatch):
+    for question, expected in [
+        ("What is the icon next to this?", 625),
+        ("What is this?", 575),
+    ]:
+        marks = []
+        task, _, actions = simulate(
+            monkeypatch,
+            script=[["point 625 310 Save", 'done "Save"']],
+            respond=lambda event: marks.append(event.action) if event.kind == "mark" else None,
+        )
+        task.execute(question)
+        assert marks == [Action("point", "Save", expected, 310)] and not actions
+
+
 def test_claude_guide_uses_the_actual_image_pixel_grid(monkeypatch):
     frame = np.zeros((1520, 2400, 3), np.uint8)
     size = providers.image_size(frame)
