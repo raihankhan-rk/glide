@@ -293,6 +293,29 @@ The build compiles the library and includes it in `dist/Glide.app`. Run `open di
 drag Glide to Applications. macOS may ask for permissions again on first launch.
 Other platforms use the Qt page.
 
+### Keep Mac permissions across updates
+
+For frequent changes, keep a single checkout and double-click `Start Glide.command`
+after quitting Glide. Keep using the same terminal app and Python installation.
+macOS may attribute these permissions to Terminal or Python, which gives that
+host access beyond Glide. For permissions scoped to Glide, use a signed Finder app.
+
+By default PyInstaller signs ad hoc. macOS can treat each rebuilt executable as a
+different app even at the same path. For a stable identity, create an **Apple
+Development** certificate in **Xcode → Settings → Accounts → Manage Certificates**
+and use the same signing identity for each build. To list identities and build with
+the certificate's 40-character fingerprint, run the following in the project folder.
+
+```sh
+security find-identity -v -p codesigning
+GLIDE_SIGNING_IDENTITY="<fingerprint>" uv run --locked --group package python build_app.py
+codesign --verify --deep --strict dist/Glide.app
+```
+
+Quit Glide, replace the copy in Applications, and launch it there. Approve the
+signed copy once, then quit and reopen it to start shortcuts. macOS controls
+when permissions need renewing. Keep the signing key in your login Keychain.
+
 ## Credits
 
 Ideas and reference points: [OpenAI Skydive](https://openai.com/index/meet-skydive/),
