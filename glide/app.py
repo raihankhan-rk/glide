@@ -13,8 +13,6 @@ from PySide6.QtCore import QMetaObject, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QFont
 from PySide6.QtWidgets import (
     QApplication,
-    QCheckBox,
-    QComboBox,
     QLabel,
     QLineEdit,
     QMenu,
@@ -24,14 +22,28 @@ from PySide6.QtWidgets import (
 
 from . import desktop, health, providers, voice
 from .actions import POINTER, Problem
-from .art import Overlay, brand, code, icon
+from .art import Overlay, Sunrise, brand, code, icon
 from .call import Call, tunnel_ready
 from .echo import DATA, load_library, save_library, write_local
 from .engine import Run, Settings
 from .live import Session
 from .mcp import Job
 from .providers import PROVIDERS
-from .widgets import Bar, Window, STYLE, button, group, label, line, row, row_widget, stack
+from .widgets import (
+    Bar,
+    Window,
+    STYLE,
+    ModelPicker,
+    Switch,
+    button,
+    choices,
+    group,
+    label,
+    line,
+    row,
+    row_widget,
+    stack,
+)
 
 CONFIG = DATA / "preferences.json"
 STOP_WORDS = ("stop", "cancel", "stop glide")
@@ -161,8 +173,6 @@ class Controller(QObject):
         if served:
             pass  # a coding agent is the model; nothing has to be chosen first
         elif not providers.ready(self.settings):
-            self.summon()
-            self.bar.say("Choose a model to get started.", approve="")
             self.preferences()
         elif not all(desktop.permissions()):
             self.summon()
@@ -306,7 +316,7 @@ class Controller(QObject):
                 if self.stream or (self.mic and (self.awake or self.once))
                 else "Show me how to…"
                 if self.settings.guide
-                else "Ask Glide to do something…"
+                else "Ask Glide…"
             )
         )
         self.mirror()
@@ -651,9 +661,7 @@ class Controller(QObject):
         if not call:
             layout.addWidget(
                 label(
-                    "Call Glide from your phone: ask by voice or text, watch this screen live, "
-                    "and approve risky steps from wherever you are. Nothing to install on the "
-                    "phone; it opens as a web page.",
+                    "Scan a code to see this screen, send requests and review steps from your phone’s browser.",
                     "hint",
                     True,
                 )
@@ -662,7 +670,7 @@ class Controller(QObject):
             def choice(title, hint, anywhere, role):
                 words = QWidget()
                 lines = stack(words, 0, 0, 2)
-                lines.addWidget(label(title, ""))
+                lines.addWidget(label(title, "heading"))
                 lines.addWidget(label(hint, "small", True))
                 go = button("Turn on", partial(self.dial, anywhere), role=role, width=0, height=32)
                 choice_row = row(words, go, spacing=16)
@@ -681,11 +689,11 @@ class Controller(QObject):
             go.setEnabled(ready)
             near, _ = choice(
                 "On this network",
-                "Not encrypted, so only for a network you trust. Text only.",
+                "Text only. Use a trusted network because the connection is unencrypted.",
                 False,
                 "soft",
             )
-            layout.addWidget(group(far, near))
+            layout.addWidget(group(far, line(), near))
         else:
             link = call.invite()
             if link:
@@ -792,8 +800,6 @@ class Controller(QObject):
     def home_page(self):
         content = QWidget()
         layout = stack(content, 4, 8, 12)
-        mark = label()
-        mark.setPixmap(brand(62))
         state = "Paused" if self.paused else "Live voice" if self.stream else "Glide is running"
         hotkey = "Control + Option + Space" if sys.platform == "darwin" else "Control + Alt + Space"
         detail = (
@@ -801,24 +807,23 @@ class Controller(QObject):
             if self.paused
             else "Audio and screenshots go to Google."
             if self.stream
-            else f"Press {hotkey} to open the pill."
+            else f"Press {hotkey} to open Glide."
         )
-        words = QWidget()
-        text = stack(words, 0, 0, 4)
+        hero = Sunrise()
+        hero.setMinimumHeight(120)
+        text = stack(hero, 20, 14, 4)
         text.addWidget(label(state, "title"))
-        text.addWidget(label(detail, "hint", True))
+        text.addWidget(label(detail, "hint"))
+        text.addSpacing(5)
         pause = button(
             "Resume" if self.paused else "Pause",
             self.unpause if self.paused else self.pause,
             "play" if self.paused else "pause",
             "soft",
             0,
-            34,
+            28,
         )
-        banner = row(mark, words, pause, spacing=12)
-        banner.setStretch(1, 1)
-        hero = group(banner)
-        hero.setObjectName("hero")
+        text.addLayout(row(pause, None))
         layout.addWidget(hero)
         checks = self.checks
         layout.addWidget(
@@ -857,7 +862,7 @@ class Controller(QObject):
             rows.append(entry)
         if rows:
             card = group(*rows)
-            card.layout().setSpacing(6)
+            card.layout().setSpacing(5)
             layout.addWidget(card)
         layout.addWidget(label("Closing this window leaves Glide running.", "small"))
         layout.addStretch()
@@ -892,19 +897,9 @@ class Controller(QObject):
         if chosen == "ollama" and self.ollama is None:
             self.ollama = ()
             background(self.find_local)
-        layout.addWidget(label("Provider", "heading"))
-        pick = row(spacing=6)
-        for name, info in PROVIDERS.items():
-            pick.addWidget(
-                button(
-                    info["name"],
-                    partial(self.choose, name),
-                    role="chosen" if name == chosen else "soft",
-                    width=0,
-                    height=34,
-                )
-            )
-        layout.addLayout(pick)
+        layout.addWidget(label("Vision provider", "heading"))
+        options = [(name, info["name"]) for name, info in PROVIDERS.items()]
+        layout.addWidget(choices(options, chosen, self.choose))
         info = PROVIDERS[chosen]
         rows = []
         saved = bool(providers.key(chosen))
@@ -941,10 +936,10 @@ class Controller(QObject):
                     button("Remove", lambda: self.save_key(""), role="danger", width=0, height=32)
                 )
             rows.append(row(*items, spacing=8))
-        model = QComboBox()
+        model = ModelPicker()
         model.setEditable(True)
         model.setMinimumContentsLength(12)
-        model.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        model.setSizeAdjustPolicy(ModelPicker.AdjustToMinimumContentsLengthWithIcon)
         model.setAccessibleName("Model")
         options = list(info["models"])
         if chosen == "ollama" and self.ollama:
@@ -970,14 +965,13 @@ class Controller(QObject):
         )
         layout.addWidget(group(*rows))
         notes = {
-            "openrouter": "One sign-in or key reaches fast vision models from OpenAI, Anthropic, "
-            "Google and others. Usage is billed to your OpenRouter credits.",
-            "anthropic": "Use an API key from the Claude Console. Anthropic does not let other "
-            "apps use a Claude subscription sign-in, so Glide does not offer one.",
+            "openrouter": "Sign in or add a key to use vision models from OpenAI, Anthropic and Google. "
+            "Requests use your OpenRouter credits.",
+            "anthropic": "Use an API key from the Claude Console. API usage is billed separately from your subscription.",
             "gemini": "Use an API key from Google AI Studio. The same key runs live voice.",
             "custom": "Any endpoint that speaks the OpenAI chat format with image input: OpenAI, "
             "Groq, LM Studio, vLLM and similar. The key is optional for servers on this computer.",
-            "ollama": "Runs on this computer, so nothing leaves it. Install Ollama, then run "
+            "ollama": "Ollama processes screenshots on this computer. Install Ollama, then run "
             "“ollama pull” for the model you pick. Expect seconds per look without a fast GPU."
             + (
                 ""
@@ -991,8 +985,7 @@ class Controller(QObject):
         if chosen != "ollama":
             layout.addWidget(
                 label(
-                    "While a request runs, screenshots go to this provider. Keys are kept in the "
-                    "system keychain, never in Glide’s files.",
+                    "This provider receives screenshots during requests. Glide stores keys in your system keychain.",
                     "small",
                     True,
                 )
@@ -1001,6 +994,8 @@ class Controller(QObject):
         return content
 
     def choose(self, name):
+        if name == self.settings.provider:
+            return
         if name == "ollama":
             self.ollama = None
         self.setting("provider", name)
@@ -1069,7 +1064,7 @@ class Controller(QObject):
         layout = stack(content, 4, 8, 12)
         layout.addWidget(label("On this computer", "heading"))
         installed = voice.available()
-        wake = QCheckBox("Listen for “Hey Glide”")
+        wake = Switch("Listen for “Hey Glide”")
         wake.setChecked(self.settings.wake)
         wake.setEnabled(installed)
         wake.toggled.connect(self.wake)
@@ -1093,7 +1088,7 @@ class Controller(QObject):
         layout.addWidget(
             label(
                 ("Tap right Option" if sys.platform == "darwin" else "Tap right Alt")
-                + " or the microphone to talk. With the wake phrase on, the mic stays open and Glide listens locally for “Hey Glide”.",
+                + " or the mic to talk. With the wake phrase on, Glide keeps the mic open and listens locally.",
                 "hint",
                 True,
             )
@@ -1101,7 +1096,7 @@ class Controller(QObject):
         layout.addSpacing(6)
         layout.addWidget(label("Live voice", "heading"))
         saved = bool(providers.key("gemini"))
-        live = QCheckBox("Use Gemini Live when I talk")
+        live = Switch("Use Gemini Live when I talk")
         live.setChecked(self.settings.live and saved)
         live.setEnabled(saved)
         live.toggled.connect(partial(self.setting, "live"))
@@ -1135,7 +1130,7 @@ class Controller(QObject):
         )
         layout.addWidget(
             label(
-                "Gemini Live sends microphone audio and screenshots to Google. Your model handles actions. Get a key at aistudio.google.com.",
+                "Gemini Live sends audio and screenshots to Google. Your selected model handles actions. Get a key at aistudio.google.com.",
                 "hint",
                 True,
             )
@@ -1161,36 +1156,26 @@ class Controller(QObject):
     def control_page(self):
         content = QWidget()
         layout = stack(content, 4, 8, 12)
-        speed = row(label("Pointer", ""), None)
-        for text, value in [("Instant", 0), ("Swift", 0.12), ("Gentle", 0.38)]:
-            speed.addWidget(
-                button(
-                    text,
-                    partial(self.option, "speed", value),
-                    role="chosen" if value == self.settings.speed else "soft",
-                    width=0,
-                    height=32,
-                )
-            )
-        confirm = row(label("Ask before", ""), None)
-        for text, value in [("Risky steps", "risky"), ("Every step", "all")]:
-            confirm.addWidget(
-                button(
-                    text,
-                    partial(self.option, "confirm", value),
-                    role="chosen" if value == self.settings.confirm else "soft",
-                    width=0,
-                    height=32,
-                )
-            )
-        guide = QCheckBox("Guide me instead: point and explain, never click or type")
+        speeds = [(0, "Instant"), (0.12, "Swift"), (0.38, "Gentle")]
+        approvals = [("risky", "Risky steps"), ("all", "Every step")]
+        speed = row(
+            label("Pointer speed"),
+            None,
+            choices(speeds, self.settings.speed, partial(self.setting, "speed")),
+        )
+        confirm = row(
+            label("Ask before"),
+            None,
+            choices(approvals, self.settings.confirm, partial(self.setting, "confirm")),
+        )
+        guide = Switch("Guide me instead of clicking or typing")
         guide.setChecked(self.settings.guide)
         guide.toggled.connect(partial(self.setting, "guide"))
         layout.addWidget(group(speed, confirm, line(), guide))
         layout.addWidget(
             label(
-                "Risky steps are clicks on things like Send, Pay, Delete or Install. Glide never "
-                "types passwords or payment details; it hands those to you.",
+                "Glide asks before steps it recognizes as risky, like Send, Pay, Delete or Install. "
+                "Enter passwords and payment details yourself.",
                 "hint",
                 True,
             )
@@ -1222,10 +1207,6 @@ class Controller(QObject):
         layout.addStretch()
         return content
 
-    def option(self, name, value):
-        self.setting(name, value)
-        self.preferences()
-
     def access(self):
         desktop.permissions(True)
         self.window.say("After changing Mac permissions, quit and reopen Glide.")
@@ -1235,8 +1216,8 @@ class Controller(QObject):
         layout = stack(content, 4, 8, 12)
         layout.addWidget(
             label(
-                "Teach Glide a routine once and replay it by name. Echo finds each target again "
-                "after windows move, and asks for new text every time instead of saving yours.",
+                "Teach Glide a routine, then run it by name. Echo finds targets after windows move "
+                "and asks for fresh text each time.",
                 "hint",
                 True,
             )
@@ -1338,7 +1319,7 @@ class Controller(QObject):
         if not self.session:
             layout.addStretch()
             picture = label()
-            picture.setPixmap(icon("clock", "#8293bc").pixmap(44, 44))
+            picture.setPixmap(icon("clock", "#897bb3").pixmap(44, 44))
             for item in [
                 picture,
                 label("No requests yet", "title"),

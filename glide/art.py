@@ -7,6 +7,8 @@ from PySide6.QtCore import Qt, QRectF, QPointF, QTimer
 from PySide6.QtGui import (
     QColor,
     QPainter,
+    QPainterPath,
+    QLinearGradient,
     QPen,
     QRadialGradient,
     QConicalGradient,
@@ -17,12 +19,13 @@ from PySide6.QtGui import (
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication, QWidget
 
-BLUE = "#315ce6"
-INK = "#182037"
-MUTED = "#59637a"
+ACCENT = "#654dae"
+INK = "#292639"
+MUTED = "#676279"
 RED = "#e5484d"
 
 ICONS = {
+    "chevron": "M6 9l6 6 6-6",
     "home": "M3 10l9-7 9 7v10H14v-6h-4v6H3z",
     "model": "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
     "phone": "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M11 18h2",
@@ -37,7 +40,7 @@ ICONS = {
     "settings": "M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
     "mic": "M9 5a3 3 0 1 1 6 0v7a3 3 0 1 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4",
     "send": "M5 11l7-7 7 7M12 4v16",
-    "echo": "M6 3v5h5M6 8a8 8 0 1 1-1 7M10 12l5 3",
+    "echo": "M4 8h13a4 4 0 0 1 0 8H7m8-11 3 3-3 3M9 13l-3 3 3 3",
     "history": "M4 5h16M4 12h16M4 19h11",
     "play": "M6 4v16l13-8z",
     "act": "M4 3l16 8-7 2-3 7z",
@@ -66,19 +69,18 @@ def icon(name, color=MUTED):
 
 
 def orb(p, rect, phase=0.0, level=0.0, busy=False):
-    """A liquid blue core with a rotating rim during a run and a voice meter while listening."""
+    """The dawn sky and two overlapping ridges, with a meter in place of the ridges in voice."""
     p.save()
     p.setRenderHint(QPainter.Antialiasing)
     centre = rect.center()
     size = min(rect.width(), rect.height())
     radius = size * (0.26 if busy else 0.44 + 0.05 * min(1, level))
-    body = QRadialGradient(centre - QPointF(radius * 0.46, radius * 0.56), radius * 1.74)
+    body = QRadialGradient(centre + QPointF(radius * 0.36, radius * 0.12), radius * 1.44)
     for stop, color in (
-        (0, "#eaffff"),
-        (0.23, "#6fe4ff"),
-        (0.52, "#3485ff"),
-        (0.79, "#4536dd"),
-        (1, "#9988ff"),
+        (0, "#fff2cc"),
+        (0.34, "#ffc9af"),
+        (0.61, "#d1adf0"),
+        (1, "#8270d6"),
     ):
         body.setColorAt(stop, QColor(color))
     p.setPen(Qt.NoPen)
@@ -86,9 +88,9 @@ def orb(p, rect, phase=0.0, level=0.0, busy=False):
     p.drawEllipse(centre, radius, radius)
     if busy:
         sweep = QConicalGradient(centre, -phase * 180 / pi)
-        sweep.setColorAt(0, QColor(BLUE))
-        sweep.setColorAt(0.55, QColor("#73c9ff"))
-        sweep.setColorAt(1, QColor(49, 92, 230, 10))
+        sweep.setColorAt(0, QColor(ACCENT))
+        sweep.setColorAt(0.55, QColor("#d9a5cf"))
+        sweep.setColorAt(1, QColor(101, 77, 174, 10))
         p.setPen(QPen(sweep, 2, Qt.SolidLine, Qt.RoundCap))
         p.setBrush(Qt.NoBrush)
         p.drawEllipse(centre, radius + 4, radius + 4)
@@ -97,7 +99,68 @@ def orb(p, rect, phase=0.0, level=0.0, busy=False):
         for i in range(-2, 3):
             height = 1 + min(1, level) * radius * (0.58 - abs(i) * 0.20)
             p.drawLine(centre + QPointF(i * 4, -height), centre + QPointF(i * 4, height))
+    else:
+        p.translate(centre)
+        p.scale(radius, radius)
+        p.setBrush(QColor("#fffae8"))
+        p.drawEllipse(QPointF(0.37, -0.19), 0.21, 0.21)
+        ridge = QPainterPath(QPointF(-1, 0))
+        ridge.cubicTo(-0.20, -0.33, 0.36, 0.65, 1, 0)
+        ridge.arcTo(QRectF(-1, -1, 2, 2), 0, -180)
+        p.fillPath(ridge, QColor("#7961bd"))
+        foreground = QPainterPath(QPointF(-0.8, 0.6))
+        foreground.cubicTo(0.05, 0.74, 0.12, 0.01, 1, 0)
+        foreground.arcTo(QRectF(-1, -1, 2, 2), 0, -143.13)
+        p.fillPath(foreground, QColor("#493982"))
     p.restore()
+
+
+class Sunrise(QWidget):
+    """A scalable illustration behind the dashboard controls."""
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        clip = QPainterPath()
+        clip.addRoundedRect(QRectF(self.rect()), 18, 18)
+        p.setClipPath(clip)
+        p.scale(self.width() / 600, self.height() / 120)
+        sky = QLinearGradient(0, 0, 0, 120)
+        sky.setColorAt(0, QColor("#d7d3fa"))
+        sky.setColorAt(0.65, QColor("#ffddd6"))
+        sky.setColorAt(1, QColor("#ffe9c7"))
+        p.fillRect(0, 0, 600, 120, sky)
+        sun = QPointF(469, 64)
+        light = QRadialGradient(sun, 94)
+        light.setColorAt(0, QColor("#ffdfab"))
+        light.setColorAt(1, QColor(255, 212, 170, 0))
+        p.fillRect(0, 0, 600, 120, light)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#fff7df"))
+        p.drawEllipse(sun, 21, 21)
+        for color, y, first, second in (
+            ("#dabed6", 82, (294, 22, 363, 98, 465, 74), (527, 61, 546, 27, 600, 51)),
+            ("#baa7d7", 70, (235, 97, 316, 32, 414, 78), (510, 121, 525, 61, 600, 69)),
+            ("#988bc8", 90, (190, 50, 349, 128, 456, 93), (522, 70, 563, 86, 600, 64)),
+            ("#7060a9", 120, (236, 102, 354, 108, 453, 115), (521, 120, 554, 88, 600, 83)),
+        ):
+            hill = QPainterPath(QPointF(0, y))
+            hill.cubicTo(*first)
+            hill.cubicTo(*second)
+            hill.lineTo(600, 120)
+            hill.lineTo(0, 120)
+            p.fillPath(hill, QColor(color))
+        mist = QLinearGradient(220, 0, 440, 0)
+        mist.setColorAt(0, QColor("#efebfa"))
+        mist.setColorAt(1, QColor(239, 235, 250, 0))
+        p.fillRect(0, 0, 600, 120, mist)
+        p.setPen(QPen(QColor("#6d5b89"), 1.3, Qt.SolidLine, Qt.RoundCap))
+        for x, y, span in [(379, 30, 8), (401, 22, 5), (409, 36, 4)]:
+            wing = QPainterPath(QPointF(x - span, y - 2))
+            wing.quadTo(x - 2, y - 2, x, y + 1)
+            wing.quadTo(x + 1, y - 2, x + span, y - 3)
+            p.drawPath(wing)
+        p.end()
 
 
 def brand(size):
@@ -132,14 +195,18 @@ def card(p, rect, radius):
     p.setRenderHint(QPainter.Antialiasing)
     p.setPen(Qt.NoPen)
     for spread in range(10, 0, -1):
-        p.setBrush(QColor(15, 23, 42, 12 - spread))
+        p.setBrush(QColor(38, 26, 65, 11 - spread))
         p.drawRoundedRect(
             rect.adjusted(-spread, -spread + 3, spread, spread + 3),
             radius + spread,
             radius + spread,
         )
-    p.setBrush(QColor(255, 255, 255, 253))
-    p.setPen(QPen(QColor(0, 0, 0, 22), 1))
+    wash = QLinearGradient(rect.topLeft(), rect.bottomRight())
+    wash.setColorAt(0, QColor("#f4f0ff"))
+    wash.setColorAt(0.44, QColor("#fffdfc"))
+    wash.setColorAt(1, QColor("#ffffff"))
+    p.setBrush(wash)
+    p.setPen(QPen(QColor(73, 57, 130, 46), 1))
     p.drawRoundedRect(rect, radius, radius)
 
 
@@ -226,9 +293,9 @@ class Overlay(QWidget):
             box = QRectF(start, point(a.x2, a.y2)).normalized()
             x, y = box.center().x(), box.top()
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor(49, 92, 230, 18))
+            p.setBrush(QColor(101, 77, 174, 18))
             p.drawRoundedRect(box, 9, 9)
-        accent = "#b55908" if not self.expiry.isActive() else BLUE
+        accent = "#b55908" if not self.expiry.isActive() else ACCENT
         p.setBrush(Qt.NoBrush)
         for color, width in [("#ffffff", 6), (accent, 3)]:
             p.setPen(QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))

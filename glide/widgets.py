@@ -1,9 +1,11 @@
 """Native light controls. All text from models and users is rendered as plain text."""
 
 from PySide6.QtCore import Qt, QEasingCurve, QRect, QRectF, QSize, QVariantAnimation, Signal
-from PySide6.QtGui import QPainter, QRegion
+from PySide6.QtGui import QColor, QPainter, QRegion
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
+    QComboBox,
     QPushButton,
     QHBoxLayout,
     QVBoxLayout,
@@ -14,65 +16,123 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QWidget,
 )
-from .art import Orb, brand, card, icon, BLUE, RED
+from .art import Orb, brand, card, icon, ACCENT, INK, MUTED, RED
 
 STYLE = """
-QWidget {color:#182037; font-size:14px;}
-QWidget#window, QWidget#page {background:#ffffff;}
-QFrame#rail {background:#f4f6fb;border-right:1px solid #e6e9f1;}
-QLabel#brand {font-size:20px;font-weight:700;}
-QLabel#section {font-size:26px;font-weight:700;}
-QLabel#warning {color:#9a4c04;font-weight:600;font-size:13px;}
-QLabel#caption {color:#315ce6;font-weight:600;font-size:13px;}
-QLabel#keycap {border-radius:6px;background:white;border:1px solid #dfe4ef;padding:3px 6px;font-size:12px;}
-QFrame#hero {border:1px solid #dee6fb;border-radius:16px;background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #ecf7ff,stop:0.7 #eef2ff,stop:1 #f4f0ff);}
-QToolTip { color:#1d1d1f; background:#ffffff; padding:5px; border:1px solid #d6deec; }
-QLabel#small, QLabel#hint {font-size:12px;color:#58657c;}
+QWidget {color:#292639; font-size:14px;}
+QWidget#window, QWidget#page {background:#fcfbfa;}
+QFrame#rail {background:qlineargradient(x1:0,y1:0,x2:0.45,y2:1,stop:0 #f1eff9,stop:0.63 #f5f3f8,stop:1 #f7f1f0);border-right:1px solid #e9e6ed;}
+QLabel#brand {font-size:21px;font-weight:700;}
+QLabel#section {font-size:25px;font-weight:700;}
+QLabel#category {font-size:12px;color:#726b84;font-weight:600;padding-left:12px;}
+QLabel#warning {color:#974508;font-weight:600;font-size:13px;}
+QLabel#caption {color:#654dae;font-weight:600;font-size:13px;}
+QLabel#keycap {border-radius:6px;background:#f7f6fa;border:1px solid #e9e6ed;padding:3px 7px;font-size:12px;}
+QToolTip {color:#292639;background:white;padding:6px;border:1px solid #e9e6ed;}
+QLabel#small, QLabel#hint {font-size:12px;color:#676279;}
 QLabel#hint {font-size:13px;}
-QLabel#heading {font-size:14px;font-weight:600;color:#37425b;}
-QLabel#title {font-size:19px;font-weight:600;}
+QLabel#heading {font-size:15px;font-weight:600;color:#383247;}
+QLabel#title {font-size:20px;font-weight:600;}
 QLabel#name {font-weight:600;font-size:13px;}
-QLabel#error {color:#c9302c;}
+QLabel#error {color:#b52c35;}
 QLabel#good {color:#12774f;font-size:13px;}
+QLabel#bubble, QLabel#error {background:transparent;}
 QLabel#bubble {font-size:15px;}
-QLabel#meta {font-size:12px;color:#647089;}
-QPushButton {border:0;background:transparent;padding:0;border-radius:9px;color:#303d56;font-weight:500;font-size:13px;}
-QPushButton:hover {background:#ececf0;}
-QPushButton:pressed {background:#dedee3;}
-QPushButton:focus {border:1px solid #9cc2fb;}
-QPushButton:disabled {color:#aeaeb2;}
-QPushButton[role="nav"] {text-align:left;padding-left:12px;font-size:14px;color:#44516b;}
-QPushButton[role="nav"]:checked {background:#e1e9ff;color:#244dc6;font-weight:600;}
-QPushButton[role="nav"]:hover:!checked {background:#e9edf6;}
-QPushButton[role="primary"] {background:#315ce6;color:#ffffff;font-weight:600;border-radius:10px;padding:0 14px;}
-QPushButton[role="primary"]:hover {background:#244cc9;}
-QPushButton[role="primary"]:pressed {background:#2468d6;}
-QPushButton[role="round"] {background:#315ce6;border-radius:15px;}
-QPushButton[role="round"]:hover {background:#244cc9;}
-QPushButton[role="active"] {background:#e4edff;border-radius:15px;}
+QLabel#meta {font-size:12px;color:#706b81;}
+QPushButton {border:0;background:transparent;padding:0;border-radius:9px;color:#413c52;font-weight:500;font-size:13px;}
+QPushButton:hover {background:#efecf5;}
+QPushButton:pressed {background:#e5dfef;}
+QPushButton:focus {border:1px solid #9177cf;}
+QPushButton:disabled {color:#96909f;}
+QPushButton[role="nav"] {text-align:left;padding-left:12px;font-size:14px;color:#484359;}
+QPushButton[role="nav"]:checked {background:white;color:#513995;font-weight:600;border:1px solid #e6e0f1;}
+QPushButton[role="nav"]:hover:!checked {background:#eae6f2;}
+QPushButton[role="primary"], QPushButton[role="round"] {background:#654dae;color:white;font-weight:600;border-radius:10px;padding:0 14px;}
+QPushButton[role="primary"]:hover, QPushButton[role="round"]:hover {background:#533e9b;}
+QPushButton[role="primary"]:pressed {background:#47347d;}
+QPushButton[role="round"] {border-radius:15px;padding:0;}
+QPushButton[role="active"] {background:#e9e1fc;border-radius:15px;}
 QPushButton[role="halt"] {background:#fde8e8;border-radius:15px;}
 QPushButton[role="halt"]:hover {background:#fbd5d5;}
-QPushButton[role="soft"] {background:#ffffff;border:1px solid #d6deec;padding:0 12px;}
-QPushButton[role="soft"]:hover {background:#edf2ff;border-color:#a5b9fa;}
-QPushButton[role="soft"]:disabled {color:#828ca2;background:#f3f5f9;}
-QPushButton[role="soft"]:focus, QPushButton[role="chosen"]:focus {border-color:#315ce6;}
-QPushButton[role="chosen"] {background:#e7f0fe;border:1px solid #9cc2fb;color:#1558c0;padding:0 12px;font-weight:600;}
+QPushButton[role="soft"] {background:white;border:1px solid #ddd9e5;padding:0 12px;}
+QPushButton[role="soft"]:hover {background:#f7f4ff;border-color:#b1a2d6;}
+QPushButton[role="soft"]:disabled {color:#817b8b;background:#f8f7f9;}
+QPushButton[role="soft"]:focus {border-color:#654dae;}
+QFrame#choices {background:#eeebf2;border-radius:10px;}
+QFrame#choices QPushButton {padding:0 11px;border-radius:8px;border:1px solid transparent;}
+QFrame#choices QPushButton:hover {background:#f8f7fb;}
+QFrame#choices QPushButton:checked {background:white;border-color:#e1dcea;color:#50368d;}
+QFrame#choices QPushButton:focus {border-color:#9276d1;}
 QPushButton[role="danger"] {background:#fde8e8;color:#b42318;padding:0 12px;}
 QPushButton[role="danger"]:hover {background:#fbd5d5;}
-QFrame#line {background:#e3e3e8;}
-QFrame#group {background:#f9faff;border:1px solid #e6eaf3;border-radius:14px;}
-QLineEdit, QComboBox {border:1px solid #d6deec;background:#ffffff;border-radius:9px;padding:7px 9px;selection-background-color:#b8d4fd;selection-color:#1d1d1f;}
-QLineEdit:focus, QComboBox:focus {border-color:#315ce6;}
+QFrame#line {background:#eeebf1;}
+QFrame#group {background:white;border:1px solid #e9e6ed;border-radius:15px;}
+QLineEdit, QComboBox {border:1px solid #e3e0ea;background:#fcfbfd;border-radius:8px;padding:8px 10px;selection-background-color:#ddd3f7;selection-color:#292639;}
+QLineEdit:focus, QComboBox:focus {border-color:#8067bb;background:white;}
 QComboBox::drop-down {border:0;width:22px;}
-QComboBox QAbstractItemView {background:#ffffff;border:1px solid #d6deec;selection-background-color:#e7f0fe;selection-color:#1d1d1f;}
-QLineEdit#prompt {background:transparent;border:0;font-size:15px;padding:0;}
+QComboBox QAbstractItemView {background:white;border:1px solid #e9e6ed;selection-background-color:#efebfa;selection-color:#292639;}
+QLineEdit#prompt {background:transparent;border:0;font-size:16px;padding:0;}
 QScrollArea,QScrollArea>QWidget {border:0;background:transparent;}
 QScrollBar:vertical {background:transparent;width:7px;}
-QScrollBar::handle:vertical {background:#c7c7cc;border-radius:3px;min-height:24px;}
+QScrollBar::handle:vertical {background:#ccc8d6;border-radius:3px;min-height:24px;}
 QScrollBar::add-line,QScrollBar::sub-line {height:0px;}
 QCheckBox {spacing:9px;font-size:14px;}
-QCheckBox:disabled {color:#69748a;}
+QCheckBox:disabled {color:#797284;}
 """
+
+
+class Switch(QCheckBox):
+    """Keep the native checkbox's keyboard and accessibility semantics."""
+
+    def sizeHint(self):
+        return QSize(self.fontMetrics().horizontalAdvance(self.text()) + 54, 26)
+
+    def hitButton(self, point):
+        return self.rect().contains(point)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(QColor(INK if self.isEnabled() else MUTED))
+        words = self.rect().adjusted(0, 0, -50, 0)
+        p.drawText(words, Qt.AlignLeft | Qt.AlignVCenter, self.text())
+        if not self.isEnabled():
+            p.setOpacity(0.52)
+        p.setPen(Qt.NoPen)
+        track = QRectF(self.width() - 38, (self.height() - 20) / 2, 36, 20)
+        if self.hasFocus():
+            p.setBrush(QColor("#cdbcf8"))
+            p.drawRoundedRect(track.adjusted(-2, -2, 2, 2), 12, 12)
+        p.setBrush(QColor(ACCENT if self.isChecked() else "#c6c2d1"))
+        p.drawRoundedRect(track, 10, 10)
+        p.setBrush(Qt.white)
+        p.drawEllipse(
+            track.adjusted(18 if self.isChecked() else 2, 2, -2 if self.isChecked() else -18, -2)
+        )
+        p.end()
+
+
+class ModelPicker(QComboBox):
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        p = QPainter(self)
+        icon("chevron").paint(p, self.width() - 22, (self.height() - 14) // 2, 14, 14)
+        p.end()
+
+
+def choices(options, selected, choose):
+    """A single selection among related options."""
+    frame = QFrame(objectName="choices")
+    items = row(spacing=1)
+    items.setContentsMargins(3, 3, 3, 3)
+    for value, title in options:
+        item = button(title, lambda checked, value=value: choose(value), width=0, height=29)
+        item.setCheckable(True)
+        item.setAutoExclusive(True)
+        item.setChecked(value == selected)
+        items.addWidget(item)
+    frame.setLayout(items)
+    return frame
 
 
 def row(*items, spacing=6):
@@ -110,7 +170,7 @@ def label(text="", style="", wrap=False):
     return widget
 
 
-def button(title, call, symbol=None, role="", width=30, height=30, tip="", color="#58657c"):
+def button(title, call, symbol=None, role="", width=30, height=30, tip="", color=MUTED):
     btn = QPushButton(title)
     btn.setProperty("role", role)
     btn.setCursor(Qt.PointingHandCursor)
@@ -163,7 +223,7 @@ class Bar(QWidget):
     changed = Signal()
     MARGIN = 14
     WIDTH = 500
-    HEIGHT = 50
+    HEIGHT = 54
     CHIP = 36
 
     def __init__(self, controller):
@@ -178,7 +238,7 @@ class Bar(QWidget):
         self.open = 0.0
         self.side = 0
         self.drag = None
-        self.orb = Orb(30)
+        self.orb = Orb(32)
         self.orb.setParent(self)
         self.orb.setCursor(Qt.PointingHandCursor)
         self.orb.setToolTip("Open Glide")
@@ -199,10 +259,10 @@ class Bar(QWidget):
         self.shut = button("", controller.minimize, "minus", "", 30, 30, "Minimize")
         tools = row(
             self.edit,
+            self.mic,
+            line_vertical(),
             self.more,
             self.shut,
-            line_vertical(),
-            self.mic,
             self.send,
             self.halt,
             spacing=4,
@@ -210,7 +270,7 @@ class Bar(QWidget):
         tools.setContentsMargins(0, 0, 0, 0)
         self.tools.setLayout(tools)
         self.bubble = QWidget(self)
-        body = stack(self.bubble, 18, 15, 8)
+        body = stack(self.bubble, 18, 14, 8)
         self.caption = label("", "caption")
         self.text = label("", "bubble", True)
         self.meta = label("", "meta")
@@ -221,14 +281,15 @@ class Bar(QWidget):
         self.area.setWidgetResizable(True)
         self.area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.area.setWidget(self.text)
+        self.text.setAutoFillBackground(False)
         body.addLayout(row(self.caption, None, self.meta, self.dismiss, spacing=8))
         body.addWidget(self.area)
         self.actions = row_widget(None, self.reject, self.accept, spacing=8)
         self.actions.setFixedHeight(32)
         body.addWidget(self.actions)
         self.bubble.hide()
-        self.motion = QVariantAnimation(self, duration=175)
-        self.motion.setEasingCurve(QEasingCurve.OutCubic)
+        self.motion = QVariantAnimation(self, duration=190)
+        self.motion.setEasingCurve(QEasingCurve.OutQuart)
         self.motion.valueChanged.connect(self.slide)
         self.arrange()
 
@@ -264,7 +325,7 @@ class Bar(QWidget):
             if self.focus_requested:
                 self.edit.setFocus()
                 self.focus_requested = False
-            self.tools.setGeometry(pill.adjusted(49, 0, -10, 0))
+            self.tools.setGeometry(pill.adjusted(51, 0, -12, 0))
         height = self.MARGIN * 2 + pill.height()
         region = QRegion(pill.adjusted(-self.MARGIN, -self.MARGIN, self.MARGIN, self.MARGIN))
         self.bubble.setVisible(shown and bool(self.text.text()))
@@ -278,9 +339,9 @@ class Bar(QWidget):
                 + 8
                 + (self.caption.sizeHint().height() + 40 if self.actions_shown else 24)
             )
-            box = QRect(self.MARGIN, self.MARGIN + pill.height() + 8, width, tall)
+            box = QRect(self.MARGIN, self.MARGIN + pill.height(), width, tall)
             self.bubble.setGeometry(box)
-            height += 8 + tall
+            height += tall
             region += QRegion(box.adjusted(-self.MARGIN, -4, self.MARGIN, self.MARGIN))
         self.setFixedSize(self.WIDTH, height)
         # Everything outside the two cards stays click-through for the apps underneath.
@@ -364,13 +425,22 @@ class Bar(QWidget):
         self.orb.setToolTip("Stop task" if busy else "Open Glide")
         self.arrange()
         restyle(self.mic, "active" if listening else "")
-        self.mic.setIcon(icon("mic", BLUE if listening else "#58657c"))
+        self.mic.setIcon(icon("wave" if listening else "mic", ACCENT if listening else MUTED))
 
     def paintEvent(self, event):
         p = QPainter(self)
-        card(p, self.capsule(), self.capsule().height() / 2)
+        pill = self.capsule()
         if self.bubble.isVisible():
-            card(p, QRectF(self.bubble.geometry()), 18)
+            card(p, pill.united(QRectF(self.bubble.geometry())), 22)
+            p.fillRect(
+                self.bubble.x() + 18,
+                self.bubble.y(),
+                self.bubble.width() - 36,
+                1,
+                QColor("#e9e6ed"),
+            )
+        else:
+            card(p, pill, pill.height() / 2)
         p.end()
 
     def mousePressEvent(self, event):
@@ -409,10 +479,10 @@ class Window(QWidget):
         self.tabs = QStackedWidget()
         self.buttons = []
         rail = QFrame(objectName="rail")
-        rail.setFixedWidth(174)
+        rail.setFixedWidth(182)
         nav = stack(rail, 14, 24, 5)
         mark = label()
-        mark.setPixmap(brand(40))
+        mark.setPixmap(brand(44))
         nav.addLayout(row(mark, label("Glide", "brand"), None))
         nav.addSpacing(24)
         pages = [
@@ -428,13 +498,28 @@ class Window(QWidget):
         self.builders = [build for _, _, build in pages]
         for index, (name, symbol, _) in enumerate(pages):
             if index in (1, 4):
-                nav.addSpacing(7)
+                nav.addSpacing(16)
+                nav.addWidget(label("Preferences" if index == 1 else "Tools", "category"))
             area = QScrollArea()
             area.setWidgetResizable(True)
             area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
             self.tabs.addWidget(area)
             item = button(
-                name, lambda checked, i=index: self.tabs.setCurrentIndex(i), symbol, "nav", 0, 38
+                name,
+                lambda checked, i=index: self.tabs.setCurrentIndex(i),
+                symbol,
+                "nav",
+                0,
+                38,
+                color={
+                    "home": ACCENT,
+                    "model": "#56659f",
+                    "wave": "#a94979",
+                    "settings": "#746a8d",
+                    "echo": "#ba6a43",
+                    "phone": "#238173",
+                    "clock": "#596b98",
+                }[symbol],
             )
             item.setText("  " + name)
             item.setCheckable(True)
@@ -444,7 +529,7 @@ class Window(QWidget):
         nav.addStretch()
         nav.addWidget(button("Quit Glide", controller.quit, "power", "nav", 0, 36))
         panel = QWidget()
-        body = stack(panel, 28, 24, 10)
+        body = stack(panel, 28, 22, 10)
         self.title = label("", "section")
         body.addWidget(self.title)
         body.addWidget(self.tabs)
