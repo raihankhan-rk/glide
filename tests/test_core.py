@@ -450,6 +450,7 @@ def test_settings_button_opens_the_window(monkeypatch):
     monkeypatch.setattr(desktop, "shortcuts", lambda *a: None)
     monkeypatch.setattr(desktop, "pin", lambda *a: None)
     monkeypatch.setattr(providers, "ready", lambda s: True)
+    monkeypatch.setattr(providers, "key", lambda provider: "")
     monkeypatch.setattr(providers, "local_models", lambda: ())
     monkeypatch.setattr(app, "read_settings", Settings)
     monkeypatch.setattr(app.health, "survey", lambda *a: [])
@@ -458,6 +459,16 @@ def test_settings_button_opens_the_window(monkeypatch):
     controller.window.hide()
     controller.bar.more.click()
     assert controller.window.isVisible()
+    # A background health result must not replace the form the user is editing.
+    window = controller.window
+    window.buttons[1].click()
+    assert window.page == "model"
+    form = window.tabs.currentWidget().widget()
+    assert form is not None and window.tabs.widget(0).widget() is None
+    controller.surveyed(controller.survey_id, [])
+    assert window.tabs.currentWidget().widget() is form
+    controller.open_page("home")
+    assert window.page == "home" and window.tabs.widget(1).widget() is None
     controller.window.hide()
     controller.bar.hide()
     qt.processEvents()
@@ -690,6 +701,22 @@ class Wire:
         self.closed = True
 
 
+def test_live_throttle_skips_capture_but_allows_a_forced_glance(monkeypatch):
+    from glide import live
+
+    frames = iter([screen(), screen(20)])
+    monkeypatch.setattr(desktop, "capture", lambda: next(frames))
+    monkeypatch.setattr(live, "monotonic", lambda: 10)
+    session = live.Session("", "", "", lambda *args: None)
+    session.send = lambda message: True
+    session.look(True)
+    first = session.frame
+    session.look()
+    assert session.frame is first
+    session.look(True)
+    assert session.frame is not first
+
+
 def test_live_session_plays_the_documented_protocol(monkeypatch):
     from glide import live
 
@@ -851,7 +878,13 @@ def test_home_pauses_glide_and_live_voice_runs_through_review(monkeypatch):
     assert controller.calls == [] and answered == ["four"]
     controller.task = SimpleNamespace(job=None, busy=True, watch=None)
     controller.pending, controller.heard_at = SimpleNamespace(kind="approve"), -1000.0
+    mirrored = {}
+    controller.call = SimpleNamespace(tell=mirrored.update)
+    controller.bar.collapse_for_task()
     controller.bar.say("Click Send?", approve="Approve")
+    # The mirrored decision must arrive before the first expansion frame.
+    assert mirrored["text"] == "Click Send?" and mirrored["approve"] == "Approve"
+    controller.call = None
     controller.track()
     assert controller.stream is None and controller.bar.text.text() == "Click Send?"
     controller.task = controller.pending = None

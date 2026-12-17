@@ -2,7 +2,10 @@
 
 from dataclasses import dataclass, field
 from math import dist
+import os
+import sys
 from threading import Event, Lock
+from time import monotonic
 
 import cv2
 
@@ -77,6 +80,12 @@ class Run:
         self.marked = False
         self.count = 0
         self.job = None
+        self.trace = os.environ.get("GLIDE_TIMINGS") == "1"
+
+    def timing(self, stage, start):
+        """Fixed stage names and elapsed time only. MCP owns stdout."""
+        if self.trace and sys.stderr:
+            print(f"glide {stage} {(monotonic() - start) * 1000:.1f} ms", file=sys.stderr)
 
     def signal(self, kind, message="", action=None):
         """Status updates do not wait for the interface; decisions and drawings do."""
@@ -85,12 +94,14 @@ class Run:
             # The user answers these with the pointer, which must not read as taking over.
             self.watch = None
         event = Notice(kind, message, action)
+        start = monotonic()
         self.notify(event)
         if kind in QUIET:
             return ""
         while not event.ready.wait(0.03):
             self.check()
         self.check()
+        self.timing(kind, start)
         return event.value
 
     def check(self):
@@ -103,7 +114,10 @@ class Run:
             self.marked = False
             if self.stop.wait(0.034):
                 self.check()
-        return desktop.capture()
+        start = monotonic()
+        frame = desktop.capture()
+        self.timing("capture", start)
+        return frame
 
     def guard(self):
         """The user's hand on the mouse always wins."""
@@ -140,13 +154,18 @@ class Run:
             self.stop.wait(0.15)
             frame = self.see()
         elif frame is not None:
-            if not stable(frame, self.see(), action):
+            current = self.see()
+            start = monotonic()
+            unchanged = stable(frame, current, action)
+            self.timing("compare", start)
+            if not unchanged:
                 raise Problem("The screen changed. Try again on the new view.")
         elif self.marked:
             self.see()
         self.check()
         self.guard()
         self.busy = True
+        start = monotonic()
         try:
             with _input_lock:
                 self.check()
@@ -160,6 +179,7 @@ class Run:
                     self.device.act(action, self.settings.speed, self.stop)
                     self.count += 1
         finally:
+            self.timing("input", start)
             self.watch = self.device.mouse.position
             self.busy = False
         self.check()
@@ -208,15 +228,20 @@ class Run:
             self.watch = self.device.mouse.position
             self.signal("status", "Looking" if not turn else "Checking")
             if not turn:
+                start = monotonic()
                 action = desktop.color_command(frame, prompt) or desktop.label_command(
                     frame, prompt
                 )
+                self.timing("local_match", start)
                 if action:
                     return self.operate(action, frame) or action.describe()
             batch, junk = [], False
+            first = monotonic()
             lines = providers.stream(frame, prompt, self.history, done, self.settings, self.stop)
             try:
                 for line in lines:
+                    if not batch:
+                        self.timing("stream_to_line", first)
                     self.guard()
                     try:
                         action = Action.line(line)
@@ -245,5 +270,7 @@ class Run:
                 raise Problem("This step keeps repeating. Give me a different direction.")
             previous = batch
             # Let the app redraw before the next look.
+            start = monotonic()
             self.stop.wait(0.5 if any(b.startswith("open") for b in batch) else 0.12)
+            self.timing("redraw", start)
         raise Problem("Reached 30 looks. Check progress before continuing.")

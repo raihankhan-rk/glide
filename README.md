@@ -65,6 +65,11 @@ three things differently:
 
 The connection is opened when the pill opens, so the first request does not pay for it.
 
+To see where a request spends time, run `GLIDE_TIMINGS=1 uv run python launch.py` on
+macOS or Linux. Glide writes stage names and milliseconds to stderr. `stream_to_line`
+includes the image encode and the wait for the first complete command. `approve`
+includes the time you spend reviewing a step. Timings omit prompts and screen content.
+
 ### Measurements
 
 Run on a Linux VM with 8 CPU cores and no GPU, 1440×900 virtual display. The test window counts

@@ -296,6 +296,13 @@ def partial_handler(call):
         def log_message(self, *args):
             pass
 
+        def handle(self):
+            # Closing the page cancels both long polls while replies are in flight.
+            try:
+                super().handle()
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True
+
         def reply(self, status, body=b"", kind="application/json"):
             if isinstance(body, (dict, list)):
                 body = json.dumps(body).encode()

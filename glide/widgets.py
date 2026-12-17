@@ -11,63 +11,67 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QScrollArea,
-    QTabWidget,
+    QStackedWidget,
     QWidget,
 )
-from .art import Orb, card, icon, BLUE, RED
+from .art import Orb, brand, card, icon, BLUE, RED
 
 STYLE = """
-QWidget { color:#1d1d1f; font-size:14px; }
-QWidget#window, QWidget#page { background:#f5f5f7; }
-QToolTip { color:#1d1d1f; background:#ffffff; padding:5px; border:1px solid #d2d2d7; }
-QLabel#small, QLabel#hint {font-size:12px;color:#6e6e73;}
+QWidget {color:#182037; font-size:14px;}
+QWidget#window, QWidget#page {background:#ffffff;}
+QFrame#rail {background:#f4f6fb;border-right:1px solid #e6e9f1;}
+QLabel#brand {font-size:20px;font-weight:700;}
+QLabel#section {font-size:26px;font-weight:700;}
+QLabel#warning {color:#9a4c04;font-weight:600;font-size:13px;}
+QLabel#caption {color:#315ce6;font-weight:600;font-size:13px;}
+QLabel#keycap {border-radius:6px;background:white;border:1px solid #dfe4ef;padding:3px 6px;font-size:12px;}
+QFrame#hero {border:1px solid #dee6fb;border-radius:16px;background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #ecf7ff,stop:0.7 #eef2ff,stop:1 #f4f0ff);}
+QToolTip { color:#1d1d1f; background:#ffffff; padding:5px; border:1px solid #d6deec; }
+QLabel#small, QLabel#hint {font-size:12px;color:#58657c;}
 QLabel#hint {font-size:13px;}
-QLabel#heading {font-size:13px;font-weight:600;color:#6e6e73;}
-QLabel#title {font-size:21px;font-weight:600;}
-QLabel#name {font-weight:500;}
-QLabel#good-dot {color:#1a8f4c;font-size:15px;}
-QLabel#bad-dot {color:#c9302c;font-size:15px;}
-QLabel#off-dot {color:#c7c7cc;font-size:15px;}
+QLabel#heading {font-size:14px;font-weight:600;color:#37425b;}
+QLabel#title {font-size:19px;font-weight:600;}
+QLabel#name {font-weight:600;font-size:13px;}
 QLabel#error {color:#c9302c;}
-QLabel#good {color:#1a8f4c;font-size:13px;}
-QLabel#bubble {font-size:14px;color:#1d1d1f;}
-QLabel#meta {font-size:12px;color:#8e8e93;}
-QPushButton {border:0;background:transparent;padding:0;border-radius:9px;color:#3a3a3c;font-weight:500;font-size:13px;}
+QLabel#good {color:#12774f;font-size:13px;}
+QLabel#bubble {font-size:15px;}
+QLabel#meta {font-size:12px;color:#647089;}
+QPushButton {border:0;background:transparent;padding:0;border-radius:9px;color:#303d56;font-weight:500;font-size:13px;}
 QPushButton:hover {background:#ececf0;}
 QPushButton:pressed {background:#dedee3;}
 QPushButton:focus {border:1px solid #9cc2fb;}
 QPushButton:disabled {color:#aeaeb2;}
-QPushButton[role="primary"] {background:#2f7cf6;color:#ffffff;font-weight:600;border-radius:10px;padding:0 14px;}
-QPushButton[role="primary"]:hover {background:#4a8ef8;}
+QPushButton[role="nav"] {text-align:left;padding-left:12px;font-size:14px;color:#44516b;}
+QPushButton[role="nav"]:checked {background:#e1e9ff;color:#244dc6;font-weight:600;}
+QPushButton[role="nav"]:hover:!checked {background:#e9edf6;}
+QPushButton[role="primary"] {background:#315ce6;color:#ffffff;font-weight:600;border-radius:10px;padding:0 14px;}
+QPushButton[role="primary"]:hover {background:#244cc9;}
 QPushButton[role="primary"]:pressed {background:#2468d6;}
-QPushButton[role="round"] {background:#2f7cf6;border-radius:15px;}
-QPushButton[role="round"]:hover {background:#4a8ef8;}
+QPushButton[role="round"] {background:#315ce6;border-radius:15px;}
+QPushButton[role="round"]:hover {background:#244cc9;}
+QPushButton[role="active"] {background:#e4edff;border-radius:15px;}
 QPushButton[role="halt"] {background:#fde8e8;border-radius:15px;}
 QPushButton[role="halt"]:hover {background:#fbd5d5;}
-QPushButton[role="soft"] {background:#ffffff;border:1px solid #d9d9de;padding:0 12px;}
-QPushButton[role="soft"]:hover {background:#f0f0f3;}
+QPushButton[role="soft"] {background:#ffffff;border:1px solid #d6deec;padding:0 12px;}
+QPushButton[role="soft"]:hover {background:#edf2ff;border-color:#a5b9fa;}
+QPushButton[role="soft"]:disabled {color:#828ca2;background:#f3f5f9;}
+QPushButton[role="soft"]:focus, QPushButton[role="chosen"]:focus {border-color:#315ce6;}
 QPushButton[role="chosen"] {background:#e7f0fe;border:1px solid #9cc2fb;color:#1558c0;padding:0 12px;font-weight:600;}
 QPushButton[role="danger"] {background:#fde8e8;color:#b42318;padding:0 12px;}
 QPushButton[role="danger"]:hover {background:#fbd5d5;}
 QFrame#line {background:#e3e3e8;}
-QFrame#group {background:#ffffff;border:1px solid #e3e3e8;border-radius:12px;}
-QLineEdit, QComboBox {border:1px solid #d2d2d7;background:#ffffff;border-radius:9px;padding:7px 9px;selection-background-color:#b8d4fd;selection-color:#1d1d1f;}
-QLineEdit:focus, QComboBox:focus {border-color:#2f7cf6;}
+QFrame#group {background:#f9faff;border:1px solid #e6eaf3;border-radius:14px;}
+QLineEdit, QComboBox {border:1px solid #d6deec;background:#ffffff;border-radius:9px;padding:7px 9px;selection-background-color:#b8d4fd;selection-color:#1d1d1f;}
+QLineEdit:focus, QComboBox:focus {border-color:#315ce6;}
 QComboBox::drop-down {border:0;width:22px;}
-QComboBox QAbstractItemView {background:#ffffff;border:1px solid #d2d2d7;selection-background-color:#e7f0fe;selection-color:#1d1d1f;}
+QComboBox QAbstractItemView {background:#ffffff;border:1px solid #d6deec;selection-background-color:#e7f0fe;selection-color:#1d1d1f;}
 QLineEdit#prompt {background:transparent;border:0;font-size:15px;padding:0;}
-QScrollArea,QScrollArea>QWidget>QWidget {border:0;background:transparent;}
+QScrollArea,QScrollArea>QWidget {border:0;background:transparent;}
 QScrollBar:vertical {background:transparent;width:7px;}
 QScrollBar::handle:vertical {background:#c7c7cc;border-radius:3px;min-height:24px;}
 QScrollBar::add-line,QScrollBar::sub-line {height:0px;}
 QCheckBox {spacing:9px;font-size:14px;}
-QCheckBox::indicator {width:16px;height:16px;background:#ffffff;border:1px solid #c7c7cc;border-radius:5px;}
-QCheckBox::indicator:checked {background:#2f7cf6;border:1px solid #2f7cf6;}
-QTabWidget::pane {border:0;}
-QTabBar {background:transparent;}
-QTabBar::tab {background:transparent;color:#6e6e73;padding:7px 14px;margin:8px 2px 6px 2px;border-radius:8px;font-weight:500;}
-QTabBar::tab:selected {background:#ffffff;color:#1d1d1f;border:1px solid #e3e3e8;}
-QTabBar::tab:hover:!selected {background:#ececf0;}
+QCheckBox:disabled {color:#69748a;}
 """
 
 
@@ -106,7 +110,7 @@ def label(text="", style="", wrap=False):
     return widget
 
 
-def button(title, call, symbol=None, role="", width=30, height=30, tip="", color="#6e6e73"):
+def button(title, call, symbol=None, role="", width=30, height=30, tip="", color="#58657c"):
     btn = QPushButton(title)
     btn.setProperty("role", role)
     btn.setCursor(Qt.PointingHandCursor)
@@ -132,7 +136,7 @@ def line():
 def group(*rows):
     """A white rounded card holding a few settings rows."""
     frame = QFrame(objectName="group")
-    layout = stack(frame, 14, 12, 10)
+    layout = stack(frame, 18, 16, 14)
     for item in rows:
         if isinstance(item, QWidget):
             layout.addWidget(item)
@@ -147,14 +151,20 @@ def restyle(btn, role):
     btn.style().polish(btn)
 
 
+def line_vertical():
+    divider = QFrame(objectName="line")
+    divider.setFixedSize(1, 18)
+    return divider
+
+
 class Bar(QWidget):
     """The pill under the notch. A small orb at rest; a text bar when called."""
 
     changed = Signal()
     MARGIN = 14
     WIDTH = 500
-    HEIGHT = 44
-    CHIP = 44
+    HEIGHT = 50
+    CHIP = 36
 
     def __init__(self, controller):
         super().__init__(
@@ -168,30 +178,40 @@ class Bar(QWidget):
         self.open = 0.0
         self.side = 0
         self.drag = None
-        self.orb = Orb(28)
+        self.orb = Orb(30)
         self.orb.setParent(self)
         self.orb.setCursor(Qt.PointingHandCursor)
-        self.orb.setToolTip("Glide   ·   Control + Option + Space")
+        self.orb.setToolTip("Open Glide")
         self.orb.mousePressEvent = self.mousePressEvent
         self.orb.mouseMoveEvent = self.mouseMoveEvent
         self.orb.mouseReleaseEvent = self.mouseReleaseEvent
+        self.focus_requested = False
         self.tools = QWidget(self)
         self.edit = QLineEdit(objectName="prompt")
         self.edit.setMaxLength(1800)
+        self.edit.setAccessibleName("Ask Glide")
         self.edit.returnPressed.connect(controller.submit)
-        self.mic = button(
-            "", controller.microphone, "mic", "", 30, 30, "Talk   ·   tap right Option"
-        )
+        self.mic = button("", controller.microphone, "mic", "", 30, 30, "Talk")
         self.send = button("", controller.submit, "send", "round", 30, 30, "Run", color="#ffffff")
         self.halt = button("", controller.cancel, "stop", "halt", 30, 30, "Stop", color=RED)
         self.halt.hide()
-        self.more = button("", controller.preferences, "more", "", 30, 30, "Settings")
-        self.shut = button("", controller.minimize, "close", "", 30, 30, "Minimize")
-        tools = row(self.edit, self.mic, self.send, self.halt, self.more, self.shut, spacing=3)
+        self.more = button("", controller.preferences, "settings", "", 30, 30, "Settings")
+        self.shut = button("", controller.minimize, "minus", "", 30, 30, "Minimize")
+        tools = row(
+            self.edit,
+            self.more,
+            self.shut,
+            line_vertical(),
+            self.mic,
+            self.send,
+            self.halt,
+            spacing=4,
+        )
         tools.setContentsMargins(0, 0, 0, 0)
         self.tools.setLayout(tools)
         self.bubble = QWidget(self)
-        body = stack(self.bubble, 16, 12, 9)
+        body = stack(self.bubble, 18, 15, 8)
+        self.caption = label("", "caption")
         self.text = label("", "bubble", True)
         self.meta = label("", "meta")
         self.accept = button("Approve", controller.approve, role="primary", width=0, height=32)
@@ -201,20 +221,28 @@ class Bar(QWidget):
         self.area.setWidgetResizable(True)
         self.area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.area.setWidget(self.text)
-        top = row(self.area, self.dismiss, spacing=8)
-        top.setAlignment(self.dismiss, Qt.AlignTop)
-        body.addLayout(top)
-        self.actions = row(self.meta, None, self.reject, self.accept, spacing=8)
-        body.addLayout(self.actions)
+        body.addLayout(row(self.caption, None, self.meta, self.dismiss, spacing=8))
+        body.addWidget(self.area)
+        self.actions = row_widget(None, self.reject, self.accept, spacing=8)
+        self.actions.setFixedHeight(32)
+        body.addWidget(self.actions)
         self.bubble.hide()
-        self.motion = QVariantAnimation(self, duration=220)
+        self.motion = QVariantAnimation(self, duration=175)
         self.motion.setEasingCurve(QEasingCurve.OutCubic)
         self.motion.valueChanged.connect(self.slide)
         self.arrange()
 
+    def focus_prompt(self):
+        if self.tools.isVisible():
+            self.edit.setFocus()
+        else:
+            self.focus_requested = True
+
     def capsule(self):
         full = self.WIDTH - 2 * self.MARGIN
-        width = self.CHIP + (full - self.CHIP) * self.open
+        chip = 32 if self.orb.busy else self.CHIP
+        width = chip + (full - chip) * self.open
+        height = chip + (self.HEIGHT - chip) * self.open
         left = (
             self.MARGIN
             if self.side < 0
@@ -222,23 +250,35 @@ class Bar(QWidget):
             if self.side > 0
             else (self.WIDTH - width) / 2
         )
-        return QRectF(left, self.MARGIN, width, self.HEIGHT)
+        return QRectF(left, self.MARGIN, width, height)
 
     def arrange(self):
         pill = self.capsule().toRect()
-        self.orb.move(pill.left() + 8, pill.top() + 8)
-        shown = self.open > 0.6
+        self.orb.move(
+            pill.left() + (pill.height() - self.orb.width()) // 2,
+            pill.top() + (pill.height() - self.orb.height()) // 2,
+        )
+        shown = self.open > 0.86
         self.tools.setVisible(shown)
-        self.tools.setGeometry(pill.adjusted(46, 7, -8, -7))
-        height = self.MARGIN * 2 + self.HEIGHT
+        if shown:
+            if self.focus_requested:
+                self.edit.setFocus()
+                self.focus_requested = False
+            self.tools.setGeometry(pill.adjusted(49, 0, -10, 0))
+        height = self.MARGIN * 2 + pill.height()
         region = QRegion(pill.adjusted(-self.MARGIN, -self.MARGIN, self.MARGIN, self.MARGIN))
-        if self.bubble.isVisibleTo(self) and shown:
+        self.bubble.setVisible(shown and bool(self.text.text()))
+        if self.bubble.isVisibleTo(self):
             width = self.WIDTH - 2 * self.MARGIN
-            inner = width - 32 - 32
-            lines = min(190, max(22, self.text.heightForWidth(inner) + 4))
+            lines = min(190, max(22, self.text.heightForWidth(width - 44) + 4))
             self.area.setFixedHeight(lines)
-            tall = lines + 24 + (41 if self.actions_shown else 0)
-            box = QRect(self.MARGIN, self.MARGIN + self.HEIGHT + 8, width, tall)
+            tall = (
+                lines
+                + 30
+                + 8
+                + (self.caption.sizeHint().height() + 40 if self.actions_shown else 24)
+            )
+            box = QRect(self.MARGIN, self.MARGIN + pill.height() + 8, width, tall)
             self.bubble.setGeometry(box)
             height += 8 + tall
             region += QRegion(box.adjusted(-self.MARGIN, -4, self.MARGIN, self.MARGIN))
@@ -263,8 +303,18 @@ class Bar(QWidget):
         self.open = value
         self.arrange()
 
-    def expand(self, yes=True):
+    def collapse_for_task(self):
+        # A local action may arrive before the closing animation's first frame.
         self.motion.stop()
+        self.focus_requested = False
+        self.slide(0.0)
+
+    def expand(self, yes=True):
+        if not yes:
+            self.focus_requested = False
+        self.motion.stop()
+        if self.open == float(yes):
+            return
         self.motion.setStartValue(self.open)
         self.motion.setEndValue(1.0 if yes else 0.0)
         self.motion.start()
@@ -274,18 +324,33 @@ class Bar(QWidget):
     def say(self, message="", error=False, meta="", approve=""):
         """Show a bubble under the pill: a reply, an error, or a step waiting for approval."""
         message = message if isinstance(message, str) else ""
+        self.caption.setText(
+            "Review this step"
+            if approve == "Approve"
+            else "Walkthrough"
+            if approve
+            else "Needs attention"
+            if error
+            else "Glide"
+        )
+        self.caption.setObjectName("warning" if approve == "Approve" or error else "caption")
+        self.caption.style().unpolish(self.caption)
+        self.caption.style().polish(self.caption)
         self.text.setText(message)
+        self.area.verticalScrollBar().setValue(0)
         self.text.setObjectName("error" if error else "bubble")
         self.text.style().unpolish(self.text)
         self.text.style().polish(self.text)
         self.meta.setText(meta)
         self.accept.setText(approve)
+        self.accept.setAccessibleName(approve)
         self.accept.setVisible(bool(approve))
         self.reject.setVisible(bool(approve))
         self.dismiss.setVisible(not approve)
-        self.actions_shown = bool(approve or meta)
-        self.meta.setVisible(self.actions_shown)
-        self.bubble.setVisible(bool(message))
+        self.actions_shown = bool(approve)
+        self.halt.setVisible(self.orb.busy and not approve)
+        self.actions.setVisible(bool(approve))
+        self.meta.setVisible(bool(meta))
         if message:
             # Also reverses a collapse that is still animating.
             self.expand()
@@ -294,14 +359,16 @@ class Bar(QWidget):
 
     def working(self, busy, listening=False):
         self.send.setVisible(not busy)
-        self.halt.setVisible(busy)
+        self.halt.setVisible(busy and not self.actions_shown)
         self.orb.animate(busy, listening)
-        restyle(self.mic, "chosen" if listening else "")
-        self.mic.setIcon(icon("mic", BLUE if listening else "#6e6e73"))
+        self.orb.setToolTip("Stop task" if busy else "Open Glide")
+        self.arrange()
+        restyle(self.mic, "active" if listening else "")
+        self.mic.setIcon(icon("mic", BLUE if listening else "#58657c"))
 
     def paintEvent(self, event):
         p = QPainter(self)
-        card(p, self.capsule(), self.HEIGHT / 2)
+        card(p, self.capsule(), self.capsule().height() / 2)
         if self.bubble.isVisible():
             card(p, QRectF(self.bubble.geometry()), 18)
         p.end()
@@ -323,45 +390,92 @@ class Bar(QWidget):
     def mouseReleaseEvent(self, event):
         moved = self.drag and self.drag[1]
         self.drag = None
-        if not moved and self.open < 0.5:
-            self.controller.summon()
+        if event.button() == Qt.LeftButton and not moved and self.open < 0.5:
+            if self.orb.busy:
+                self.controller.cancel()
+            else:
+                self.controller.summon()
 
 
 class Window(QWidget):
-    """Settings, Echo and history: an ordinary light window, opened from the pill."""
+    """Light settings shell. Construct only the selected page, including on refresh."""
 
     def __init__(self, controller):
         super().__init__(None, Qt.Window)
         self.setObjectName("window")
         self.setWindowTitle("Glide")
-        self.resize(600, 680)
-        self.controller = controller
-        self.tabs = QTabWidget()
-        self.tabs.setDocumentMode(True)
-        # The macOS style paints a grey band behind the tabs otherwise.
-        self.tabs.tabBar().setDrawBase(False)
-        self.notice = label("", "hint", True)
-        self.notice.hide()
-        layout = stack(self, 16, 8, 8)
-        layout.addWidget(self.tabs)
-        layout.addWidget(self.notice)
-        self.tabs.currentChanged.connect(lambda _: self.say())
-
-    def fill(self, pages):
-        current = max(0, self.tabs.currentIndex())
-        self.tabs.blockSignals(True)
-        while self.tabs.count():
-            self.tabs.widget(0).deleteLater()
-            self.tabs.removeTab(0)
-        for title, content in pages:
-            content.setObjectName("page")
+        self.setMinimumSize(764, 470)
+        self.resize(842, 686)
+        self.tabs = QStackedWidget()
+        self.buttons = []
+        rail = QFrame(objectName="rail")
+        rail.setFixedWidth(174)
+        nav = stack(rail, 14, 24, 5)
+        mark = label()
+        mark.setPixmap(brand(40))
+        nav.addLayout(row(mark, label("Glide", "brand"), None))
+        nav.addSpacing(24)
+        pages = [
+            ("Home", "home", controller.home_page),
+            ("Model", "model", controller.model_page),
+            ("Voice", "wave", controller.voice_page),
+            ("Control", "settings", controller.control_page),
+            ("Echo", "echo", controller.echo_page),
+            ("Call", "phone", controller.call_page),
+            ("History", "clock", controller.history_page),
+        ]
+        self.names = [name.lower() for name, _, _ in pages]
+        self.builders = [build for _, _, build in pages]
+        for index, (name, symbol, _) in enumerate(pages):
+            if index in (1, 4):
+                nav.addSpacing(7)
             area = QScrollArea()
             area.setWidgetResizable(True)
             area.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-            area.setWidget(content)
-            self.tabs.addTab(area, title)
-        self.tabs.setCurrentIndex(current)
-        self.tabs.blockSignals(False)
+            self.tabs.addWidget(area)
+            item = button(
+                name, lambda checked, i=index: self.tabs.setCurrentIndex(i), symbol, "nav", 0, 38
+            )
+            item.setText("  " + name)
+            item.setCheckable(True)
+            item.setAutoExclusive(True)
+            self.buttons.append(item)
+            nav.addWidget(item)
+        nav.addStretch()
+        nav.addWidget(button("Quit Glide", controller.quit, "power", "nav", 0, 36))
+        panel = QWidget()
+        body = stack(panel, 28, 24, 10)
+        self.title = label("", "section")
+        body.addWidget(self.title)
+        body.addWidget(self.tabs)
+        self.notice = label("", "hint", True)
+        self.notice.hide()
+        body.addWidget(self.notice)
+        self.setLayout(row(rail, panel, spacing=0))
+        self.tabs.currentChanged.connect(self.select)
+
+    @property
+    def page(self):
+        return self.names[self.tabs.currentIndex()]
+
+    def select(self, index):
+        self.say()
+        self.refresh()
+
+    def refresh(self):
+        index = self.tabs.currentIndex()
+        for i in range(self.tabs.count()):
+            if i != index and self.tabs.widget(i).widget():
+                self.tabs.widget(i).takeWidget().deleteLater()
+        self.buttons[index].setChecked(True)
+        self.title.setText(self.buttons[index].text().strip())
+        area = self.tabs.currentWidget()
+        page = self.builders[index]()
+        page.setObjectName("page")
+        old = area.takeWidget()
+        if old:
+            old.deleteLater()
+        area.setWidget(page)
 
     def say(self, message="", error=False):
         self.notice.setText(message)

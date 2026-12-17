@@ -8,7 +8,7 @@ import os
 from queue import Empty, Queue
 import secrets
 import sys
-from threading import Thread
+from threading import Lock, Thread
 from time import perf_counter
 from urllib.parse import parse_qs, urlencode, urlparse
 
@@ -207,17 +207,19 @@ def jpeg(frame, local=False):
 
 
 _clients = {}
+_client_lock = Lock()
 
 
 def client(base):
     """One keep-alive connection per endpoint, so only the first request pays for TLS."""
-    if base not in _clients:
-        _clients[base] = httpx.Client(
-            timeout=httpx.Timeout(60, connect=8),
-            trust_env=not base.startswith("http://"),
-            limits=httpx.Limits(keepalive_expiry=120),
-        )
-    return _clients[base]
+    with _client_lock:
+        if base not in _clients:
+            _clients[base] = httpx.Client(
+                timeout=httpx.Timeout(60, connect=8),
+                trust_env=not base.startswith("http://"),
+                limits=httpx.Limits(keepalive_expiry=120),
+            )
+        return _clients[base]
 
 
 def warm(settings):
@@ -407,7 +409,10 @@ def stream(frame, prompt, history, done, settings, stop):
     """Yield complete command lines as they arrive. Returns promptly when stop is set."""
     out, quit = Queue(), []
     text = context(prompt, history, done, settings)
+    started = perf_counter()
     image = jpeg(frame, settings.provider == "ollama")
+    if os.environ.get("GLIDE_TIMINGS") == "1" and sys.stderr:
+        print(f"glide encode {(perf_counter() - started) * 1000:.1f} ms", file=sys.stderr)
     Thread(target=_pump, args=(settings, text, image, out, quit), daemon=True).start()
     try:
         while True:

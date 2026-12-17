@@ -87,7 +87,7 @@ def load():
         raise Problem("Repair the voice download in Settings.")
     return sherpa_onnx.OnlineRecognizer.from_transducer(
         **{k: str(p) for k, p in files.items()},
-        num_threads=2,
+        num_threads=1,
         enable_endpoint_detection=True,
         rule2_min_trailing_silence=0.48,
         rule3_min_utterance_length=25,

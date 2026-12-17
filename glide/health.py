@@ -1,7 +1,6 @@
 """What Glide needs in order to work, checked for real: each line is something tried just now."""
 
 from dataclasses import dataclass
-import sys
 from time import perf_counter
 
 import httpx
@@ -54,11 +53,11 @@ def gemini(key):
 def survey(settings, shortcuts, calling, probe=True):
     """Runs off the main thread. With probe off, nothing is sent over the network."""
     control, screen = desktop.permissions()
-    hotkey = "Control + Option + Space" if sys.platform == "darwin" else "Control + Alt + Space"
+    screen = screen and sight()
     checks = [
         Check(
             "Screen Recording",
-            "good" if screen and sight() else "bad",
+            "good" if screen else "bad",
             "Glide can see the screen" if screen else "Glide cannot see the screen",
             "" if screen else "Allow…",
             "access",
@@ -73,7 +72,7 @@ def survey(settings, shortcuts, calling, probe=True):
         Check(
             "Shortcuts",
             "good" if shortcuts else "bad",
-            f"{hotkey} opens Glide" if shortcuts else "Not listening for keys. Reopen Glide.",
+            "Listening for shortcuts" if shortcuts else "Not listening for keys. Reopen Glide.",
         ),
     ]
     name = providers.PROVIDERS[settings.provider]["name"]

@@ -216,14 +216,13 @@ class Session:
         """Send the screen when it has changed, at most once a second unless forced."""
         # One look at a time, so an older capture can never arrive after a newer one.
         with self.gaze:
+            if not force and monotonic() - self.shown < 1:
+                return
             frame = desktop.capture()
             small = cv2.cvtColor(cv2.resize(frame, (96, 60)), cv2.COLOR_BGR2GRAY)
             now = monotonic()
-            if not force:
-                if now - self.shown < 1:
-                    return
-                if self.sent is not None and cv2.absdiff(small, self.sent).mean() < 0.6:
-                    return
+            if not force and self.sent is not None and cv2.absdiff(small, self.sent).mean() < 0.6:
+                return
             data = providers.jpeg(frame)
             if self.send({"realtimeInput": {"video": {"data": data, "mimeType": "image/jpeg"}}}):
                 self.frame, self.sent, self.shown = frame, small, now
@@ -395,7 +394,7 @@ class Session:
     def eyes(self, done):
         try:
             self.look(True)
-            while not done.wait(0.25) and not self.stop.is_set():
+            while not done.wait(0.5) and not self.stop.is_set():
                 self.look()
         except Exception:
             self.emit("notice", "Glide cannot see the screen. Check Screen Recording access.")
@@ -412,6 +411,8 @@ class Session:
                 queue.put_nowait(indata[:, 0].copy())
             except Full:
                 pass
+
+        next_level = 0.0
 
         def listening():
             return not done.is_set() and not self.stop.is_set()
@@ -437,7 +438,10 @@ class Session:
                             continue
                         quiet = 0
                         level = float(np.sqrt(np.mean(samples**2)))
-                        self.emit("level", min(1.0, level * 12))
+                        # The meter needs fewer updates than the audio transport.
+                        if monotonic() >= next_level:
+                            self.emit("level", min(1.0, level * 12))
+                            next_level = monotonic() + 0.04
                         # Glide's own voice reaches the microphone; only a clearly louder one
                         # cuts in.
                         if self.speaker.active() and level < 0.05:

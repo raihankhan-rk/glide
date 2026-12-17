@@ -1,6 +1,6 @@
 """Glide's light chrome: the orb, soft white surfaces and the click-through drawing layer."""
 
-from math import sin, cos, pi
+from math import pi
 from functools import lru_cache
 
 from PySide6.QtCore import Qt, QRectF, QPointF, QTimer
@@ -17,12 +17,21 @@ from PySide6.QtGui import (
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication, QWidget
 
-BLUE = "#2f7cf6"
-INK = "#1d1d1f"
-MUTED = "#6e6e73"
+BLUE = "#315ce6"
+INK = "#182037"
+MUTED = "#59637a"
 RED = "#e5484d"
 
 ICONS = {
+    "home": "M3 10l9-7 9 7v10H14v-6h-4v6H3z",
+    "model": "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
+    "phone": "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2M11 18h2",
+    "clock": "M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l3 2",
+    "wave": "M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4",
+    "alert": "M12 7v6m0 4v.01M12 2a10 10 0 1 1-.01 0z",
+    "pause": "M8 5v14m8-14v14",
+    "power": "M12 2v9M6 5a9 9 0 1 0 12 0",
+    "refresh": "M20 5v6h-6m6 0A8.5 8.5 0 1 0 19 17",
     "close": "M6 6l12 12M6 18 18 6",
     "minus": "M5 12h14",
     "settings": "M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
@@ -57,35 +66,37 @@ def icon(name, color=MUTED):
 
 
 def orb(p, rect, phase=0.0, level=0.0, busy=False):
-    """A blue glass sphere. It breathes with the microphone and turns while working."""
+    """A liquid blue core with a rotating rim during a run and a voice meter while listening."""
     p.save()
     p.setRenderHint(QPainter.Antialiasing)
     centre = rect.center()
-    radius = min(rect.width(), rect.height()) / 2 * (0.86 + 0.14 * min(1, level))
-    body = QRadialGradient(centre + QPointF(-radius * 0.3, -radius * 0.35), radius * 1.5)
-    body.setColorAt(0, QColor("#bfe3ff"))
-    body.setColorAt(0.45, QColor("#4d9bff"))
-    body.setColorAt(1, QColor("#1b46d8"))
+    size = min(rect.width(), rect.height())
+    radius = size * (0.26 if busy else 0.44 + 0.05 * min(1, level))
+    body = QRadialGradient(centre - QPointF(radius * 0.46, radius * 0.56), radius * 1.74)
+    for stop, color in (
+        (0, "#eaffff"),
+        (0.23, "#6fe4ff"),
+        (0.52, "#3485ff"),
+        (0.79, "#4536dd"),
+        (1, "#9988ff"),
+    ):
+        body.setColorAt(stop, QColor(color))
     p.setPen(Qt.NoPen)
     p.setBrush(body)
     p.drawEllipse(centre, radius, radius)
     if busy:
         sweep = QConicalGradient(centre, -phase * 180 / pi)
-        sweep.setColorAt(0, QColor(255, 255, 255, 210))
-        sweep.setColorAt(0.35, QColor(255, 255, 255, 0))
-        sweep.setColorAt(1, QColor(255, 255, 255, 0))
-        p.setPen(QPen(sweep, max(1.6, radius * 0.16), Qt.SolidLine, Qt.RoundCap))
+        sweep.setColorAt(0, QColor(BLUE))
+        sweep.setColorAt(0.55, QColor("#73c9ff"))
+        sweep.setColorAt(1, QColor(49, 92, 230, 10))
+        p.setPen(QPen(sweep, 2, Qt.SolidLine, Qt.RoundCap))
         p.setBrush(Qt.NoBrush)
-        p.drawEllipse(centre, radius * 0.72, radius * 0.72)
-    shine = QRadialGradient(centre + QPointF(-radius * 0.32, -radius * 0.42), radius * 0.6)
-    shine.setColorAt(0, QColor(255, 255, 255, 190))
-    shine.setColorAt(1, QColor(255, 255, 255, 0))
-    p.setPen(Qt.NoPen)
-    p.setBrush(shine)
-    drift = QPointF(cos(phase) * radius * 0.05, sin(phase) * radius * 0.05)
-    p.drawEllipse(
-        centre + QPointF(-radius * 0.3, -radius * 0.4) + drift, radius * 0.5, radius * 0.4
-    )
+        p.drawEllipse(centre, radius + 4, radius + 4)
+    elif level:
+        p.setPen(QPen(QColor("white"), 2, Qt.SolidLine, Qt.RoundCap))
+        for i in range(-2, 3):
+            height = 1 + min(1, level) * radius * (0.58 - abs(i) * 0.20)
+            p.drawLine(centre + QPointF(i * 4, -height), centre + QPointF(i * 4, height))
     p.restore()
 
 
@@ -120,14 +131,14 @@ def card(p, rect, radius):
     """A white surface with a soft drop shadow drawn inside the window's transparent margin."""
     p.setRenderHint(QPainter.Antialiasing)
     p.setPen(Qt.NoPen)
-    for spread, alpha in ((9, 5), (6, 8), (3, 12), (1, 16)):
-        p.setBrush(QColor(15, 23, 42, alpha))
+    for spread in range(10, 0, -1):
+        p.setBrush(QColor(15, 23, 42, 12 - spread))
         p.drawRoundedRect(
             rect.adjusted(-spread, -spread + 3, spread, spread + 3),
             radius + spread,
             radius + spread,
         )
-    p.setBrush(QColor(255, 255, 255, 250))
+    p.setBrush(QColor(255, 255, 255, 253))
     p.setPen(QPen(QColor(0, 0, 0, 22), 1))
     p.drawRoundedRect(rect, radius, radius)
 
@@ -137,10 +148,23 @@ class Orb(QWidget):
         super().__init__()
         self.setFixedSize(size, size)
         self.phase = 0.0
-        self.level = 0.0
+        self._level = 0.0
         self.busy = False
-        self.timer = QTimer(self, interval=33)
+        self.timer = QTimer(self, interval=42)
         self.timer.timeout.connect(self.tick)
+
+    @property
+    def level(self):
+        return self._level
+
+    @level.setter
+    def level(self, value):
+        # Quantise to visible meter steps. Silent input should cost no paint events.
+        level = round(value, 1)
+        if level != self._level:
+            self._level = level
+            if not self.busy:
+                self.update()
 
     def tick(self):
         self.phase = (self.phase + 0.16) % (2 * pi)
@@ -150,7 +174,7 @@ class Orb(QWidget):
         self.busy = busy
         if not listening:
             self.level = 0.0
-        if busy or listening:
+        if busy:
             self.timer.start()
         else:
             self.timer.stop()
@@ -198,10 +222,18 @@ class Overlay(QWidget):
 
         start = point(a.x, a.y)
         x, y = start.x(), start.y()
-        for color, width in [("#ffffff", 7), (BLUE, 3.5)]:
+        if a.kind == "box":
+            box = QRectF(start, point(a.x2, a.y2)).normalized()
+            x, y = box.center().x(), box.top()
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(49, 92, 230, 18))
+            p.drawRoundedRect(box, 9, 9)
+        accent = "#b55908" if not self.expiry.isActive() else BLUE
+        p.setBrush(Qt.NoBrush)
+        for color, width in [("#ffffff", 6), (accent, 3)]:
             p.setPen(QPen(QColor(color), width, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             if a.kind in ("drag", "arrow"):
-                from math import atan2, cos
+                from math import atan2, cos, sin
 
                 end = point(a.x2, a.y2)
                 angle = atan2(end.y() - y, end.x() - x)
@@ -209,21 +241,26 @@ class Overlay(QWidget):
                 for delta in (-0.55, 0.55):
                     p.drawLine(end, end - QPointF(16 * cos(angle + delta), 16 * sin(angle + delta)))
             elif a.kind == "box":
-                p.drawRoundedRect(QRectF(start, point(a.x2, a.y2)).normalized(), 9, 9)
+                p.drawRoundedRect(box, 9, 9)
             else:
                 p.drawEllipse(start, 27, 27)
-        p.setFont(QFont("Inter", 12, QFont.DemiBold))
+        font = QApplication.font()
+        font.setPixelSize(14)
+        font.setWeight(QFont.DemiBold)
+        p.setFont(font)
         title = p.fontMetrics().elidedText(a.describe(), Qt.ElideRight, 370)
         width = p.fontMetrics().horizontalAdvance(title) + 30
         rect = QRectF(
             max(6, min(x - width / 2, self.width() - width - 6)),
-            y - 79 if y > 86 else y + 38,
+            y - 80
+            if y > 86
+            else min(self.height() - 42, (box.bottom() if a.kind == "box" else y) + 38),
             width,
             36,
         )
-        p.setPen(QPen(QColor(0, 0, 0, 28), 1))
-        p.setBrush(QColor("#ffffff"))
-        p.drawRoundedRect(rect, 13, 13)
-        p.setPen(QColor(INK))
+        p.setPen(QPen(QColor("white"), 2))
+        p.setBrush(QColor(accent))
+        p.drawRoundedRect(rect, 18, 18)
+        p.setPen(QColor("white"))
         p.drawText(rect, Qt.AlignCenter, title)
         p.end()

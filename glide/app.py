@@ -24,19 +24,24 @@ from PySide6.QtWidgets import (
 
 from . import desktop, health, providers, voice
 from .actions import POINTER, Problem
-from .art import Overlay, brand, code
+from .art import Overlay, brand, code, icon
 from .call import Call, tunnel_ready
 from .echo import DATA, load_library, save_library, write_local
 from .engine import Run, Settings
 from .live import Session
 from .mcp import Job
 from .providers import PROVIDERS
-from .widgets import Bar, Window, STYLE, button, group, label, row, row_widget, stack
+from .widgets import Bar, Window, STYLE, button, group, label, line, row, row_widget, stack
 
 CONFIG = DATA / "preferences.json"
-PAGES = ("home", "model", "voice", "control", "echo", "call", "history")
 STOP_WORDS = ("stop", "cancel", "stop glide")
 QUIET = 45  # seconds a live voice session stays open with nobody talking
+
+
+def field(name):
+    item = label(name, "hint")
+    item.setFixedWidth(70)
+    return item
 
 
 def background(fn, *args):
@@ -81,11 +86,12 @@ class Controller(QObject):
     voice_update = Signal(object, str, bool)
     volume = Signal(object, float)
     report = Signal(str, bool)
+    connected = Signal(str)
     transfer = Signal(object, str, bool, bool)
     remote = Signal(str, str)
     agent = Signal(object)
     spoken = Signal(object, str, object)
-    checked = Signal(object)
+    checked = Signal(int, object)
 
     def __init__(self, served=False):
         super().__init__()
@@ -113,6 +119,7 @@ class Controller(QObject):
         self.device = None
         self.bar = Bar(self)
         self.window = Window(self)
+        self.survey_id = 0
         # Settings changed on another tab must not leave Home showing how things were.
         self.window.tabs.currentChanged.connect(lambda index: index or self.survey())
         self.overlay = Overlay()
@@ -124,10 +131,11 @@ class Controller(QObject):
         self.voice_update.connect(self.speech)
         self.volume.connect(self.level)
         self.report.connect(self.reported)
+        self.connected.connect(self.connection_changed)
         self.transfer.connect(self.progress)
         self.remote.connect(self.phoned)
         self.bar.changed.connect(self.mirror)
-        self.focus_timer = QTimer(self, interval=110)
+        self.focus_timer = QTimer(self, interval=500)
         self.focus_timer.timeout.connect(self.track)
         self.focus_timer.start()
         self.tray = None
@@ -172,7 +180,9 @@ class Controller(QObject):
                 self.tray.setToolTip("Glide   ·   phone connected" if self.on_call else "Glide")
             if self.on_call and not self.task and self.bar.bubble.isHidden():
                 self.bar.say("Your phone is connected to Glide.")
-            self.rebuild()
+            self.rebuild("call")
+            if self.window.isVisible() and self.window.tabs.currentIndex() == 0:
+                self.survey()
         # A forgotten live session would keep sending the microphone and screen to Google.
         quiet = not self.task or self.pending is not None
         if self.stream and quiet and monotonic() - self.heard_at > QUIET:
@@ -209,11 +219,12 @@ class Controller(QObject):
     def summon(self):
         if self.paused:
             self.unpause()
+        self.target = desktop.foreground() or self.target
         self.bar.expand()
         self.bar.show()
         self.bar.raise_()
         self.bar.activateWindow()
-        self.bar.edit.setFocus()
+        self.bar.focus_prompt()
         # Open the connection now so the first look does not pay for it.
         background(providers.warm, replace(self.settings))
 
@@ -277,6 +288,11 @@ class Controller(QObject):
         self.rebuild()
 
     def refresh(self):
+        # Keep takeover detection responsive, but avoid polling the OS nine times a
+        # second just to remember the last application when nothing is happening.
+        interval = 110 if self.task or self.stream else 500
+        if self.focus_timer.interval() != interval:
+            self.focus_timer.setInterval(interval)
         self.bar.working(
             bool(self.task), bool(self.stream or (self.mic and (self.awake or self.once)))
         )
@@ -290,7 +306,7 @@ class Controller(QObject):
                 if self.stream or (self.mic and (self.awake or self.once))
                 else "Show me how to…"
                 if self.settings.guide
-                else "Control computer"
+                else "Ask Glide to do something…"
             )
         )
         self.mirror()
@@ -361,11 +377,11 @@ class Controller(QObject):
                 self.bar.say("Could not reach the mouse and keyboard. Check OS permissions.", True)
                 return
         # Only the orb stays up during a run, so the bar never covers what Glide must click.
-        self.bar.expand(False)
+        self.bar.collapse_for_task()
         desktop.restore(self.target)
         task = Run(
             self.device,
-            replace(self.settings),
+            replace(self.settings, models=self.settings.models.copy()),
             lambda e: self.notice.emit(task, e),
             # Earlier requests are only repeated to the provider that already saw them.
             [{"request": q, "reply": a} for q, a, p in self.session if p == seen_by(self.settings)][
@@ -379,18 +395,22 @@ class Controller(QObject):
         self.task = task
         self.refresh()
         self.placeholder(prompt)
-        QTimer.singleShot(
-            80 if sys.platform in ("darwin", "win32") else 0,
-            partial(self.launch, task, routine, script),
-        )
+        # Always defer by at least one event-loop turn. serve() attaches the MCP/Live
+        # job and its reference frame after start() returns.
+        QTimer.singleShot(0, partial(self.launch, task, routine, script))
 
     def launch(self, task, routine, script=None):
         if self.task is not task:
             return
-        if task.target and not task.settings.guide and desktop.foreground() != task.target:
+        front = desktop.foreground()
+        if task.target and not task.settings.guide and front != task.target:
+            if monotonic() - task.started < 0.12:
+                QTimer.singleShot(12, partial(self.launch, task, routine, script))
+                return
             self.finish(task, "Couldn’t focus the last app. Click it, then ask again.", True)
             return
-        task.target = desktop.foreground()
+        task.target = front
+        task.timing("dispatch", task.started)
         background(self.run, task, routine, script)
 
     def run(self, task, routine, script=None):
@@ -421,7 +441,7 @@ class Controller(QObject):
             self.pending = event
             self.bar.say("Echo needs the text for this step. Type it and press Return.")
             self.bar.activateWindow()
-            self.bar.edit.setFocus()
+            self.bar.focus_prompt()
             return
         else:
             if event.kind == "approve" and event.action.kind in POINTER:
@@ -442,7 +462,7 @@ class Controller(QObject):
         event = self.pending
         self.overlay.hide()
         self.bar.say()
-        self.bar.expand(False)
+        self.bar.collapse_for_task()
         if event.kind != "next":
             desktop.restore(self.task.target)
         QTimer.singleShot(85, partial(self.resume, self.task, event))
@@ -460,6 +480,7 @@ class Controller(QObject):
     def finish(self, task, message, error):
         if self.task is not task:
             return
+        task.timing("total", task.started)
         self.task = self.pending = None
         if task.job:
             task.job.settle(message, error)
@@ -467,9 +488,10 @@ class Controller(QObject):
             self.overlay.hide()
         elif self.recording is not None:
             self.recording.extend(task.steps)
-            self.rebuild()
+            self.rebuild("echo")
         if not (task.job and task.job.script):
             self.session = (self.session + [(task.prompt, message, seen_by(task.settings))])[-30:]
+        self.rebuild("history")
         seconds = monotonic() - task.started
         took = f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.1f} s"
         if task.count:
@@ -496,6 +518,7 @@ class Controller(QObject):
             self.bar.say(str(exc), True)
             return
         self.stream, self.first, self.heard_at = session, first, monotonic()
+        self.rebuild("home")
         background(session.run)
         self.bar.expand()
         self.refresh()
@@ -503,6 +526,7 @@ class Controller(QObject):
 
     def end_live(self):
         session, self.stream = self.stream, None
+        self.rebuild("home")
         self.calls = []
         if session:
             session.close()
@@ -573,7 +597,7 @@ class Controller(QObject):
         if not self.call:
             return
         bar = self.bar
-        shown = not bar.bubble.isHidden()
+        shown = bool(bar.text.text())
         waiting = bool(self.pending and self.pending.kind != "input")
         self.call.tell(
             busy=bool(self.task),
@@ -590,7 +614,7 @@ class Controller(QObject):
         if not self.call:
             return
         if kind == "ready":
-            self.rebuild()
+            self.rebuild("call")
         elif kind == "ask":
             # Settings would sit in front of the app Glide has to work in.
             self.window.hide()
@@ -641,7 +665,9 @@ class Controller(QObject):
                 lines.addWidget(label(title, ""))
                 lines.addWidget(label(hint, "small", True))
                 go = button("Turn on", partial(self.dial, anywhere), role=role, width=0, height=32)
-                return row(words, go), go
+                choice_row = row(words, go, spacing=16)
+                choice_row.setStretch(0, 1)
+                return choice_row, go
 
             ready = bool(tunnel_ready())
             far, go = choice(
@@ -726,35 +752,29 @@ class Controller(QObject):
     def preferences(self):
         opening = not self.window.isVisible()
         self.pages()
-        if opening or self.checks is None:
+        if self.window.tabs.currentIndex() == 0 and (opening or self.checks is None):
             self.survey()
         self.window.show()
         self.window.raise_()
         self.window.activateWindow()
 
     def pages(self):
-        self.window.fill(
-            [
-                ("Home", self.home_page()),
-                ("Model", self.model_page()),
-                ("Voice", self.voice_page()),
-                ("Control", self.control_page()),
-                ("Echo", self.echo_page()),
-                ("Call", self.call_page()),
-                ("History", self.history_page()),
-            ]
-        )
-        if self.ollama is None:
-            background(self.find_local)
+        self.window.refresh()
 
     def survey(self, probe=True):
         calling = "phone" if self.on_call else "on" if self.call else "off"
-        settings, shortcuts = replace(self.settings), bool(self.listener)
-        background(lambda: self.checked.emit(health.survey(settings, shortcuts, calling, probe)))
+        settings = replace(self.settings, models=self.settings.models.copy())
+        shortcuts = bool(self.listener)
+        self.survey_id += 1
+        request = self.survey_id
+        background(
+            lambda: self.checked.emit(request, health.survey(settings, shortcuts, calling, probe))
+        )
 
-    def surveyed(self, checks):
-        self.checks = checks
-        self.rebuild()
+    def surveyed(self, request, checks):
+        if request == self.survey_id:
+            self.checks = checks
+            self.rebuild("home")
 
     def recheck(self):
         self.checks = None
@@ -762,82 +782,87 @@ class Controller(QObject):
         self.survey()
 
     def open_page(self, name):
-        self.preferences()
-        self.window.tabs.setCurrentIndex(PAGES.index(name))
+        self.window.tabs.setCurrentIndex(self.window.names.index(name))
+        if not self.window.isVisible():
+            self.preferences()
 
     def home_page(self):
         content = QWidget()
         layout = stack(content, 4, 8, 12)
-        mark = QLabel()
-        mark.setPixmap(brand(44))
-        state = (
-            "Paused. Glide is not listening or watching."
+        mark = label()
+        mark.setPixmap(brand(62))
+        state = "Paused" if self.paused else "Live voice" if self.stream else "Glide is running"
+        hotkey = "Control + Option + Space" if sys.platform == "darwin" else "Control + Alt + Space"
+        detail = (
+            "Resume to use Glide again."
             if self.paused
-            else "On a live voice session."
+            else "Audio and screenshots go to Google."
             if self.stream
-            else "Running. Open it from the top of your screen."
+            else f"Press {hotkey} to open the pill."
         )
         words = QWidget()
-        text = stack(words, 0, 0, 2)
-        text.addWidget(label("Glide", "title"))
-        text.addWidget(label(state, "hint"))
-        layout.addWidget(
-            group(
-                row(
-                    mark,
-                    words,
-                    None,
-                    button(
-                        "Resume" if self.paused else "Pause",
-                        self.unpause if self.paused else self.pause,
-                        role="primary" if self.paused else "soft",
-                        width=0,
-                        height=34,
-                    ),
-                    button("Quit", self.quit, role="danger", width=0, height=34),
-                    spacing=12,
-                )
-            )
+        text = stack(words, 0, 0, 4)
+        text.addWidget(label(state, "title"))
+        text.addWidget(label(detail, "hint", True))
+        pause = button(
+            "Resume" if self.paused else "Pause",
+            self.unpause if self.paused else self.pause,
+            "play" if self.paused else "pause",
+            "soft",
+            0,
+            34,
         )
+        banner = row(mark, words, pause, spacing=12)
+        banner.setStretch(1, 1)
+        hero = group(banner)
+        hero.setObjectName("hero")
+        layout.addWidget(hero)
         checks = self.checks
         layout.addWidget(
             row_widget(
                 label("Checking…" if checks is None else health.summary(checks), "heading"),
                 None,
-                button("Check again", self.recheck, role="soft", width=0, height=30),
+                button("Check again", self.recheck, "refresh", width=108, height=32),
             )
         )
         rows = []
         for check in checks or ():
-            items = [
-                label("●", check.state + "-dot"),
-                label(check.name, "name"),
-                label(check.detail, "hint", True),
-            ]
-            items[1].setFixedWidth(132)
+            symbol, color = {
+                "good": ("check", "#10865c"),
+                "bad": ("alert", "#b65908"),
+                "off": ("minus", "#8994ab"),
+            }[check.state]
+            status = label()
+            status.setPixmap(icon(symbol, color).pixmap(18, 18))
+            status.setAccessibleName(
+                {"good": "Ready", "bad": "Needs attention", "off": "Off"}[check.state]
+            )
+            name = label(check.name, "name")
+            name.setFixedWidth(124)
+            items = [status, name, label(check.detail, "hint", True)]
             if check.fix:
                 call = self.access if check.go == "access" else partial(self.open_page, check.go)
-                items.append(button(check.fix, call, role="soft", width=0, height=28))
-            line = row(*items, spacing=10)
-            line.setStretch(2, 1)
-            rows.append(line)
+                role = "primary" if check.state == "bad" else "soft"
+                fix = button(check.fix, call, role=role, width=0, height=28)
+                fix.setAccessibleName(f"{check.fix} {check.name}")
+                items.append(fix)
+            entry = row_widget(*items, spacing=10)
+            entry.layout().setStretch(2, 1)
+            entry.setMinimumHeight(32)
+            if rows:
+                rows.append(line())
+            rows.append(entry)
         if rows:
-            layout.addWidget(group(*rows))
-        layout.addWidget(
-            label(
-                "Each line was tried just now: a real screen capture, a request to your model "
-                "provider, the microphone your system reports. Closing this window leaves Glide "
-                "running.",
-                "small",
-                True,
-            )
-        )
+            card = group(*rows)
+            card.layout().setSpacing(6)
+            layout.addWidget(card)
+        layout.addWidget(label("Closing this window leaves Glide running.", "small"))
         layout.addStretch()
         return content
 
-    def rebuild(self):
+    def rebuild(self, page=None):
         """Refresh an open Settings window in place, without taking focus from the app in use."""
-        if self.window.isVisible():
+        if self.window.isVisible() and (page is None or page == self.window.page):
             self.pages()
 
     def find_local(self):
@@ -845,14 +870,26 @@ class Controller(QObject):
         self.report.emit("", False)
 
     def reported(self, message, error):
-        self.rebuild()
+        if not message:
+            if self.settings.provider == "ollama":
+                self.rebuild("model")
+            return
         self.window.say(message, error)
+
+    def connection_changed(self, message):
+        if self.window.page in ("model", "voice"):
+            self.rebuild()
+        self.window.say(message)
         self.refresh()
 
     def model_page(self):
         content = QWidget()
         layout = stack(content, 4, 8, 12)
         chosen = self.settings.provider
+        if chosen == "ollama" and self.ollama is None:
+            self.ollama = ()
+            background(self.find_local)
+        layout.addWidget(label("Provider", "heading"))
         pick = row(spacing=6)
         for name, info in PROVIDERS.items():
             pick.addWidget(
@@ -885,7 +922,7 @@ class Controller(QObject):
         if chosen == "custom":
             base = QLineEdit(self.settings.base, placeholderText="https://api.openai.com/v1")
             base.editingFinished.connect(lambda: self.setting("base", base.text().strip()))
-            rows.append(row(label("Endpoint", "hint"), base, spacing=12))
+            rows.append(row(field("Endpoint"), base, spacing=8))
         if chosen != "ollama":
             secret = QLineEdit(
                 placeholderText="Saved in your keychain" if saved else "Paste an API key"
@@ -895,7 +932,7 @@ class Controller(QObject):
                 "Save", lambda: self.save_key(secret.text()), role="soft", width=0, height=32
             )
             secret.returnPressed.connect(save.click)
-            items = [label("API key", "hint"), secret, save]
+            items = [field("API key"), secret, save]
             if saved:
                 items.append(
                     button("Remove", lambda: self.save_key(""), role="danger", width=0, height=32)
@@ -903,6 +940,9 @@ class Controller(QObject):
             rows.append(row(*items, spacing=8))
         model = QComboBox()
         model.setEditable(True)
+        model.setMinimumContentsLength(12)
+        model.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        model.setAccessibleName("Model")
         options = list(info["models"])
         if chosen == "ollama" and self.ollama:
             options = sorted(set(options) | set(self.ollama))
@@ -910,15 +950,17 @@ class Controller(QObject):
         model.setCurrentText(self.settings.models.get(chosen, ""))
         model.lineEdit().setPlaceholderText("Model name")
         model.currentTextChanged.connect(self.model)
-        rows.append(row(label("Model", "hint"), model, spacing=12))
+        model_row = row(field("Model"), model, spacing=8)
+        model_row.setStretch(1, 1)
+        rows.append(model_row)
         if chosen == "openrouter":
             hosts = QLineEdit(self.settings.hosts, placeholderText="Any host (default)")
             hosts.setToolTip("Limit requests to these OpenRouter hosts, comma separated.")
             hosts.editingFinished.connect(lambda: self.setting("hosts", hosts.text().strip()))
-            rows.append(row(label("Hosts", "hint"), hosts, spacing=12))
+            rows.append(row(field("Hosts"), hosts, spacing=8))
         rows.append(
             row(
-                label("", "hint"),
+                label("Time to first command", "hint"),
                 None,
                 button("Test speed", self.test, role="soft", width=0, height=32),
             )
@@ -978,7 +1020,7 @@ class Controller(QObject):
             if owner == "gemini" and value and not providers.ready(self.settings):
                 self.settings.provider = "gemini"  # the same key gives live voice its hands
                 self.store()
-            self.reported("Key saved in your keychain." if value else "Key removed.", False)
+            self.connection_changed("Key saved in your keychain." if value else "Key removed.")
         except Problem as exc:
             self.window.say(str(exc), True)
 
@@ -989,7 +1031,7 @@ class Controller(QObject):
         def work(stop):
             try:
                 providers.sign_in(stop)
-                self.report.emit("Connected to OpenRouter.", False)
+                self.connected.emit("Connected to OpenRouter.")
             except Problem as exc:
                 self.report.emit(str(exc), True)
             except Exception:
@@ -999,7 +1041,7 @@ class Controller(QObject):
 
     def test(self):
         self.window.say("Asking the model…")
-        settings = replace(self.settings, guide=False)
+        settings = replace(self.settings, models=self.settings.models.copy(), guide=False)
 
         def work():
             frame = np.full((720, 1280, 3), 245, np.uint8)
@@ -1022,6 +1064,7 @@ class Controller(QObject):
     def voice_page(self):
         content = QWidget()
         layout = stack(content, 4, 8, 12)
+        layout.addWidget(label("On this computer", "heading"))
         installed = voice.available()
         wake = QCheckBox("Listen for “Hey Glide”")
         wake.setChecked(self.settings.wake)
@@ -1044,6 +1087,16 @@ class Controller(QObject):
                 wake,
             )
         )
+        layout.addWidget(
+            label(
+                ("Tap right Option" if sys.platform == "darwin" else "Tap right Alt")
+                + " or the microphone to talk. With the wake phrase on, the mic stays open and Glide listens locally for “Hey Glide”.",
+                "hint",
+                True,
+            )
+        )
+        layout.addSpacing(6)
+        layout.addWidget(label("Live voice", "heading"))
         saved = bool(providers.key("gemini"))
         live = QCheckBox("Use Gemini Live when I talk")
         live.setChecked(self.settings.live and saved)
@@ -1057,7 +1110,7 @@ class Controller(QObject):
             "Save", lambda: self.save_key(secret.text(), "gemini"), role="soft", width=0, height=32
         )
         secret.returnPressed.connect(save.click)
-        items = [label("API key", "hint"), secret, save]
+        items = [field("API key"), secret, save]
         if saved:
             items.append(
                 button(
@@ -1072,30 +1125,22 @@ class Controller(QObject):
         model.editingFinished.connect(lambda: self.setting("live_model", model.text().strip()))
         layout.addWidget(
             group(
-                label("Live voice", "heading"),
                 live,
                 row(*items, spacing=8),
-                row(label("Model", "hint"), model, spacing=12),
+                row(field("Model"), model, spacing=8),
             )
         )
         layout.addWidget(
             label(
-                "Live voice keeps one connection open to Google, which hears you and sees your "
-                "screen as you talk, so Glide answers out loud within a second and hands what "
-                "you ask for to the model on the Model tab. Talk over it to interrupt. While it is on, your microphone audio and "
-                "screenshots go to Google; it ends when you tap the microphone again, press Esc "
-                f"twice, or after {QUIET} seconds of quiet. Get a key at aistudio.google.com.",
+                "Gemini Live sends microphone audio and screenshots to Google. Your model handles actions. Get a key at aistudio.google.com.",
                 "hint",
                 True,
             )
         )
         layout.addWidget(
             label(
-                "Without live voice, speech is recognised on this computer and no audio is sent "
-                "anywhere. With the "
-                "wake phrase on, the microphone stays open and only words after “Hey Glide” are "
-                "used. Without it, tap the right Option key or the microphone to talk.",
-                "hint",
+                f"Talk over Glide to interrupt. Tap the mic or press Esc twice to end the session. It ends automatically after {QUIET} seconds of quiet.",
+                "small",
                 True,
             )
         )
@@ -1138,7 +1183,7 @@ class Controller(QObject):
         guide = QCheckBox("Guide me instead: point and explain, never click or type")
         guide.setChecked(self.settings.guide)
         guide.toggled.connect(partial(self.setting, "guide"))
-        layout.addWidget(group(speed, confirm, guide))
+        layout.addWidget(group(speed, confirm, line(), guide))
         layout.addWidget(
             label(
                 "Risky steps are clicks on things like Send, Pay, Delete or Install. Glide never "
@@ -1159,7 +1204,8 @@ class Controller(QObject):
         ]
         if sys.platform != "darwin":
             keys = [(k.replace("Option", "Alt"), v) for k, v in keys]
-        layout.addWidget(group(*[row(label(k, ""), None, label(v, "hint")) for k, v in keys]))
+        layout.addWidget(label("Shortcuts", "heading"))
+        layout.addWidget(group(*[row(label(v), None, label(k, "keycap")) for k, v in keys]))
         if sys.platform == "darwin":
             layout.addWidget(
                 button(
@@ -1207,7 +1253,7 @@ class Controller(QObject):
                 button(
                     "Discard" if recording else "Start teaching",
                     self.teach,
-                    role="soft",
+                    role="soft" if recording else "primary",
                     width=0,
                     height=32,
                 ),
@@ -1287,11 +1333,21 @@ class Controller(QObject):
         content = QWidget()
         layout = stack(content, 4, 8, 12)
         if not self.session:
-            layout.addWidget(label("Requests and replies appear here until you quit.", "hint"))
+            layout.addStretch()
+            picture = label()
+            picture.setPixmap(icon("clock", "#8293bc").pixmap(44, 44))
+            for item in [
+                picture,
+                label("No requests yet", "title"),
+                label("Requests and replies stay here until you quit Glide.", "hint"),
+            ]:
+                item.setAlignment(Qt.AlignCenter)
+                layout.addWidget(item)
+            layout.addStretch()
         else:
             layout.addLayout(row(None, button("Clear", self.reset, "trash", "soft", 0, 32)))
         for prompt, answer, _ in reversed(self.session):
-            layout.addWidget(group(label(prompt, "", True), label(answer, "hint", True)))
+            layout.addWidget(group(label(prompt, "heading", True), label(answer, "hint", True)))
         layout.addStretch()
         return content
 
@@ -1322,7 +1378,7 @@ class Controller(QObject):
             return
         if done:
             self.installing = None
-            self.rebuild()
+            self.rebuild("voice")
         self.window.say(text, error)
 
     def microphone(self):
@@ -1363,7 +1419,12 @@ class Controller(QObject):
             if self.recognizer is None:
                 self.recognizer = voice.load()
             if not stop.is_set():
-                voice.listen(self.recognizer, emit, lambda v: self.volume.emit(stop, v), stop)
+
+                def meter(value):
+                    if self.awake or self.once:
+                        self.volume.emit(stop, value)
+
+                voice.listen(self.recognizer, emit, meter, stop)
         except Exception:
             emit("", True)
 
@@ -1434,9 +1495,10 @@ def main():
     app.setWindowIcon(QIcon(brand(128)))
     # Glide draws itself light; without this macOS dark mode gives its windows a dark title bar.
     app.styleHints().setColorScheme(Qt.ColorScheme.Light)
-    font = QFont()
-    font.setFamilies([".AppleSystemUIFont", "Inter", "Helvetica Neue", "Segoe UI", "DejaVu Sans"])
-    app.setFont(font)
+    if sys.platform != "darwin":
+        font = QFont()
+        font.setFamilies(["Segoe UI", "Inter", "DejaVu Sans"])
+        app.setFont(font)
     app.setStyleSheet(STYLE)
     controller = Controller(served)
     if served:

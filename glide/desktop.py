@@ -198,7 +198,11 @@ def capture():
 
 def native(widget):
     import objc
+    from PySide6.QtGui import QGuiApplication
 
+    # Only the Cocoa backend returns an NSView pointer. Offscreen IDs are integers.
+    if QGuiApplication.platformName() != "cocoa":
+        return None
     return objc.objc_object(c_void_p=int(widget.winId())).window()
 
 
@@ -209,7 +213,9 @@ def unseen(widget):
         return
     import AppKit
 
-    native(widget).setSharingType_(AppKit.NSWindowSharingNone)
+    window = native(widget)
+    if window is not None:
+        window.setSharingType_(AppKit.NSWindowSharingNone)
 
 
 def pin(widget, hide_from_capture=True):
@@ -219,6 +225,8 @@ def pin(widget, hide_from_capture=True):
     import AppKit
 
     window = native(widget)
+    if window is None:
+        return
     window.setLevel_(AppKit.NSStatusWindowLevel)
     window.setCollectionBehavior_(
         AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces
@@ -337,7 +345,14 @@ class Desktop:
 
         def targets(image):
             mask = cv2.inRange(image, low, high)
-            count, _, stats, centres = cv2.connectedComponentsWithStats(mask, connectivity=4)
+            # Keep every matching pixel and the same four-way connectivity, but
+            # avoid allocating a full-display label matrix for a small target.
+            x, y, width, height = cv2.boundingRect(mask)
+            if not width:
+                return mask, []
+            region = mask[y : y + height, x : x + width]
+            count, _, stats, centres = cv2.connectedComponentsWithStats(region, connectivity=4)
+            centres += (x, y)
             return mask, [(stats[i, cv2.CC_STAT_AREA], centres[i]) for i in range(1, count)]
 
         mask, found = targets(frame)
