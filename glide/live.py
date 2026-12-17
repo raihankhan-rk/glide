@@ -29,7 +29,7 @@ with commands, one per line:
 click X Y name            double X Y name          right X Y name
 move X Y                  drag X1 Y1 X2 Y2         scroll N        (N ticks, negative is down)
 type "text"               key cmd+t                open AppName
-wait                      chase X Y name
+wait
 circle X Y note           arrow X1 Y1 X2 Y2 note   box X1 Y1 X2 Y2 note   label X Y note
 
 Coordinates are integers 0..1000 across the latest screenshot (0 0 is the top left). After the
