@@ -32,7 +32,9 @@ are there too. Closing the window leaves Glide running.
 
 1. Extract the source ZIP. In Terminal, type `cd ` including the space, drag the extracted
    folder into the window and press Return. If you use Homebrew, `brew install uv` installs
-   the launcher. Run the command above and leave Terminal open. The first launch downloads
+   the launcher. For the [SwiftUI Home](#swiftui-home-on-macos), follow the two commands
+   in that section. For the Qt version, run the launch command above. Leave Terminal open.
+   The first launch downloads
    Python 3.12 if needed and installs the locked packages in the project folder.
 2. In **Home**, choose **Allow…**. In **System Settings → Privacy & Security** enable the
    app named by macOS for **Accessibility** and **Screen & System Audio Recording** (called
@@ -234,11 +236,11 @@ A model can still click the wrong thing. Watch it, especially before anything is
 
 | Area | State |
 | --- | --- |
-| Engine, providers, benchmark, 50 tests | Run on Linux; the first 45 also on macOS |
+| Engine, providers, benchmark | Run on Linux and a macOS arm64 VM |
 | Live voice | Run against Google's service on Linux with a recorded voice: the spoken reply started 0.6 to 0.8 s after speech ended; a request reached Glide's hands 0.34 s after it was typed, and the first click landed at 2.0 s with `gemini-3.5-flash` (40 clicks, 0 misses in 12 s). Also run on macOS against a local stand-in. Not run with a real microphone or speaker. |
 | Gemini as the model | Run against Google's service: first command 2.1 to 2.5 s after the request, 8 of 8 targets. |
-| Glide Home | Run on Linux. macOS permission lines not run. |
-| Pill, bubbles, settings, drawing layer | Run on Linux under a virtual display |
+| Glide Home | Qt on Linux and macOS, SwiftUI on macOS. Screen Recording and Accessibility were already granted on the Mac VM. |
+| Pill, replies, settings, drawing layer | Run on Linux and macOS under virtual displays |
 | OpenRouter sign-in | Flow tested against a local stand-in, not against openrouter.ai |
 | Claude and OpenRouter requests | Request format follows their docs; not run with a real key |
 | macOS: pill across Spaces, hiding from capture, permissions, shortcuts, pointer, Keychain, `Glide.app` build | Run on a macOS arm64 VM against a local stand-in model |
@@ -264,14 +266,16 @@ On macOS 13 or newer, install Apple's Command Line Tools with `xcode-select --in
 if needed. To try the native Home page from source, run these commands in the repo root.
 
 ```bash
-uv run python build_app.py --home-only
-uv run python launch.py
+uv run --locked --no-dev python build_app.py --home-only
+uv run --locked --no-dev python launch.py
 ```
 
 Rebuild after editing `native/Home.swift`, then restart Glide. The SwiftUI view runs
 inside the existing window. A plain source checkout uses the Qt Home page until you
 build the library. To switch back, remove `build/GlideHome.dylib` and restart.
-The full macOS build compiles the library and includes it in `dist/Glide.app` automatically.
+To build a Finder app, quit Glide and run `uv run --locked --group package python build_app.py`.
+The build compiles the library and includes it in `dist/Glide.app`. Run `open dist`, then
+drag Glide to Applications. macOS may ask for permissions again on first launch.
 Other platforms use the Qt page.
 
 ## Credits

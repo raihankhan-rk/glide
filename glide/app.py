@@ -850,7 +850,9 @@ class Controller(QObject):
                 {"good": "Ready", "bad": "Needs attention", "off": "Off"}[check.state]
             )
             name = label(check.name, "name")
-            name.setFixedWidth(124)
+            name.setFixedWidth(
+                max(124, name.fontMetrics().horizontalAdvance("Screen Recording") + 4)
+            )
             items = [status, name, label(check.detail, "hint", True)]
             if check.fix:
                 call = self.access if check.go == "access" else partial(self.open_page, check.go)

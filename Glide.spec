@@ -29,7 +29,7 @@ if mac:
         dist, name="Glide.app", bundle_identifier="app.glide.desktop",
         icon="build/Glide.icns",
         info_plist={
-            "NSMicrophoneUsageDescription": "Transcribe spoken requests on this Mac while listening.",
+            "NSMicrophoneUsageDescription": "Glide listens for voice requests on this Mac. Gemini Live sends audio to Google when enabled and in use.",
             "NSHighResolutionCapable": True,
             "CFBundleShortVersionString": "0.5.0",
             "CFBundleVersion": "1",
