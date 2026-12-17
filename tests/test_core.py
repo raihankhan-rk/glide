@@ -751,10 +751,13 @@ def test_help_defaults_to_drawing_even_for_text_only_responses(monkeypatch):
         if event.kind == "mark":
             marks.append(event.action)
 
-    task, _, actions = simulate(monkeypatch, respond=receive, script=[['done "This is Apply."']])
-    assert task.execute("Can you tell me this?") == "This is Apply."
-    assert task.settings.guide and marks.pop() == Action("point", "Here", 575, 310)
-    assert not actions
+    for question in ("Can you tell me this?", "What is this for?", "What's this button for?"):
+        task, _, actions = simulate(
+            monkeypatch, respond=receive, script=[['done "This is Apply."']]
+        )
+        assert task.execute(question) == "This is Apply."
+        assert task.settings.guide and marks.pop() == Action("point", "Here", 575, 310)
+        assert not actions
 
     task, _, actions = simulate(monkeypatch, respond=receive)
     task.history = [{"request": "Where should I apply?", "reply": "Use Apply."}]

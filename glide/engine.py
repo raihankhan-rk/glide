@@ -28,8 +28,9 @@ GUIDANCE = re.compile(
 )
 HOVER = re.compile(
     r"^(?:(?:can|could|would) you )?(?:please )?(?:tell me )?"
-    r"(?:(?:what(?: is|['’]s)|explain) (?:this(?: one)?|under (?:my|the) (?:cursor|pointer))|"
-    r"what does this (?:do|mean)|how does this work|what am I hovering (?:on|over)|"
+    r"(?:(?:what(?: is|['’]s)|explain) (?:this(?: (?:one|button|icon|control|link))?(?: (?:used )?for)?|"
+    r"under (?:my|the) (?:cursor|pointer))|what does this(?: (?:button|icon|control|link))? (?:do|mean)|"
+    r"how does this work|what am I hovering (?:on|over)|"
     r"(?:tell me (?:about )?)?this(?: one)?)[?.! ]*$",
     re.I,
 )
