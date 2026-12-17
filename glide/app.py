@@ -489,7 +489,8 @@ class Controller(QObject):
                 lambda kind, value: self.spoken.emit(session, kind, value),
                 os.environ.get("GLIDE_LIVE_URL"),
                 # Live models aim badly once they have seen more than one screenshot.
-                hands=providers.ready(self.settings),
+                hands=providers.ready(self.settings)
+                and bool(self.settings.models.get(self.settings.provider)),
             )
         except Problem as exc:
             self.bar.say(str(exc), True)
