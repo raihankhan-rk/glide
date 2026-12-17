@@ -5,6 +5,7 @@ from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
+import re
 from queue import Empty, Queue
 import secrets
 import sys
@@ -398,6 +399,17 @@ def _pump(settings, text, image, out, quit):
         out.put(None)
 
 
+VIDEO = """For YouTube, open the site in the requested browser in one command (e.g. open youtube in safari on macOS).
+Check the video title and channel. For a named section, look for a matching chapter or timestamp
+in the description, then try Show transcript and search the transcript. Click the matching time.
+Never infer a time from the topic. If you cannot locate it, ask for a timestamp or another clue.
+For a known time, reveal the player controls with move, then inspect the updated screen.
+If the duration and progress bar are visible, use one line: seek TIME DURATION LEFT_X RIGHT_X Y
+(times m:ss or h:mm:ss, track endpoints and height on the 0..1000 screenshot scale).
+For example, seek 2:30 10:00 100 900 710. Send seek alone, then verify the player time.
+Avoid repeated arrow keys or blind clicks."""
+
+
 def context(prompt, history, done, settings):
     state = {
         "platform": sys.platform,
@@ -407,6 +419,8 @@ def context(prompt, history, done, settings):
         "earlier requests": history[-4:],
     }
     ran = "\n".join(done[-40:]) or "(none yet)"
+    if re.search(r"\b(you ?tube|video|skip to|seek|timestamp|chapter)\b", prompt, re.I):
+        state["video controls"] = VIDEO
     return (
         f"{json.dumps(state, ensure_ascii=False)}\nRequest: {prompt}\n"
         f"Commands already run for this request:\n{ran}\nThe screenshot shows the screen now."

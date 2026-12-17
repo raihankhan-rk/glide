@@ -156,6 +156,12 @@ class Run:
         elif action.review(self.settings.confirm, direct):
             self.signal("approve", action.describe(), action)
             self.marked = True
+        if action.kind in POINTER and (
+            action.y <= 160 or (action.kind == "drag" and action.y2 <= 160)
+        ):
+            # The floating transcript is excluded from Mac screenshots. Move it
+            # out of the way before clicking a toolbar it could be covering.
+            self.signal("uncover", action=action)
         if self.teach and action.kind in POINTER:
             self.stop.wait(0.15)
             frame = self.see()
@@ -230,7 +236,9 @@ class Run:
             # Only the user's own exact words skip review; an agent's are a model's.
             reply = self.operate(action, None, direct=not self.job)
             return reply or action.kind.replace("_", " ").capitalize() + " complete"
-        done, previous, strikes = [], None, 0
+        done, previous, strikes = [], [], 0
+        repeated = False
+        waits = 0
         refreshed = False
         for turn in range(30):
             self.guard()
@@ -261,14 +269,29 @@ class Run:
                         done.append(f"(ignored, not a command: {line[:80]})")
                         junk = True
                         break
+                    if (
+                        repeated
+                        and action.command() in previous
+                        and action.kind not in ("wait", "scroll", "move", "say")
+                    ):
+                        raise Problem(
+                            "This step keeps repeating. I stopped before trying it again."
+                        )
                     # Only the first command is checked against the screenshot it was planned on;
                     # later ones in the same look land on a screen the earlier ones changed.
+                    if line.lower().startswith("seek ") and batch:
+                        # Timeline geometry must come from a fresh view of the controls.
+                        break
                     reply = self.operate(action, None if batch else frame)
                     if reply:
                         return reply
                     batch.append(action.command())
                     done.append(batch[-1])
-                    if len(batch) >= 60:
+                    if (
+                        len(batch) >= 60
+                        or line.lower().startswith("seek ")
+                        or action.kind == "wait"
+                    ):
                         break
             except ScreenChanged:
                 # Discard the entire stale stream. Only replan once, in the same
@@ -291,8 +314,23 @@ class Run:
                 strikes += 1
                 if not junk or strikes > 1:
                     raise Problem("No usable answer from the model. Try rephrasing.")
-            if batch and batch == previous:
-                raise Problem("This step keeps repeating. Give me a different direction.")
+            waiting = bool(batch) and all(cmd == "wait" for cmd in batch)
+            waits = waits + 1 if waiting else 0
+            if waits >= 5:
+                raise Problem("The page is still loading. Try again once it’s ready.")
+            # Repeated waits are normal on a slow page. After a duplicate action
+            # give the planner one fresh look with explicit recovery instructions.
+            if batch and batch == previous and not waiting:
+                if repeated:
+                    raise Problem("This step keeps repeating. I couldn’t verify progress.")
+                done.append(
+                    "(The last commands repeated. Check whether the goal is already met. "
+                    "If not, use another control or ask for the missing detail. Do not repeat them.)"
+                )
+                self.signal("status", "Rechecking")
+                repeated = True
+            else:
+                repeated = False
             previous = batch
             # Let the app redraw before the next look.
             start = monotonic()

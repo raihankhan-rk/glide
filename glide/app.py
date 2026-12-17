@@ -477,6 +477,8 @@ class Controller(QObject):
         task.target = desktop.foreground() or task.target
         if event.kind == "clear":
             self.overlay.hide()
+        elif event.kind == "uncover":
+            self.bar.uncover(event.action)
         elif event.kind == "mark":
             self.overlay.mark(event.action)
             self.bar.raise_()

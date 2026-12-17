@@ -6,7 +6,7 @@ touch the mouse. It is an independent open-source project inspired by OpenAI's S
 not affiliated with OpenAI.
 
 It lives under the notch. Press **Control + Option + Space** or tap **right Option** to
-talk. Click the orb to type. With [live voice](#live-voice) on, it hears you and
+talk. Click the glider to type or its waveform to talk. With [live voice](#live-voice) on, it hears you and
 watches the screen continuously, talks back, and can be interrupted mid-sentence.
 
 > Developer preview. Built and tested on Linux and run on a macOS virtual machine; the Windows path
@@ -45,7 +45,7 @@ are there too. Closing the window leaves Glide running.
 3. Close Home, bring a long page to the front in Safari and leave the pointer over a word.
    Press **Control + Option + Shift + Space**, type `circle here`, then press Return. A ring should
    appear around the pointer. Try `scroll down` and `new tab`. All three work without a key.
-   Click the small working orb to cancel the task or press **Esc twice** to stop everything.
+   Click the small working glider to cancel the task or press **Esc twice** to stop everything.
 4. For questions about your screen, choose **Model → Gemini**, save a
    [Google AI Studio key](https://aistudio.google.com/apikey) and choose a vision model
    available to your account. **Test speed** sends a blank test image and times the
@@ -55,13 +55,13 @@ are there too. Closing the window leaves Glide running.
    as risky.
 5. Under **Voice**, download the English voice pack or choose **Upgrade** if you have the
    original pack. Press **Control + Option + Space**, grant Microphone permission, and
-   say “Open Safari” when the orb shows **Listening**. Press the same shortcut again or
+   say “Open Safari” when the strip shows **Listening**. Press the same shortcut again or
    click the square to stop. If **Check mic** appears, check the input source and mute
    under **System Settings → Sound → Input** and the Microphone privacy permission.
    With **Hey Glide** enabled, stopping returns to local wake detection.
    For conversation, enable **Voice → Use Gemini Live when I talk**.
 
-If the hotkey does nothing, click the orb, check **Home → Shortcuts** and relaunch the
+If the hotkey does nothing, click the waveform, check **Home → Shortcuts** and relaunch the
 same copy of Glide after granting permissions. When switching between a Terminal launch
 and the built app, quit the first copy and check permissions again for the new launcher.
 If Home can reach a provider but **Test speed** fails, check the model name, API access
@@ -110,7 +110,10 @@ three things differently:
 3. **Reflexes need no model.** Exact commands ("new tab", "scroll down", "click here"), coloured
    targets, and `chase` (keep clicking a moving target) run locally in milliseconds.
 
-The connection is opened when the pill opens, so the first request does not pay for it.
+Glide opens a connection while you type. Direct Claude voice requests also warm the
+connection when you start the mic. Under **Model → Claude**, Haiku 5.5 streams
+commands at low effort. The OpenRouter version requests latency-based routing
+within any **Hosts** limit you set.
 
 To see where a request spends time, run `GLIDE_TIMINGS=1 uv run python launch.py` on
 macOS or Linux. Glide writes stage names and milliseconds to stderr. `stream_to_line`
@@ -149,7 +152,9 @@ appears at a time; those are comparable to `reflex`, not to `burst`.
 The English pack uses Zipformer for early stop commands, Silero for speech boundaries
 and Whisper Tiny English for the final words. **Upgrade** adds about 106 MB to the
 original pack. Glide verifies the downloads and runs the models on your computer.
-The listening pill displays the final request after a spoken task.
+The green dot and waveform show microphone activity. The strip displays the final
+request during a spoken task and for ten seconds afterward. Hover over shortened
+text to read the full request.
 
 In **Voice**, use **Test microphone** to read your transcript without running commands.
 On macOS 26 or later, the upgraded pack also lets you compare **Apple Speech** on
@@ -170,6 +175,11 @@ request directly to macOS without a screenshot or a model call. This also works
 with Chrome and Firefox, and with GitHub, Google, Gmail and Wikipedia. “Open
 YouTube” uses your default browser. A request with more work, such as “Open
 Safari and find a cooking video on YouTube”, goes to the desktop model.
+
+For a named video section, Glide asks the model to look for a chapter or transcript
+timestamp. For a known time, try “Skip to 2:30 in this video.” When the model can
+see the duration and progress bar, Glide calculates the click position and asks
+the model to verify playback on the next screen.
 
 ### Live voice
 

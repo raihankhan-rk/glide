@@ -102,6 +102,15 @@ class Problem(Exception):
     """A message that is safe to display verbatim."""
 
 
+def playback_seconds(timestamp):
+    if not re.fullmatch(r"(?:\d{1,3}:[0-5]\d|\d{1,2}:[0-5]\d:[0-5]\d)", timestamp):
+        raise Problem("Use m:ss or h:mm:ss for the video time.")
+    seconds = 0
+    for value in timestamp.split(":"):
+        seconds = seconds * 60 + int(value)
+    return seconds
+
+
 @dataclass(frozen=True)
 class Action:
     kind: str
@@ -180,6 +189,18 @@ class Action:
         """Parse one streamed command line. Anything else is rejected, never executed."""
         text = text.strip()
         verb, _, rest = text.partition(" ")
+        if verb.lower() == "seek":
+            # Translate the time into a normal click so the same target checks,
+            # approval policy, guide mode and Echo anchors all still apply.
+            match = re.fullmatch(r"(\S+) (\S+) (\d{1,4}) (\d{1,4}) (\d{1,4})", rest.strip())
+            if not match:
+                raise Problem("Expected seek TIME DURATION LEFT_X RIGHT_X Y.")
+            target, duration = map(playback_seconds, match.groups()[:2])
+            left, right, y = map(int, match.groups()[2:])
+            if not (0 <= target < duration and 0 <= left < right <= 1000):
+                raise Problem("Invalid video time or progress bar.")
+            x = round(left + (right - left) * target / duration)
+            return cls("click", f"Video timeline at {match[1]}", x, y)
         kind = VERBS.get(verb.lower())
         rest = rest.strip()
         if not kind:
@@ -307,7 +328,7 @@ def launch_command(cmd: str) -> Action | None:
     )
     if launch and browser_first:
         browser, target = browser_first.groups()
-    elif match := re.fullmatch(rf"(.+?) (?:in|on|using) ({BROWSER})", target):
+    elif match := re.fullmatch(rf"(.+?) (?:in|inside|on|using) ({BROWSER})", target):
         target, browser = match.groups()
     site = SITE_ADDRESSES.get(target.removesuffix("/")) or SITE_NAMES.get(target, target)
     if site not in SITES or site not in APPS:

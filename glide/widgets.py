@@ -2,7 +2,17 @@
 
 import sys
 
-from PySide6.QtCore import Qt, QEasingCurve, QRect, QRectF, QSize, QVariantAnimation, Signal, QTimer
+from PySide6.QtCore import (
+    Qt,
+    QEasingCurve,
+    QPoint,
+    QRect,
+    QRectF,
+    QSize,
+    QVariantAnimation,
+    Signal,
+    QTimer,
+)
 from PySide6.QtGui import QColor, QPainter, QRegion
 from PySide6.QtWidgets import (
     QApplication,
@@ -254,6 +264,7 @@ class Bar(QWidget):
         self.controller = controller
         self.open = 0.0
         self.side = 0
+        self.task_side = None
         self.drag = None
         self.orb = Orb(32)
         self.orb.setParent(self)
@@ -449,11 +460,12 @@ class Bar(QWidget):
         compact = min(full, self.voice_chip.sizeHint().width()) if active else 86
         width = compact + (full - compact) * self.open
         height = chip + (self.HEIGHT - chip) * self.open
+        side = self.position_side()
         left = (
             self.MARGIN
-            if self.side < 0
+            if side < 0
             else self.WIDTH - self.MARGIN - width
-            if self.side > 0
+            if side > 0
             else (self.WIDTH - width) / 2
         )
         return QRectF(left, self.MARGIN, width, height)
@@ -505,13 +517,32 @@ class Bar(QWidget):
         self.place()
         self.update()
 
+    def position_side(self):
+        return self.side if self.task_side is None else self.task_side
+
+    def uncover(self, action):
+        screen = QApplication.primaryScreen().geometry()
+        points = [(action.x, action.y)]
+        if action.kind == "drag":
+            points.append((action.x2, action.y2))
+        for x, y in points:
+            target = QPoint(
+                screen.left() + round(x * (screen.width() - 1) / 1000),
+                screen.top() + round(y * (screen.height() - 1) / 1000),
+            )
+            if self.mask().contains(self.mapFromGlobal(target)):
+                self.task_side = -1 if x > 500 else 1
+                self.arrange()
+                break
+
     def place(self):
         area = QApplication.primaryScreen().availableGeometry()
+        side = self.position_side()
         x = (
             area.left() + 4
-            if self.side < 0
+            if side < 0
             else area.right() - self.WIDTH - 3
-            if self.side > 0
+            if side > 0
             else area.center().x() - self.WIDTH // 2
         )
         self.move(x, area.top() - self.MARGIN + 6)
@@ -576,6 +607,8 @@ class Bar(QWidget):
         self.changed.emit()
 
     def working(self, busy, listening=False):
+        if not busy:
+            self.task_side = None
         self.progress.setVisible(busy)
         self.voice_label.setVisible(not busy)
         self.stop_work.setVisible(busy)

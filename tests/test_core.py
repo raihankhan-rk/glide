@@ -309,6 +309,7 @@ def test_browser_and_site_are_one_local_operation(monkeypatch):
     for prompt in (
         "Open Safari and go to YouTube",
         "Open YouTube in Safari",
+        "Open YouTube inside Safari",
         "Open Safari and YouTube in it",
         "Open Safari on YouTube in it",
         "Open Safari, then open YouTube.",
@@ -572,7 +573,20 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     assert b.heard.isVisible() and b.heard.text() == "open safari"
     assert b.progress.isVisible() and not b.heard_timer.isActive()
     assert b.stop_work.isVisible() and not b.live_dot.isVisible()
+    screen_rect = qt.primaryScreen().geometry()
+    island = b.mapToGlobal(b.capsule().center().toPoint())
+    b.uncover(
+        Action(
+            "click",
+            "Search",
+            500,
+            round((island.y() - screen_rect.y()) * 1000 / screen_rect.height()),
+        )
+    )
+    assert b.task_side is not None
+    assert not b.mask().contains(b.mapFromGlobal(island))
     c.finish(c.task, "Open complete", False)
+    assert b.task_side is None
     b.slide(1.0)
     assert b.reply_heard.isVisible() and b.reply_heard.text() == "open safari"
     assert b.edit.text() == "my draft" and not c.awake
@@ -714,6 +728,41 @@ def test_repeat_guard(monkeypatch):
     with pytest.raises(Problem, match="repeating"):
         task.execute("Find the price")
     assert len(actions) == 2
+
+
+def test_video_seek_after_loading_and_recovery(monkeypatch):
+    looks = [
+        ["wait"],
+        ["wait"],
+        ["move 550 720"],
+        ["move 550 720"],
+        ["seek 2:30 10:00 100 900 710", 'done "premature"'],
+        ['done "Verified"'],
+    ]
+    task, notices, actions = simulate(monkeypatch, script=looks, confirm="all")
+    monkeypatch.setattr(task.stop, "wait", lambda seconds: False)
+    assert task.execute("Skip to 2:30 in this YouTube video") == "Verified"
+    assert actions[-1] == Action("click", "Video timeline at 2:30", 300, 710)
+    assert "approve" in notices
+    assert Action.line("seek 0:30:00 1:00:00 40 960 610").x == 500
+    for line in (
+        "seek 2:65 5:00 10 80 600",
+        "seek 5:00 4:59 30 600 840",
+        "seek 0:00 0:00 0 1000 400",
+        "seek 0:05 1:00 500 300 40",
+        "seek 0:30 1:00 100 2000 500",
+        "seek 0:30 1:00 100 900 1001",
+    ):
+        with pytest.raises(Problem):
+            Action.line(line)
+
+
+def test_loading_waits_are_bounded(monkeypatch):
+    task, _, actions = simulate(monkeypatch, script=[["wait"]] * 6)
+    monkeypatch.setattr(task.stop, "wait", lambda seconds: False)
+    with pytest.raises(Problem, match="loading"):
+        task.execute("Find the launch video")
+    assert not actions
 
 
 def test_shortcut_releases_modifiers_on_cancellation():
