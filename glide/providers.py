@@ -37,7 +37,7 @@ PROVIDERS = {
     "custom": {
         "name": "OpenAI-compatible",
         "base": "",
-        "env": "OPENAI_API_KEY",
+        "env": "GLIDE_ENDPOINT_API_KEY",
         "models": (),
     },
     "ollama": {

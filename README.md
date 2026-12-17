@@ -42,7 +42,8 @@ Cursor is not offered: it has no sign-in for third-party apps and its SDK runs c
 vision requests.
 
 Keys are stored in the system keychain (macOS Keychain, Windows Credential Manager) and never in
-Glide's files. You can also set `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`.
+Glide's files. You can also set `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, or
+`GLIDE_ENDPOINT_API_KEY` for a custom endpoint.
 While a request runs, screenshots go to the provider you chose. With Ollama nothing leaves the
 computer. Speech is always recognised on the device.
 
