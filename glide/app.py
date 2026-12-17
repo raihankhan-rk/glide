@@ -783,7 +783,11 @@ class Controller(QObject):
 
     def open_page(self, name):
         self.window.tabs.setCurrentIndex(self.window.names.index(name))
-        self.preferences()
+        if not self.window.isVisible():
+            return self.preferences()
+        # Already open: bring it forward without rebuilding, so nothing typed is lost.
+        self.window.raise_()
+        self.window.activateWindow()
 
     def home_page(self):
         content = QWidget()
