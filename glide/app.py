@@ -293,9 +293,9 @@ class Controller(QObject):
     def handle(self, task, event):
         if self.task is not task or task.stop.is_set():
             return
+        task.target = desktop.foreground() or task.target
         if event.kind == "clear":
             self.overlay.hide()
-            task.target = desktop.foreground() or task.target
         elif event.kind == "mark":
             self.overlay.mark(event.action)
             self.bar.raise_()
