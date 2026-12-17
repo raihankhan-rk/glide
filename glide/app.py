@@ -89,6 +89,7 @@ class Controller(QObject):
         self.ollama = None
         self.call = None
         self.on_call = False
+        self.step = 0
         self.target = desktop.foreground()
         self.device = None
         self.bar = Bar(self)
@@ -347,6 +348,7 @@ class Controller(QObject):
                 self.overlay.mark(event.action, True)
                 self.bar.raise_()
             self.pending = event
+            self.step += 1
             self.bar.say(
                 event.message + ("?" if event.kind == "approve" else ""),
                 approve="Next step" if event.kind == "next" else "Approve",
@@ -408,6 +410,7 @@ class Controller(QObject):
             error=shown and bar.text.objectName() == "error",
             meta=bar.meta.text() if shown else "",
             approve=bar.accept.text() if shown and waiting else "",
+            step=self.step,
         )
 
     def phoned(self, kind, text):
@@ -421,7 +424,9 @@ class Controller(QObject):
             self.window.hide()
             self.ask(text)
         elif kind == "approve":
-            self.approve()
+            # Only the step the phone was showing; a newer one has to be seen first.
+            if text == str(self.step):
+                self.approve()
         elif kind == "stop":
             self.cancel()
 

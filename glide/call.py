@@ -16,7 +16,7 @@ import shutil
 import socket
 import subprocess
 import sys
-from threading import Condition, Event, Lock, Thread
+from threading import BoundedSemaphore, Condition, Event, Lock, Thread
 from time import monotonic
 from urllib.parse import parse_qs, urlsplit
 
@@ -60,11 +60,47 @@ def address():
             probe.connect(("192.0.2.1", 9))
             return probe.getsockname()[0]
         except OSError:
-            return "127.0.0.1"
+            pass
+    # No default route, as on a network with no internet: ask for this host's own addresses.
+    try:
+        found = socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        found = []
+    return next((ip for ip in found if not ip.startswith("127.")), "127.0.0.1")
 
 
 def tunnel_ready():
-    return shutil.which("cloudflared")
+    """Apps opened from Finder do not get Homebrew's folders on PATH."""
+    return shutil.which("cloudflared") or next(
+        (
+            str(path)
+            for path in (Path(p, "cloudflared") for p in ("/opt/homebrew/bin", "/usr/local/bin"))
+            if path.is_file()
+        ),
+        None,
+    )
+
+
+class Server(ThreadingHTTPServer):
+    """Caps open connections so strangers on the network cannot use up threads and sockets."""
+
+    daemon_threads = True
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.room = BoundedSemaphore(48)
+
+    def process_request(self, request, client):
+        if self.room.acquire(blocking=False):
+            super().process_request(request, client)
+        else:
+            self.shutdown_request(request)
+
+    def process_request_thread(self, request, client):
+        try:
+            super().process_request_thread(request, client)
+        finally:
+            self.room.release()
 
 
 class Call:
@@ -77,7 +113,14 @@ class Call:
         self.known = phones()
         self.code = token_urlsafe(24)
         self.cond = Condition()
-        self.state = {"busy": False, "status": "", "text": "", "approve": "", "heard": ""}
+        self.state = {
+            "busy": False,
+            "status": "",
+            "text": "",
+            "approve": "",
+            "heard": "",
+            "step": 0,
+        }
         self.version = 1
         self.jpeg = b""
         self.shot = 0
@@ -90,10 +133,9 @@ class Call:
         self.helper = self.awake = None
         host = "127.0.0.1" if anywhere else "0.0.0.0"
         try:
-            self.server = ThreadingHTTPServer((host, port), partial_handler(self))
+            self.server = Server((host, port), partial_handler(self))
         except OSError:
-            self.server = ThreadingHTTPServer((host, 0), partial_handler(self))
-        self.server.daemon_threads = True
+            self.server = Server((host, 0), partial_handler(self))
         self.port = self.server.server_address[1]
         Thread(target=self.server.serve_forever, daemon=True).start()
         Thread(target=self.watch, daemon=True).start()
@@ -122,6 +164,8 @@ class Call:
                 self.cond.notify_all()
 
     def forget(self):
+        # A forgotten phone may have seen the unused code on the screen it was watching.
+        self.code = token_urlsafe(24)
         self.known.clear()
         write_local(PHONES, [])
 
@@ -241,7 +285,7 @@ class Call:
 def partial_handler(call):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
-        timeout = 75
+        timeout = 30  # an idle or stalled connection gives its slot back
 
         def log_message(self, *args):
             pass
@@ -263,7 +307,7 @@ def partial_handler(call):
             if scheme != "Bearer" or not key:
                 return False
             mine = digest(key)
-            if any([compare_digest(mine, known) for known in call.known]):
+            if any([compare_digest(mine, known) for known in tuple(call.known)]):
                 call.seen = monotonic()
                 return True
             return False
@@ -351,6 +395,8 @@ def partial_handler(call):
                     rate = 0
                 if data is None or not 8000 <= rate <= 96000:
                     return self.reply(400)
+                if not self.allowed():
+                    return self.reply(401)
                 if not voice.available():
                     return self.reply(409)
                 samples = (
@@ -362,7 +408,18 @@ def partial_handler(call):
                     return self.reply(409)
                 return self.reply(204)
             data = self.body(8192)
-            if url.path == "/ask":
+            if not self.allowed():
+                # Forgotten while the request was still arriving.
+                return self.reply(401)
+            if url.path == "/approve":
+                try:
+                    step = json.loads(data)["step"]
+                except (TypeError, ValueError, KeyError):
+                    return self.reply(400)
+                if type(step) is not int:
+                    return self.reply(400)
+                call.send("approve", str(step))
+            elif url.path == "/ask":
                 try:
                     text = json.loads(data)["text"]
                 except (TypeError, ValueError, KeyError):

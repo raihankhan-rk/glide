@@ -91,6 +91,7 @@ async function call(path, options = {}) {
     headers: {...(options.headers || {}), Authorization: "Bearer " + key}});
   if (response.status === 401) {
     key = null;
+    if (mic) talk();
     try { localStorage.removeItem("glide-key"); } catch (e) {}
     gate("This phone is not paired", "On your computer open Glide, Settings, Call, and scan the code.");
     throw new Error("unpaired");
@@ -98,7 +99,9 @@ async function call(path, options = {}) {
   return response;
 }
 
+let step = 0;
 function show(state) {
+  step = state.step;
   document.body.classList.toggle("busy", state.busy);
   $("status").textContent = state.heard || state.status || "";
   $("bubble").hidden = !state.text;
@@ -162,9 +165,10 @@ function ask() {
   post("/ask", JSON.stringify({text}));
 }
 $("send").onclick = ask;
-$("text").onkeydown = event => { if (event.key === "Enter") ask(); };
+$("text").onkeydown = event => { if (event.key === "Enter" && !event.isComposing) ask(); };
 $("halt").onclick = $("no").onclick = () => post("/stop");
-$("yes").onclick = () => post("/approve");
+// The step number stops a late tap from approving a step that was never shown here.
+$("yes").onclick = () => post("/approve", JSON.stringify({step}));
 
 // Speech is sent as plain audio and recognised on the computer, not by the phone's vendor.
 let mic = null;

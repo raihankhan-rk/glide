@@ -509,14 +509,42 @@ def test_call_pairs_one_phone_per_code_and_needs_its_key(tmp_path, monkeypatch):
 
         assert phone(call, "/ask", key, b'{"text": " open notes "}')[0] == 204
         assert phone(call, "/ask", key, b'{"text": ""}')[0] == 400
-        assert phone(call, "/approve", key, b"")[0] == 204
+        assert phone(call, "/approve", key, b"")[0] == 400
+        assert phone(call, "/approve", key, b'{"step": 3}')[0] == 204
         assert phone(call, "/stop", key, b"")[0] == 204
         assert [s for s in sent if s[0] != "ready"] == [
             ("ask", "open notes"),
-            ("approve", ""),
+            ("approve", "3"),
             ("stop", ""),
         ]
+        code = call.code
         call.forget()
         assert phone(call, "/state", key)[0] == 401
+        assert phone(call, "/pair", data=json.dumps({"code": code}).encode())[0] == 403
     finally:
         call.close()
+
+
+def test_phone_approval_only_counts_for_the_step_it_showed(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+
+    from glide import app
+
+    monkeypatch.setattr(desktop, "shortcuts", lambda *a: None)
+    monkeypatch.setattr(desktop, "pin", lambda *a: None)
+    monkeypatch.setattr(providers, "ready", lambda s: True)
+    monkeypatch.setattr(providers, "local_models", lambda: ())
+    monkeypatch.setattr(app, "read_settings", Settings)
+    qt = QApplication.instance() or QApplication([])
+    controller = app.Controller()
+    approved = []
+    monkeypatch.setattr(controller, "approve", lambda: approved.append(controller.step))
+    controller.call = SimpleNamespace(tell=lambda **k: None, live=lambda: False, close=lambda: 0)
+    controller.step = 5
+    controller.phoned("approve", "4")
+    assert approved == []
+    controller.phoned("approve", "5")
+    assert approved == [5]
+    controller.call = None
+    controller.bar.hide()
+    qt.processEvents()
