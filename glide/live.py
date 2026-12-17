@@ -155,6 +155,7 @@ class Session:
         self.dial = dial
         self.stop = Event()
         self.lock = Lock()
+        self.gaze = Lock()
         self.socket = None
         self.handle = None
         self.frame = None
@@ -186,17 +187,19 @@ class Session:
 
     def look(self, force=False):
         """Send the screen when it has changed, at most once a second unless forced."""
-        frame = desktop.capture()
-        small = cv2.cvtColor(cv2.resize(frame, (96, 60)), cv2.COLOR_BGR2GRAY)
-        now = monotonic()
-        if not force:
-            if now - self.shown < 1:
-                return
-            if self.sent is not None and cv2.absdiff(small, self.sent).mean() < 0.6:
-                return
-        data = providers.jpeg(frame)
-        if self.send({"realtimeInput": {"video": {"data": data, "mimeType": "image/jpeg"}}}):
-            self.frame, self.sent, self.shown = frame, small, now
+        # One look at a time, so an older capture can never arrive after a newer one.
+        with self.gaze:
+            frame = desktop.capture()
+            small = cv2.cvtColor(cv2.resize(frame, (96, 60)), cv2.COLOR_BGR2GRAY)
+            now = monotonic()
+            if not force:
+                if now - self.shown < 1:
+                    return
+                if self.sent is not None and cv2.absdiff(small, self.sent).mean() < 0.6:
+                    return
+            data = providers.jpeg(frame)
+            if self.send({"realtimeInput": {"video": {"data": data, "mimeType": "image/jpeg"}}}):
+                self.frame, self.sent, self.shown = frame, small, now
 
     def answer(self, ident, reply, error):
         """Give the model the outcome of its commands, after the screen they left behind."""
