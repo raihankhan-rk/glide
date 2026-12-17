@@ -171,7 +171,8 @@ class Controller(QObject):
                 self.bar.say("Your phone is connected to Glide.")
             self.rebuild()
         # A forgotten live session would keep sending the microphone and screen to Google.
-        if self.stream and not self.task and monotonic() - self.heard_at > QUIET:
+        quiet = not self.task or self.pending is not None
+        if self.stream and quiet and monotonic() - self.heard_at > QUIET:
             self.end_live()
             self.bar.say(f"Live voice ended after {QUIET} seconds of quiet.")
         task = self.task
