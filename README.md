@@ -33,7 +33,7 @@ Nothing has to run on your computer. Pick one in **Settings > Model**:
 | OpenRouter | One-click sign-in, or an API key | Default. Reaches OpenAI, Anthropic, Google and open models with one account. |
 | Claude | API key from the Claude Console | Anthropic does not allow other apps to use a Claude subscription sign-in, so Glide does not offer one. |
 | OpenAI-compatible | Endpoint URL and optional key | OpenAI, Groq, LM Studio, vLLM and similar. |
-| Ollama | Nothing | Optional and fully local. Run `ollama pull qwen3-vl:4b-instruct` first. |
+| Ollama | Nothing | Optional and fully local. Run `ollama pull qwen3-vl:2b-instruct` first; larger tags are slower but more accurate. |
 
 For the default model, [NanoSkydive](https://github.com/TianyuCodings/NanoSkydive) reports that
 limiting **Hosts** to `openai/fast` (OpenAI's priority tier) is far quicker. That is untested here.
