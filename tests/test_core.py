@@ -294,6 +294,21 @@ def test_approvals_and_cancellation(monkeypatch):
     assert not actions
 
 
+def test_pointing_at_approve_is_not_taking_over(monkeypatch):
+    def answer(event):
+        if event.kind == "approve":
+            task.device.mouse.position = (600, 40)
+            task.guard()
+
+    task, notices, actions = simulate(
+        monkeypatch,
+        respond=answer,
+        script=[["click 100 100 First", "click 575 310 Send"], ['done "ok"']],
+    )
+    assert task.execute("Complete this task") == "ok"
+    assert [a.text for a in actions] == ["First", "Send"]
+
+
 def test_cancelled_model_cannot_inject_input(monkeypatch):
     task, _, actions = simulate(monkeypatch)
 

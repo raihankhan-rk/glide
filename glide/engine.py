@@ -78,6 +78,9 @@ class Run:
     def signal(self, kind, message="", action=None):
         """Status updates do not wait for the interface; decisions and drawings do."""
         self.check()
+        if kind in ("approve", "next", "input"):
+            # The user answers these with the pointer, which must not read as taking over.
+            self.watch = None
         event = Notice(kind, message, action)
         self.notify(event)
         if kind in QUIET:
@@ -130,7 +133,6 @@ class Run:
         elif action.review(self.settings.confirm, direct):
             self.signal("approve", action.describe(), action)
             self.marked = True
-            self.watch = None
         if self.teach and action.kind in POINTER:
             self.stop.wait(0.15)
             frame = self.see()
