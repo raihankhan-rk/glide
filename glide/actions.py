@@ -473,7 +473,8 @@ def named_website(prompt, spoken=False):
     if not launch or (not browser and not explicit):
         return None
     if not re.fullmatch(r"[\w '&-]{1,70}", target) or re.search(
-        r"\b(?:and|then|or|instead|this|that|it|from|after|before|if|unless|with|click|type|"
+        r"\b(?:and|then|or|instead|this|that|it|from|after|before|if|unless|with|to|so|"
+        r"show|tell|click|type|select|navigate|compare|summarize|write|create|"
         r"send|draft|read|check|search|find|profiles?|accounts?|tabs?|windows?)\b",
         target,
         re.I,

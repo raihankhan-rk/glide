@@ -458,6 +458,7 @@ def test_named_website_asks_for_review_without_using_the_focused_page(monkeypatc
     for control in ("bookmarks", "history", "the reading list", "extensions", "a new tab"):
         assert actions.named_website(f"Open {control} in Safari") is None
     assert actions.named_website("Open Site Settings in Chrome") is None
+    assert actions.named_website("Open the website for Figma to show me the pricing page") is None
     assert actions.named_website("Open the website for the Rust Foundation") == (
         "the website for the Rust Foundation",
         "",
@@ -474,6 +475,11 @@ def test_named_website_asks_for_review_without_using_the_focused_page(monkeypatc
     monkeypatch.setattr(providers, "chat", lambda *_: iter(["UNKNOWN"]))
     assert "web address" in task.execute("Open the Example website")
     assert task.awaiting_reply and len(ran) == 1
+
+    task, _, ran = simulate(monkeypatch, script=[['done "Plans compared"']])
+    monkeypatch.setattr(providers, "chat", lambda *_: iter(["TASK"]))
+    assert task.execute("Open the Figma pricing page in Dia") == "Plans compared"
+    assert not ran
 
 
 def test_dia_message_review_continues_after_sign_in_without_typing(monkeypatch):
