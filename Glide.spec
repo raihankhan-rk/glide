@@ -19,7 +19,7 @@ if mac:
 
 a = Analysis(
     ["launch.py"],
-    datas=[("glide/call.html", "glide")],
+    datas=[("glide/call.html", "glide"), ("LICENSE", ".")],
     binaries=binaries,
     hiddenimports=imports,
     excludes=["pytest", "tkinter"],

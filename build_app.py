@@ -1,10 +1,12 @@
 """Build the native app on its target OS using the locked dependency group."""
 
 import argparse
+import hashlib
 from pathlib import Path
 import platform
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QPainter, QColor, QPixmap
@@ -86,13 +88,57 @@ def build():
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "Glide.spec"], check=True)
 
 
+def package_dmg():
+    """Stage just the signed app and an Applications shortcut for Finder."""
+    bundle = Path("dist/Glide.app")
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", bundle], check=True)
+    output = bundle.with_name(f"Glide-macOS-{platform.machine()}.dmg")
+    with TemporaryDirectory(dir=output.parent) as temp:
+        stage = Path(temp) / "Glide"
+        image = Path(temp) / output.name
+        stage.mkdir()
+        subprocess.run(["ditto", bundle, stage / bundle.name], check=True)
+        (stage / "Applications").symlink_to("/Applications")
+        subprocess.run(
+            [
+                "hdiutil",
+                "create",
+                "-volname",
+                "Glide",
+                "-srcfolder",
+                stage,
+                "-fs",
+                "APFS",
+                "-format",
+                "UDZO",
+                image,
+            ],
+            check=True,
+        )
+        subprocess.run(["hdiutil", "verify", image], check=True)
+        with image.open("rb") as source:
+            digest = hashlib.file_digest(source, "sha256").hexdigest()
+        checksum = image.with_suffix(".dmg.sha256")
+        checksum.write_text(f"{digest}  {image.name}\n", encoding="ascii")
+        image.replace(output)
+        checksum.replace(output.parent / checksum.name)
+    print(f"Created {output} and its SHA-256 checksum.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument(
         "--home-only", action="store_true", help="Build SwiftUI Home for source runs"
     )
-    if parser.parse_args().home_only:
+    options.add_argument("--dmg", action="store_true", help="Build the macOS app and disk image")
+    args = parser.parse_args()
+    if args.dmg and sys.platform != "darwin":
+        parser.error("--dmg requires macOS")
+    if args.home_only:
         build_home()
     else:
         app = QApplication([])
         build()
+        if args.dmg:
+            package_dmg()
