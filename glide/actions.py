@@ -467,7 +467,10 @@ def named_website(prompt, spoken=False):
     ):
         return None
     if not re.fullmatch(r"[\w '&-]{1,70}", target) or re.search(
-        r"\b(?:and|then|or|profile|account|tab|window|instead|this|that|it|search|find|from|after|before|if|unless|with|click|type|send|draft|read|check)\b",
+        r"\b(?:and|then|or|instead|this|that|it|from|after|before|if|unless|with|click|type|"
+        r"send|draft|read|check|search|find|profiles?|accounts?|tabs?|windows?|bookmarks?|"
+        r"history|downloads?|extensions?|settings|preferences|sidebar|toolbar|inspector|"
+        r"passwords?|cookies|cache|privacy|favorites?|reading list|developer tools|console)\b",
         target,
         re.I,
     ):
