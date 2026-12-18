@@ -469,7 +469,7 @@ def draft_launch(prompt, *, spoken=False):
 def named_website(prompt, spoken=False):
     """Only an unambiguous web launch can skip the visual planner."""
     launch, target, browser = launch_parts(prompt, spoken)
-    explicit = re.search(r"\b(?:website|homepage|site)\b", target, re.I)
+    explicit = re.search(r"\b(?:website|homepage|site)$", target, re.I)
     if not launch or (not browser and not explicit):
         return None
     if not re.fullmatch(r"[\w '&-]{1,70}", target) or re.search(
