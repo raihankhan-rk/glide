@@ -222,6 +222,7 @@ class Run:
         self.prompt = ""
         self.spoken = False
         self.marked = False
+        self.cursor_pending = False
         self.count = 0
         self.job = None
         self.trace = os.environ.get("GLIDE_TIMINGS") == "1"
@@ -253,9 +254,10 @@ class Run:
             raise Problem("Stopped.")
 
     def see(self):
-        if self.marked:
+        if self.marked or self.cursor_pending:
             self.signal("clear")
             self.marked = False
+            self.cursor_pending = False
             if self.stop.wait(0.034):
                 self.check()
         start = monotonic()
@@ -333,6 +335,9 @@ class Run:
                 if scroll_origin and not direct:
                     self.device.move(scroll_origin, self.settings.speed, self.stop)
                 self.signal("status", action.kind.replace("_", " ").capitalize(), action)
+                # Cocoa excludes this panel from screenshots. Elsewhere the wing
+                # can obscure the next target and falsely trip the change check.
+                self.cursor_pending = sys.platform != "darwin"
                 if action.kind == "chase":
                     self.count += self.device.chase(
                         action, self.stop, lambda n: self.signal("status", f"{n} clicks")

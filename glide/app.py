@@ -579,6 +579,7 @@ class Controller(QObject):
             return
         task.target = desktop.foreground() or task.target
         if event.kind == "clear":
+            self.action_cursor.hide()
             self.overlay.hide()
         elif event.kind == "uncover":
             if self.bar.uncover(event.action):
@@ -604,8 +605,8 @@ class Controller(QObject):
             self.bar.focus_prompt()
             return
         else:
+            self.action_cursor.hide()
             if event.kind == "approve" and event.action.kind in POINTER:
-                self.action_cursor.hide()
                 self.overlay.mark(event.action, True, screen=self.display)
                 self.bar.raise_()
             self.pending = event
