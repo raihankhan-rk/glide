@@ -93,6 +93,13 @@ def check_browser(browser, display_rect):
             and top <= bounds["Y"] + bounds["Height"] / 2 < top + height
         ):
             raise Problem("Move the pointer to the display with the inbox and try again.")
+        # Normalized screen coordinates, shared by Vision and the planner.
+        return (
+            (bounds["X"] - left) * 1000 / width,
+            (bounds["Y"] - top) * 1000 / height,
+            (bounds["X"] + bounds["Width"] - left) * 1000 / width,
+            (bounds["Y"] + bounds["Height"] - top) * 1000 / height,
+        )
 
 
 def foreground():

@@ -613,11 +613,16 @@ class Run:
         for turn in range(30):
             self.check()
             self.guard()
-            desktop.check_browser(self.inbox_browser, self.display_rect)
+            browser_bounds = desktop.check_browser(self.inbox_browser, self.display_rect)
             front = desktop.foreground()
             frame = self.see()
             if inbox and turn == 0 and self.inbox_browser == "dia":
-                labels = {text.strip().casefold() for text, _, _ in desktop.visible_text(frame)}
+                left, top, right, bottom = browser_bounds or (0, 0, 1000, 1000)
+                labels = {
+                    text.strip().casefold()
+                    for text, x, y in desktop.visible_text(frame)
+                    if left <= x <= right and top <= y <= bottom
+                }
                 if "work email" in labels and any(
                     "welcome to dia" in text or "your email" in text for text in labels
                 ):

@@ -554,6 +554,10 @@ def test_dia_onboarding_pauses_before_input_after_a_clipped_wake_phrase(monkeypa
     )
     assert task.awaiting_reply and "finish Dia setup" in result
     assert ran == [Action("open", "linkedin messaging in dia")]
+    monkeypatch.setattr(desktop, "check_browser", lambda *_: (500, 0, 1000, 1000))
+    task, _, _ = simulate(monkeypatch, script=[['done "Draft ready"']])
+    monkeypatch.setattr(task.stop, "wait", lambda _: False)
+    assert task.execute("Open LinkedIn in Dia and draft replies to my messages") == "Draft ready"
 
 
 def test_inbox_duplicate_names_never_snap_to_a_neighbour(monkeypatch):
