@@ -4,6 +4,7 @@ from collections import deque
 from math import atan2, cos, pi, sin
 from functools import lru_cache
 import sys
+from time import monotonic
 
 from . import desktop
 
@@ -29,6 +30,7 @@ MUTED = "#bcb6c5"
 RED = "#ff989c"
 
 ICONS = {
+    "cursor": "M3 3l17 7-7 3-3 7Z M13 13l7 7",
     "chevron": "M6 9l6 6 6-6",
     "home": "M3 10l9-7 9 7v10H14v-6h-4v6H3z",
     "model": "M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5",
@@ -306,6 +308,135 @@ class Waveform(QWidget):
         p.end()
 
 
+CURSOR_COLORS = {
+    "Apricot": "#ff9c69",
+    "Rose": "#ff729e",
+    "Iris": "#ad92ff",
+    "Lagoon": "#54cbff",
+    "Mint": "#57e7b1",
+    "Lemon": "#ffda5e",
+}
+CURSOR_STYLES = ("Scout", "Orbit", "Wing")
+CURSOR_MOTIONS = ("Float", "Pulse", "Still")
+
+# One cell is two display points. Keep the dark outline at every scale.
+SPRITES = {
+    "Scout": (
+        "..##..........##..",
+        "..#h#........#h#..",
+        "..#hh########hh#..",
+        "..#hhhaaaaaaaah#..",
+        ".#haaaaaaaaaaaas#.",
+        ".#aa##########as#.",
+        "#sa#vvvvvvvvvv#as#",
+        "#sa#vvEEvvEEvv#as#",
+        "#sa#vvEEvvEEvv#as#",
+        ".#a#vvEEvvEEvv#a#.",
+        ".#sa##########as#.",
+        "..#saaahhhhaaas#..",
+        "...##ssssssss##...",
+        ".....########.....",
+    ),
+    "Orbit": (
+        "........##........",
+        ".......#hh#.......",
+        "........##........",
+        ".....########.....",
+        "....#haaaaaas#....",
+        "...#ha######as#...",
+        "...#a#vvEEvv#s#...",
+        "...#a#vEEEEv#s#...",
+        "..##a#vvEEvv#s##..",
+        ".#hhh########aaa#.",
+        "#haaaaaaaaaaaaaas#",
+        ".#sssahhsshhasss#.",
+        "..##############..",
+        "......#hss#.......",
+        ".......###........",
+    ),
+}
+
+
+@lru_cache(maxsize=32)
+def sprite(style, color, blink):
+    shell = QColor(CURSOR_COLORS[color])
+    inks = {
+        "#": QColor("#211b31"),
+        "v": QColor("#151a2b"),
+        "a": shell,
+        "h": shell.lighter(144),
+        "s": shell.darker(154),
+        "E": QColor("#cbffff"),
+        "g": QColor("#186484"),
+    }
+    rows = SPRITES[style]
+    pix = QPixmap(18, len(rows))
+    pix.fill(Qt.transparent)
+    p = QPainter(pix)
+    for y, pixels in enumerate(rows):
+        for x, cell in enumerate(pixels):
+            if cell != ".":
+                if cell == "E" and blink and y != 8:
+                    cell = "v"
+                elif cell == "v" and not blink and "E" in pixels[x - 1 : x + 2]:
+                    cell = "g"
+                p.fillRect(x, y, 1, 1, inks[cell])
+    p.end()
+    return pix
+
+
+def draw_cursor(p, style, color, motion, phase, *, left=False, below=False):
+    """Draw the same artwork in Settings and on the desktop, anchored at the tip."""
+    p.save()
+    accent = QColor(CURSOR_COLORS[color])
+    p.scale(-1 if left else 1, -1 if below else 1)
+    p.setRenderHint(QPainter.Antialiasing)
+    if motion == "Pulse":
+        pulse = phase * 3 % 1
+        halo = QColor(accent)
+        halo.setAlphaF(0.8 * (1 - pulse))
+        p.setPen(QPen(halo, 2))
+        p.setBrush(Qt.NoBrush)
+        radius = 5 + pulse * 16
+        p.drawEllipse(QPointF(), radius, radius)
+    bob = 2 * sin(phase * 4 * pi) if motion == "Float" else 0
+    if style == "Wing":
+        wing = QPainterPath(QPointF())
+        wing.quadTo(8, -21, 28, -25 + bob)
+        wing.lineTo(22, -10)
+        wing.lineTo(30, -5)
+        wing.quadTo(15, 2, 0, 0)
+        fill = QLinearGradient(0, 0, 26, -19)
+        fill.setColorAt(0, accent)
+        fill.setColorAt(0.5, accent.lighter(153))
+        fill.setColorAt(1, QColor("#b9a0ff"))
+        p.setBrush(fill)
+        p.setPen(QPen(QColor("#372448"), 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.drawPath(wing)
+        p.drawLine(QPointF(4, -2), QPointF(22, -10))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#fcf3ff"))
+        for x, y, r in ((32, -30, 2.2), (38, -35, 1.2)):
+            p.drawEllipse(QPointF(x, y + bob), r, r)
+    else:
+        p.setRenderHint(QPainter.Antialiasing, False)
+        p.setRenderHint(QPainter.SmoothPixmapTransform, False)
+        bot = sprite(style, color, motion != "Still" and phase > 0.958)
+        p.save()
+        p.translate(6, -10 + round(bob))
+        if not below:
+            p.translate(0, -2 * bot.height())
+        p.scale(2, -2 if below else 2)
+        p.drawPixmap(0, 0, bot)
+        p.restore()
+        # The stepped pointer stays fixed while the character hovers.
+        for i, width in enumerate((2, 6, 10, 12, 10, 6, 2)):
+            p.fillRect(i, -2 - 2 * i, width, 2, QColor("#211b31"))
+            if width > 4:
+                p.fillRect(i + 2, -2 - 2 * i, width - 4, 2, accent.lighter(155))
+    p.restore()
+
+
 class ActionCursor(QWidget):
     """A small, input-transparent companion. Animation never delays the action."""
 
@@ -328,7 +459,26 @@ class ActionCursor(QWidget):
         self.flight.setStartValue(0.0)
         self.flight.setEndValue(1.0)
         self.flight.valueChanged.connect(self.advance)
-        self.flight.finished.connect(self.hide)
+        self.idle = QTimer(self, interval=50)
+        self.idle.timeout.connect(self.update)
+        self.configure("Scout", "Apricot", "Float")
+
+    def configure(self, style, color, motion):
+        self.style_name = style
+        self.color = color
+        self.motion = motion
+        if motion == "Still":
+            self.idle.stop()
+        elif self.isVisible():
+            self.idle.start()
+        self.update()
+
+    def showEvent(self, event):
+        if self.motion != "Still":
+            self.idle.start()
+
+    def hideEvent(self, event):
+        self.idle.stop()
 
     def land(self, origin, target):
         start = self.pos() + self.tip if self.isVisible() else origin
@@ -342,10 +492,13 @@ class ActionCursor(QWidget):
         desktop.pin(self)
         # macOS places a newly shown window below the menu bar. Put it back.
         self.advance(0)
-        self.flight.start()
+        if self.motion == "Still":
+            self.advance(1)
+        else:
+            self.flight.start()
 
     def advance(self, t):
-        # Reach the target in 144 ms, then leave a fading ripple.
+        # Reach the target in 144 ms. The companion stays until the task ends.
         point = self.path.pointAtPercent(1 - max(0, 1 - t / 0.30) ** 2)
         # Keep the panel inside the display even when the pill sits in a corner.
         # Move the drawing within it so the wing tip still lands on the exact pixel.
@@ -358,36 +511,17 @@ class ActionCursor(QWidget):
         self.update()
 
     def paintEvent(self, event):
-        t = self.flight.currentValue()
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
         p.translate(self.tip)
-        p.scale(-1 if self.tip.x() > 64 else 1, -1 if self.tip.y() < 27 else 1)
-        fade = min(1.0, (1 - t) * 3)
-        if t >= 0.30:
-            p.setOpacity(fade * 0.9)
-            p.setPen(QPen(QColor("#ff997f"), 2))
-            radius = 5 + (t - 0.3) * 29
-            p.drawEllipse(QPointF(), radius, radius)
-        p.setOpacity(fade)
-        # A folded paper wing, with its bright tip exactly on the target.
-        wing = QPainterPath(QPointF())
-        wing.quadTo(8, -21, 28, -25)
-        wing.lineTo(22, -10)
-        wing.lineTo(30, -5)
-        wing.quadTo(15, 2, 0, 0)
-        fill = QLinearGradient(0, 0, 26, -19)
-        fill.setColorAt(0, QColor("#ff996c"))
-        fill.setColorAt(0.5, QColor("#ffe1c1"))
-        fill.setColorAt(1, QColor("#b9a0ff"))
-        p.setBrush(fill)
-        p.setPen(QPen(QColor("#372448"), 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-        p.drawPath(wing)
-        p.drawLine(QPointF(4, -2), QPointF(22, -10))
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#fcf3ff"))
-        for x, y, r in ((32, -30, 2.2), (38, -35, 1.2)):
-            p.drawEllipse(QPointF(x, y), r, r)
+        draw_cursor(
+            p,
+            self.style_name,
+            self.color,
+            self.motion,
+            monotonic() / 3.2 % 1,
+            left=self.tip.x() > 52,
+            below=self.tip.y() < 43,
+        )
         p.end()
 
 

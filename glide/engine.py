@@ -188,6 +188,9 @@ class Settings:
     live: bool = False
     live_model: str = "gemini-live-1"
     parakeet: bool = False
+    cursor_style: str = "Scout"
+    cursor_color: str = "Apricot"
+    cursor_motion: str = "Float"
 
 
 @dataclass
@@ -279,6 +282,7 @@ class Run:
             raise Problem("Stopped.")
 
     def see(self):
+        restore_cursor = self.cursor_pending and not self.marked
         if self.marked or self.cursor_pending:
             self.signal("clear")
             self.marked = False
@@ -288,6 +292,9 @@ class Run:
         start = monotonic()
         frame = desktop.capture()
         self.timing("capture", start)
+        if restore_cursor:
+            self.signal("restore_cursor")
+            self.cursor_pending = True
         return frame
 
     def guard(self):

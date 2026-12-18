@@ -683,6 +683,7 @@ def focus(monkeypatch):
 
     qt = QApplication.instance() or QApplication([])
     state = SimpleNamespace(front="Browser", now=0, timers=[], restores=[], runs=[])
+    state.read_settings = app.read_settings
     monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
     monkeypatch.setattr(desktop, "pin", lambda *a, **k: None)
     monkeypatch.setattr(desktop, "permissions", lambda: (False, False))
@@ -1354,7 +1355,7 @@ def test_secondary_display_selection_is_shared_by_capture_and_mouse(monkeypatch)
         desktop.select_display(1920, 0, 1200, 800)
 
 
-def test_action_cursor_lands_then_disappears():
+def test_action_cursor_stays_after_landing_until_hidden():
     from PySide6.QtWidgets import QApplication
     from PySide6.QtCore import QPoint, Qt
     from glide.art import ActionCursor
@@ -1377,6 +1378,47 @@ def test_action_cursor_lands_then_disappears():
     assert cursor.bounds.contains(cursor.geometry())
     assert cursor.pos() + cursor.tip == corner
     cursor.flight.setCurrentTime(cursor.flight.duration())
+    assert cursor.isVisible() and cursor.idle.isActive()
+    cursor.hide()
+    assert not cursor.idle.isActive()
+
+
+def test_task_cursor_lifetime_and_preferences(focus, monkeypatch, tmp_path):
+    from glide import app
+    from glide.widgets import CursorChoice
+    from PySide6.QtWidgets import QPushButton
+
+    c = focus.controller
+    monkeypatch.setattr(app, "CONFIG", tmp_path / "preferences.json")
+    c.open_page("cursor")
+    page = c.window.tabs.currentWidget().widget()
+    for name in ("Orbit", "Mint"):
+        next(b for b in page.findChildren(CursorChoice) if b.name == name).click()
+    next(b for b in page.findChildren(QPushButton) if b.text() == "Still").click()
+    settings = focus.read_settings()
+    assert (settings.cursor_style, settings.cursor_color, settings.cursor_motion) == (
+        "Orbit",
+        "Mint",
+        "Still",
+    )
+    c.window.hide()
+    focus.front = "Browser"
+    c.start("Click the next target")
+    focus.timers.pop(0)()
+    cursor = c.action_cursor
+    assert cursor.isVisible() and not cursor.idle.isActive()
+    c.handle(c.task, Notice("status", "Click", Action("click", "Product catalog", 320, 250)))
+    first = cursor.pos()
+    c.handle(c.task, Notice("status", "Checking"))
+    assert cursor.isVisible() and cursor.pos() == first
+    c.handle(c.task, Notice("status", "Click", Action("click", "Coupons", 625, 620)))
+    assert cursor.pos() != first
+    c.finish(c.task, "Done", False)
+    assert not cursor.isVisible()
+    c.start("Open Dia")
+    focus.timers.pop(0)()
+    assert cursor.isVisible()
+    c.cancel()
     assert not cursor.isVisible()
 
 

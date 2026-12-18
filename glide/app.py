@@ -22,7 +22,18 @@ from PySide6.QtWidgets import (
 
 from . import desktop, health, providers, voice
 from .actions import POINTER, Problem, launch_command
-from .art import ActionCursor, Orb, Overlay, Sky, brand, code, icon
+from .art import (
+    CURSOR_COLORS,
+    CURSOR_MOTIONS,
+    CURSOR_STYLES,
+    ActionCursor,
+    Orb,
+    Overlay,
+    Sky,
+    brand,
+    code,
+    icon,
+)
 from .call import Call, tunnel_ready
 from .echo import DATA, load_library, save_library, write_local
 from .engine import Run, Settings
@@ -77,6 +88,14 @@ def read_settings():
             {k: v for k, v in saved.pop("models", {}).items() if k in PROVIDERS and type(v) is str}
         )
         settings = replace(settings, **saved)
+        for field_name, options in (
+            ("cursor_style", CURSOR_STYLES),
+            ("cursor_color", CURSOR_COLORS),
+            ("cursor_motion", CURSOR_MOTIONS),
+        ):
+            option = getattr(settings, field_name)
+            if not isinstance(option, str) or option not in options:
+                setattr(settings, field_name, next(iter(options)))
         if (
             settings.provider in PROVIDERS
             and settings.speed in (0, 0.12, 0.38)
@@ -242,6 +261,8 @@ class Controller(QObject):
         if self.paused:
             return
         self.check_review_window()
+        if self.action_cursor.isVisible():
+            desktop.pin(self.action_cursor)
         self.present_bar()
         # macOS may finish ordering full-screen windows after the Space notification.
         QTimer.singleShot(350, self.present_bar)
@@ -560,6 +581,11 @@ class Controller(QObject):
             self.finish(task, "Couldn’t focus the last app. Click it, then ask again.", True)
             return
         task.target = front
+        self.action_cursor.configure(
+            task.settings.cursor_style, task.settings.cursor_color, task.settings.cursor_motion
+        )
+        self.show_action()
+        task.cursor_pending = sys.platform != "darwin"
         task.timing("dispatch", task.started)
         background(self.run, task, routine, script)
 
@@ -583,6 +609,9 @@ class Controller(QObject):
         if event.kind == "clear":
             self.action_cursor.hide()
             self.overlay.hide()
+        elif event.kind == "restore_cursor":
+            self.action_cursor.show()
+            desktop.pin(self.action_cursor)
         elif event.kind == "uncover":
             if self.bar.uncover(event.action):
                 event.value = "moved"
@@ -601,6 +630,7 @@ class Controller(QObject):
         elif event.kind == "say":
             self.placeholder(event.message)
         elif event.kind == "input":
+            self.action_cursor.hide()
             self.pending = event
             self.bar.say("Echo needs the text for this step. Type it and press Return.")
             self.bar.activateWindow()
@@ -645,16 +675,18 @@ class Controller(QObject):
         # Discard any approval made against the previous view, including from a phone.
         return False
 
-    def show_action(self, action):
+    def show_action(self, action=None):
         origin = self.bar.orb.mapToGlobal(self.bar.orb.rect().center())
         screen = self.display.geometry()
-        if action.kind in POINTER:
+        if action and action.kind in POINTER:
             x, y = (action.x2, action.y2) if action.kind == "drag" else (action.x, action.y)
             target = screen.topLeft() + QPoint(
                 round(x * (screen.width() - 1) / 1000), round(y * (screen.height() - 1) / 1000)
             )
-        elif action.kind in ("type", "scroll") and screen.contains(QCursor.pos()):
+        elif action and action.kind in ("type", "scroll") and screen.contains(QCursor.pos()):
             target = QCursor.pos()
+        elif action and action.kind == "key" and self.action_cursor.isVisible():
+            return
         else:
             # A launch or shortcut has no screen coordinates. Animate below the strip.
             target = origin + QPoint(34, 56)
@@ -693,10 +725,10 @@ class Controller(QObject):
             return
         task.timing("total", task.started)
         self.task = self.pending = None
+        self.action_cursor.hide()
         if task.job:
             task.job.settle(message, error)
         if error:
-            self.action_cursor.hide()
             self.overlay.hide()
         elif self.recording is not None:
             self.recording.extend(task.steps)

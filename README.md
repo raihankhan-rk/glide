@@ -115,8 +115,14 @@ three things differently:
 
 Glide opens a connection while you type. Direct Claude voice requests also warm the
 connection when you start the mic. Under **Model → Claude**, Haiku 5.5 streams
-commands at low effort. The OpenRouter version requests latency-based routing
-within any **Hosts** limit you set.
+commands at low effort for routine steps. On complex requests and retries, Glide
+requests medium effort from direct Haiku 5.5 and low reasoning effort from Gemini
+and OpenRouter. OpenRouter Haiku uses latency-based routing within your **Hosts** limit.
+
+For example, try “Open the Stripe dashboard and create a coupon code named Milo.”
+Glide can navigate through Product catalog and Coupons, then ask about missing terms
+such as discount and duration. Tell it whether you want a customer-facing promotion
+code. Review the account, mode and terms before approving creation.
 
 To see where a request spends time, run `GLIDE_TIMINGS=1 uv run python launch.py` on
 macOS or Linux. Glide writes stage names and milliseconds to stderr. `stream_to_line`
@@ -165,7 +171,9 @@ label with Apple Vision. The glider flies from the top strip to the target, draw
 the mark and hovers. If the target is unclear, Glide can ask you to identify it.
 On Mac, the interactive strip follows the pointer's display and stays there during a task.
 Other displays get a compact status copy. Call Glide, Gemini Live and coding agents use
-the main display. A small folded wing and ripple show where desktop actions land.
+the main display. Under **Cursor** in Glide Home, preview Scout, Orbit or Wing, select
+a color and choose Float, Pulse or Still. The cursor stays visible while Glide works
+and steps aside for guidance, approvals and user input.
 
 Try “Show me the Figma email” with your inbox visible. Glide looks for a unique sender
 label locally on Mac. If you ask to open a document, the desktop model can operate Finder,
@@ -329,7 +337,7 @@ A model can still click the wrong thing. Watch it, especially before anything is
 | MCP server | Run on Linux with a scripted client: 8 clicks plus the follow-up screenshot in 225 ms. Not run with a real coding agent or on macOS. |
 | Windows | Written, not run |
 | Wake phrase | Parakeet v3 detected “Milo” in 12 of 12 synthetic Mac voices, “Hey Milo” in 11 and “Hey Glide” in 8. The original streaming-only pack detected “Milo” in 2. These counts measure the wake phrase alone. |
-| Action cursor | A click-through wing animates over the action. Desktop input still uses the system pointer. Guide marks leave your pointer free. |
+| Action cursor | The companion follows actions and ignores clicks. Desktop input still uses the system pointer. Guide marks leave your pointer free. |
 
 ## Develop
 

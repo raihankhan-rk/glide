@@ -1,6 +1,7 @@
 """Desktop controls. All text from models and users is rendered as plain text."""
 
 import sys
+from time import monotonic
 
 from PySide6.QtCore import (
     Qt,
@@ -13,7 +14,7 @@ from PySide6.QtCore import (
     Signal,
     QTimer,
 )
-from PySide6.QtGui import QColor, QPainter, QRegion
+from PySide6.QtGui import QColor, QPainter, QRegion, QPainterPath, QLinearGradient, QPen
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -27,7 +28,20 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QWidget,
 )
-from .art import Orb, Waveform, card, icon, ACCENT, INK, MUTED, RED
+from .art import (
+    Orb,
+    Waveform,
+    card,
+    icon,
+    ACCENT,
+    INK,
+    MUTED,
+    RED,
+    CURSOR_COLORS,
+    CURSOR_STYLES,
+    CURSOR_MOTIONS,
+    draw_cursor,
+)
 
 TALK_KEYS = "⌃ ⌥ Space" if sys.platform == "darwin" else "Ctrl + Alt + Space"
 TYPE_KEYS = "⌃ ⌥ ⇧ Space" if sys.platform == "darwin" else "Ctrl + Alt + Shift + Space"
@@ -732,6 +746,154 @@ class Bar(QWidget):
                 self.controller.summon()
 
 
+class CursorPreview(QWidget):
+    """An enlarged view of the live desktop artwork over a pixel landscape."""
+
+    def __init__(self, settings):
+        super().__init__()
+        self.settings = settings
+        self.setFixedHeight(198)
+        self.timer = QTimer(self, interval=50)
+        self.timer.timeout.connect(self.update)
+
+    def showEvent(self, event):
+        self.timer.start()
+
+    def hideEvent(self, event):
+        self.timer.stop()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(self.rect()), 18, 18)
+        p.setClipPath(path)
+        sky = QLinearGradient(0, 0, 0, self.height())
+        sky.setColorAt(0, QColor("#201f3d"))
+        sky.setColorAt(0.64, QColor("#584986"))
+        sky.setColorAt(1, QColor("#eb9a93"))
+        p.fillRect(self.rect(), sky)
+        for i in range(49):
+            x, y = (83 * i + 19) % self.width(), (29 * i + 13) % 140
+            p.fillRect(x, y, 2, 2, QColor("#90faeaff"))
+            if i % 9 == 0:
+                p.fillRect(x - 3, y, 8, 2, QColor("#b0faeaff"))
+                p.fillRect(x, y - 3, 2, 8, QColor("#b0faeaff"))
+        hills = (7, 8, 10, 11, 9, 7, 5, 6, 4, 3, 4, 3, 2, 3, 4, 6, 7, 6, 8, 7, 10, 11, 9, 7)
+        foreground = (6, 5, 4, 3, 4, 5, 4, 3, 2, 1, 2, 2, 1, 1, 2, 1, 2, 3, 4, 5, 4, 5, 6, 7)
+        for ink, ridge in [("#544171", hills), ("#342c54", foreground)]:
+            for i, level in enumerate(ridge):
+                x = i * self.width() // len(ridge)
+                p.fillRect(
+                    x,
+                    self.height() - level * 6,
+                    self.width() // len(ridge) + 1,
+                    level * 6,
+                    QColor(ink),
+                )
+        p.translate(self.width() // 2 - 62, self.height() // 2 + 56)
+        p.scale(3, 3)
+        draw_cursor(
+            p,
+            self.settings.cursor_style,
+            self.settings.cursor_color,
+            self.settings.cursor_motion,
+            monotonic() / 3.2 % 1,
+        )
+        p.end()
+
+
+class CursorChoice(QPushButton):
+    def __init__(self, name, settings):
+        super().__init__()
+        self.name = name
+        self.settings = settings
+        self.setAccessibleName(name)
+        self.setToolTip(name)
+        self.setCheckable(True)
+        self.setAutoExclusive(True)
+        self.setCursor(Qt.PointingHandCursor)
+        if name in CURSOR_COLORS:
+            self.setFixedSize(38, 38)
+        else:
+            self.setFixedHeight(94)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        box = QRectF(self.rect()).adjusted(2, 2, -2, -2)
+        selected = self.isChecked()
+        ring = "#fef3e2" if self.hasFocus() else ACCENT if selected else "#494351"
+        p.setPen(QPen(QColor(ring), 2 if selected else 1))
+        if self.name in CURSOR_COLORS:
+            if selected or self.hasFocus() or self.underMouse():
+                p.drawEllipse(box)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(CURSOR_COLORS[self.name]))
+            p.drawEllipse(box.adjusted(4, 4, -4, -4))
+            if selected:
+                icon("check", "#241f30").paint(p, 11, 11, 16, 16)
+        else:
+            p.setBrush(
+                QColor("#393049" if selected else "#2d2a34" if self.underMouse() else "#232129")
+            )
+            p.drawRoundedRect(box, 13, 13)
+            p.save()
+            p.translate(self.width() // 2 - 21, 56)
+            draw_cursor(p, self.name, self.settings.cursor_color, "Still", 0)
+            p.restore()
+            p.setPen(QColor(INK if selected else MUTED))
+            p.drawText(box.adjusted(0, 56, 0, 0), Qt.AlignCenter, self.name)
+        p.end()
+
+
+def cursor_page(controller):
+    content = QWidget()
+    layout = stack(content, 4, 8, 12)
+    settings = controller.settings
+    preview = CursorPreview(settings)
+    styles = [CursorChoice(name, settings) for name in CURSOR_STYLES]
+    colors = [CursorChoice(name, settings) for name in CURSOR_COLORS]
+    color_name = label(settings.cursor_color, "hint")
+
+    def change(field, value):
+        controller.setting(field, value)
+        color_name.setText(settings.cursor_color)
+        controller.action_cursor.configure(
+            settings.cursor_style, settings.cursor_color, settings.cursor_motion
+        )
+        for item in styles:
+            item.update()
+        preview.update()
+
+    for field, buttons in (("cursor_style", styles), ("cursor_color", colors)):
+        for item in buttons:
+            item.setChecked(item.name == getattr(settings, field))
+            item.clicked.connect(lambda _, key=field, value=item.name: change(key, value))
+    layout.addWidget(preview)
+    layout.addWidget(label("Style", "heading"))
+    layout.addWidget(row_widget(*styles, spacing=8))
+    motions = choices(
+        [(name, name) for name in CURSOR_MOTIONS],
+        settings.cursor_motion,
+        lambda value: change("cursor_motion", value),
+    )
+    layout.addWidget(
+        group(
+            row(label("Color"), color_name, None, *colors),
+            line(),
+            row(label("Motion"), None, motions),
+        )
+    )
+    layout.addWidget(
+        label(
+            "Milo appears while working and steps aside for approvals and guidance.", "hint", True
+        )
+    )
+    layout.addStretch()
+    return content
+
+
 class Window(QWidget):
     """Construct only the selected settings page, including on refresh."""
 
@@ -754,6 +916,7 @@ class Window(QWidget):
             ("Model", "model", controller.model_page),
             ("Voice", "wave", controller.voice_page),
             ("Control", "settings", controller.control_page),
+            ("Cursor", "cursor", lambda: cursor_page(controller)),
             ("Echo", "echo", controller.echo_page),
             ("Call", "phone", controller.call_page),
             ("History", "clock", controller.history_page),
@@ -761,7 +924,7 @@ class Window(QWidget):
         self.names = [name.lower() for name, _, _ in pages]
         self.builders = [build for _, _, build in pages]
         for index, (name, symbol, _) in enumerate(pages):
-            if index in (1, 4):
+            if name in ("Model", "Echo"):
                 nav.addSpacing(16)
                 nav.addWidget(label("Preferences" if index == 1 else "Tools", "category"))
             area = QScrollArea()
@@ -780,6 +943,7 @@ class Window(QWidget):
                     "model": "#bcb2ee",
                     "wave": "#efabbf",
                     "settings": "#c9c1dc",
+                    "cursor": "#78d4fa",
                     "echo": "#ffbd99",
                     "phone": "#95dcbe",
                     "clock": "#b3c6fb",
