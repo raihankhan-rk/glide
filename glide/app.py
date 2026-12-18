@@ -35,7 +35,7 @@ from .art import (
     icon,
 )
 from .call import Call, tunnel_ready
-from .conversation import Turn, history_for, text_only
+from .conversation import CHAT_PREFIX, Turn, history_for, text_only
 from .echo import DATA, load_library, save_library, write_local
 from .engine import Run, Settings
 from .live import Session
@@ -467,6 +467,9 @@ class Controller(QObject):
             self.pending.value = prompt
             self.approve()
             return
+        if self.stream and CHAT_PREFIX.match(prompt):
+            # Live continuously shares the screen and takes a fresh look on typed input.
+            self.end_live()
         if self.stream and prompt.casefold() not in STOP_WORDS:
             # Typed words join the conversation the live model is already in.
             self.heard_at = monotonic()

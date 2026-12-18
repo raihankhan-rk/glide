@@ -60,7 +60,7 @@ To uninstall, remove any saved provider keys in **Model**, forget paired phones 
 
 ## What to try next
 
-Ask a general question like **“Explain compound interest”**, then try **“Show the math for $500 at 5% over ten years.”** For a text-only answer, start with **`Ask:`**. This sends the question and conversation context to your chosen model without capturing the desktop. Text answers stream into the strip. You can select and copy them.
+Ask a general question like **“Explain compound interest”**, then try **“Show the math for $500 at 5% over ten years.”** For a text-only answer, start with **`Ask:`**. This ends any active Gemini Live session and sends the question and conversation context to your chosen model without capturing the desktop. Text answers stream into the strip. You can select and copy them.
 
 Switch from conversation to action with **“Give me three names for a newsletter”**, **“Make the second one shorter”**, then **“Type that in the title field.”** For a multi-page form, give Glide the details it should use and tell it where to stop. It checks the screen after Next or Continue. Handle sign-in and system permission prompts yourself.
 

@@ -761,6 +761,18 @@ def test_chat_stream_is_plain_text_and_needs_no_desktop(focus, monkeypatch):
         assert controller.bar.text.text() == result
 
 
+@pytest.mark.parametrize("ready", [True, False])
+def test_explicit_chat_leaves_live_before_sending(focus, ready):
+    controller = focus.controller
+    sent = []
+    controller.stream = SimpleNamespace(
+        ready=ready, text=sent.append, close=lambda: sent.append("closed")
+    )
+    controller.ask("Ask: Explain this sentence")
+    assert sent == ["closed"] and controller.stream is None
+    assert controller.task.chat and controller.task.prompt == "Ask: Explain this sentence"
+
+
 def test_chat_cancellation_ignores_late_chunks(focus, monkeypatch):
     controller = focus.controller
     controller.start("Ask: What is on screen?")
