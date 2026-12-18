@@ -265,6 +265,7 @@ VERBS = {
     "done": "done",
 }
 RISKY = re.compile(
+    r"\b(?:finish|done|complete|register)\b|"
     r"\b(?:create|save|add|activate|apply) (?:a )?(?:coupon|promo(?:tion)? code)\b|"
     r"send|post|buy|pay|order|delete|remove|trash|erase|confirm|publish|upload|share|"
     r"allow|accept|submit|install|agree|sign|transfer|purchase|approve|subscribe|"

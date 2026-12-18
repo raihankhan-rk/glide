@@ -842,6 +842,13 @@ def test_type_reference_uses_planner_and_reviews(monkeypatch):
     assert ran[-1].text == "literal words" and notices.count("approve") == 1
 
 
+def test_resumed_form_requires_review_after_done(monkeypatch):
+    task, notices, ran = simulate(monkeypatch, script=[["click 450 800 Finish"], ["done Finished"]])
+    task.history = [{"request": "Fill out this form", "reply": "Ready for review."}]
+    task.execute("Click Finish")
+    assert notices.count("approve") == 1 and ran == [Action("click", "Finish", 450, 800)]
+
+
 def test_multipage_form_rechecks_navigation_and_stops_at_submission(monkeypatch):
     def stop_at_review(event):
         if event.kind == "approve":
