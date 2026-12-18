@@ -892,6 +892,10 @@ def test_help_defaults_to_drawing_even_for_text_only_responses(monkeypatch):
         "Which checkbox should I select and which key should I press?",
         "Which key combination setting should I select?",
         "What key combination can I choose and which checkbox should I select?",
+        "Which key combination should I select from the dropdown?",
+        "Which keyboard shortcut should I choose in this drop-down menu?",
+        "Which hotkey should I pick from the available options?",
+        "Which shortcut should I choose from the list and which key should I press?",
     ],
 )
 def test_control_questions_retry_a_text_only_answer(monkeypatch, question):
@@ -915,6 +919,9 @@ def test_control_questions_retry_a_text_only_answer(monkeypatch, question):
         "What key combination can I choose and which key should I press first?",
         "Which keyboard combo should I select?",
         "Which key sequence should I choose?",
+        "Which key should I press to open the dropdown?",
+        "Which shortcut should I choose for this menu?",
+        "Which key should I press on my keyboard to open the list?",
         "Which keybinding should I press?",
         "What combination should I press?",
         "What happens if I click Cancel?",

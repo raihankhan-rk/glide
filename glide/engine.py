@@ -47,7 +47,9 @@ VISUAL_REQUEST = re.compile(
 )
 CONTROL_QUESTION = re.compile(
     r"\b(?:what|which) (?P<target>(?:(?!(?:if|when)\b)[\w'-]+ )*?)"
-    r"(?:do|should|can|would) I (?:need to )?(?P<verb>click|select|choose|tap|pick|press)\b",
+    r"(?:do|should|can|would) I (?:need to )?(?P<verb>click|select|choose|tap|pick|press)\b"
+    r"(?P<selector> (?:from|in|on|out of|inside) (?:(?!(?:to|and|or|for|when|if)\b)[\w'-]+ )*?"
+    r"(?:drop[ -]?down|menu|list|picker|selector|combo[ -]?box|options|choices|field)\b)?",
     re.I,
 )
 FOLLOW_UP = re.compile(
@@ -64,6 +66,8 @@ def needs_mark(prompt):
 
 
 def asks_for_control(question):
+    if question["selector"]:
+        return True
     target = question["target"].strip().lower()
     verb = question["verb"].lower()
     if verb == "press":
