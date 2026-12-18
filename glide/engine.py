@@ -271,7 +271,8 @@ class Run:
         self.job = None
         self.coupon = False
         self.form = False
-        self.inbox_browser = ""
+        self.inbox_browser = None
+        self.display_rect = None
         self.awaiting_reply = False
         self.trace = os.environ.get("GLIDE_TIMINGS") == "1"
 
@@ -385,7 +386,7 @@ class Run:
         try:
             with _input_lock:
                 self.check()
-                desktop.check_browser(self.inbox_browser)
+                desktop.check_browser(self.inbox_browser, self.display_rect)
                 if scroll_origin and not direct:
                     self.device.move(scroll_origin, self.settings.speed, self.stop)
                 self.signal("status", action.kind.replace("_", " ").capitalize(), action)
@@ -566,7 +567,7 @@ class Run:
         for turn in range(30):
             self.check()
             self.guard()
-            desktop.check_browser(self.inbox_browser)
+            desktop.check_browser(self.inbox_browser, self.display_rect)
             front = desktop.foreground()
             frame = self.see()
             pointer = None

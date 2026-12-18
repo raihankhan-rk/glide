@@ -1638,6 +1638,25 @@ def test_explicit_show_and_open_respects_guide_mode(monkeypatch, guide):
     assert "mark" in notices
 
 
+def test_inbox_stops_before_reading_a_different_display(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(desktop, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(desktop, "APPS", actions.MAC_APPS)
+    monkeypatch.setattr(
+        desktop,
+        "foreground",
+        lambda: SimpleNamespace(bundleIdentifier=lambda: actions.MAC_APPS["dia"]),
+    )
+    bounds = {"X": -1400, "Y": 100, "Width": 1000, "Height": 700}
+    monkeypatch.setattr(desktop, "front_window_info", lambda _: (3, bounds))
+    desktop.check_browser("dia", (-1440, 20, 1440, 900))
+    with pytest.raises(Problem, match="display with the inbox"):
+        desktop.check_browser("dia", (0, 0, 1600, 1000))
+    with pytest.raises(Problem, match="Bring Safari"):
+        desktop.check_browser("safari", (-1440, 20, 1440, 900))
+
+
 def test_secondary_display_selection_is_shared_by_capture_and_mouse(monkeypatch):
     monitor = {"left": -1440, "top": 20, "width": 1440, "height": 900}
     primary = {"left": 0, "top": 0, "width": 1600, "height": 1000}

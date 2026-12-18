@@ -64,11 +64,21 @@ def open_in_browser(workspace, url, browser):
         raise Problem(f"Could not confirm the site opened in {browser.title()}.")
 
 
-def check_browser(browser):
-    if sys.platform == "darwin" and browser:
-        front = foreground()
-        if not front or front.bundleIdentifier() != APPS[browser]:
-            raise Problem(f"Bring {browser.title()} to the front and try again.")
+def check_browser(browser, display_rect):
+    """Keep the capture, click and approval overlay on the browser's display."""
+    if sys.platform != "darwin" or browser is None:
+        return
+    front = foreground()
+    if not front or (browser and front.bundleIdentifier() != APPS[browser]):
+        raise Problem(f"Bring {browser.title() or 'your browser'} to the front and try again.")
+    if display_rect:
+        left, top, width, height = display_rect
+        _, bounds = front_window_info(front)
+        if not bounds or not (
+            left <= bounds["X"] + bounds["Width"] / 2 < left + width
+            and top <= bounds["Y"] + bounds["Height"] / 2 < top + height
+        ):
+            raise Problem("Move the pointer to the display with the inbox and try again.")
 
 
 def foreground():
@@ -96,16 +106,20 @@ def foreground():
 
 def front_window(target):
     """Identify the visible window under review, even across two Spaces of one app."""
+    return front_window_info(target)[0]
+
+
+def front_window_info(target):
     if sys.platform != "darwin" or not target:
-        return None
+        return None, None
     import Quartz as q
 
     pid = target.processIdentifier()
     windows = q.CGWindowListCopyWindowInfo(q.kCGWindowListOptionOnScreenOnly, 0)
     for window in windows or ():
         if window[q.kCGWindowLayer] == 0 and window[q.kCGWindowOwnerPID] == pid:
-            return window[q.kCGWindowNumber]
-    return None
+            return window[q.kCGWindowNumber], window[q.kCGWindowBounds]
+    return None, None
 
 
 def restore(target):
