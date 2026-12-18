@@ -896,7 +896,8 @@ class Controller(QObject):
         if kind == "ready":
             self.rebuild("call")
         elif kind in ("ask", "speech"):
-            if text.casefold() in STOP_WORDS:
+            entering_text = kind == "ask" and self.pending and self.pending.kind == "input"
+            if not entering_text and text.casefold() in STOP_WORDS:
                 self.cancel()
                 return
             if self.pending and self.pending.kind != "input":

@@ -2109,6 +2109,9 @@ def test_phone_approval_only_counts_for_the_step_it_showed(monkeypatch):
     assert approved == []
     controller.phoned("approve", "5")
     assert approved == [5]
+    controller.pending = SimpleNamespace(kind="input")
+    controller.phoned("ask", "Cancel")
+    assert controller.pending.value == "Cancel" and approved == [5, 5]
     controller.pending = None
     controller.call = None
     controller.bar.hide()
