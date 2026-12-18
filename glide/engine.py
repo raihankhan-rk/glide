@@ -11,7 +11,16 @@ from time import monotonic
 import cv2
 
 from . import desktop, providers
-from .actions import Action, MARKS, POINTER, Problem, draft_launch, inbox_launch, reflex
+from .actions import (
+    Action,
+    MARKS,
+    POINTER,
+    Problem,
+    draft_launch,
+    inbox_launch,
+    linkedin_drafts,
+    reflex,
+)
 from .conversation import CHAT_PREFIX
 from .echo import Step, canvas, patch
 
@@ -494,7 +503,11 @@ class Run:
         location = guide_label(prompt.strip(), self.history) if self.settings.guide else ""
         hovered = HOVER.fullmatch(prompt.strip())
         visual = self.settings.guide and needs_mark(prompt)
-        mark_after_open = not self.settings.guide and (show_and_open or OPEN_ITEM.search(prompt))
+        mark_after_open = (
+            not self.settings.guide
+            and (show_and_open or OPEN_ITEM.search(prompt))
+            and not linkedin_drafts(request)
+        )
         command = prompt.lower().rstrip(".!")
         drawing = command.strip().rstrip("?")
         if not self.history and re.fullmatch(
@@ -540,7 +553,6 @@ class Run:
                 inbox = inbox_launch(request.partition("\n")[0], spoken=True)
         if inbox:
             self.inbox_browser = inbox.text.partition(" in ")[2]
-            mark_after_open = False
         completed_inputs = set()
         recovering = False
         repeated = False

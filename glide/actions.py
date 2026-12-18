@@ -321,6 +321,7 @@ SITE_NAMES = {
     "g mail": "gmail",
     "gmail.com": "gmail",
     "linked in": "linkedin",
+    "the linkedin inbox": "linkedin messaging",
     "linkedin messages": "linkedin messaging",
     "linkedin inbox": "linkedin messaging",
     "stripe dashboard": "stripe",
