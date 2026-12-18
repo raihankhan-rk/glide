@@ -2475,3 +2475,20 @@ def test_reply_keeps_layout(monkeypatch):
     frame = np.full((90, 160, 3), 240, np.uint8)
     got = list(providers.stream(frame, "list", [], [], settings, threading.Event()))
     assert Action.line(got[0]).text == "List:\n  - a\n    - `b`"
+
+
+def test_cut_reply_says_so(monkeypatch):
+    import threading
+
+    import numpy as np
+
+    from glide import providers
+    from glide.engine import Settings
+
+    lines = ['done "Ideas:', "1. Inkwell", providers.CUT]
+    monkeypatch.setattr(providers, "_receive", lambda *a: iter(lines))
+    settings = Settings()
+    settings.provider = "gemini"
+    frame = np.full((90, 160, 3), 240, np.uint8)
+    got = list(providers.stream(frame, "ideas", [], [], settings, threading.Event()))
+    assert got == ['done "Ideas:\\n1. Inkwell\\n\\n[Response limit reached. Ask me to continue.]"']

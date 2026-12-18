@@ -423,6 +423,8 @@ def _pump(settings, text, image, out, quit, reason=False):
                     out.put(pending)
                 elif not emitted:
                     raise Problem("The model reached its output limit before finishing a command.")
+                else:
+                    out.put(CUT)
                 return
     except Problem as exc:
         out.put(exc)
@@ -668,6 +670,11 @@ def stream(frame, prompt, history, done, settings, stop, pointer=None):
         print(f"glide encode {(perf_counter() - started) * 1000:.1f} ms", file=sys.stderr)
     reply = None
     for line in _receive(settings, text, image, stop, reason):
+        if line is CUT:
+            if reply is not None:
+                yield reply + '\\n\\n[Response limit reached. Ask me to continue.]"'
+                reply = None
+            continue
         item = line.strip().strip("`")
         if reply is not None:
             # A reply that spans lines stays one command until its closing quote.
@@ -683,6 +690,7 @@ def stream(frame, prompt, history, done, settings, stop, pointer=None):
         yield reply + '"'
 
 
+CUT = "\0cut"
 REPLY = re.compile(r'(?:done|ask|say)\s+"', re.I)
 
 
