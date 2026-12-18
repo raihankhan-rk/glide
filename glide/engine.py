@@ -46,11 +46,15 @@ VISUAL_REQUEST = re.compile(
     re.I,
 )
 CONTROL_QUESTION = re.compile(
-    r"\b(?:what|which) (?P<target>(?:(?!(?:if|when)\b)[\w'+-]+ )*?)"
+    r"""\b(?:what|which) (?P<target>(?:(?!(?:if|when)\b)[\w'"+“”-]+ )*?)"""
     r"(?:do|should|can|would) I (?:need to )?(?P<verb>click|select|choose|tap|pick|press)\b"
     r"(?P<selector> (?:from|in|on|out of|inside) (?:(?!(?:to|and|or|for|when|if)\b)[\w'-]+ )*?"
     r"(?:drop[ -]?down|menu|list|picker|selector|combo[ -]?box|options|choices|field)\b)?",
     re.I,
+)
+CONTROL_TARGET = re.compile(
+    r"(?:^| )(?:button|control|icon|link|menu|tab|toggle|switch|option|item|checkbox|setting)"
+    r"(?:$| (?:labelled|labeled|named|marked|showing|displaying|with|for)\b)"
 )
 MODIFIER = r"(?:ctrl|control|cmd|command|shift|alt|option|opt|fn|function|meta|win|windows|super)"
 KEY_COMBINATION = r"(?:combination|combo|sequence|chord)s?"
@@ -73,7 +77,10 @@ def needs_mark(prompt):
 
 
 def asks_for_control(question):
-    target = question["target"].strip().lower()
+    target = question["target"].strip().strip("\"'“”").lower()
+    # A shortcut on a control is its label, not a request for a keystroke.
+    if CONTROL_TARGET.search(target):
+        return True
     verb = question["verb"].lower()
     selector = (question["selector"] or "").lower()
     # A field can be where a keystroke is sent. In a list or menu, a tap
@@ -86,10 +93,7 @@ def asks_for_control(question):
         shortcut = shortcut or re.fullmatch(r"(?:combination|combo|chord)s?", target)
     key = re.search(r"\b(?:keys?|keyboard|modifiers?|keystrokes?)$", target)
     if verb == "press":
-        if key or shortcut:
-            return False
-        control = r"\b(?:button|control|icon|link|menu|tab|toggle|switch|option|item)$"
-        return choices or bool(re.search(control, target))
+        return choices and not (key or shortcut)
     if verb == "tap":
         return choices if shortcut else not key
     return verb == "click" or not (key or shortcut) or bool(selector)
