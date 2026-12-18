@@ -740,18 +740,28 @@ def test_focus_timeout_and_replaced_task_never_dispatch(focus):
     assert not focus.runs and not c.task
 
 
-def test_direct_launch_and_guidance_can_start_while_glide_has_focus(focus):
+def test_only_direct_launch_can_skip_restoring_the_previous_app(focus):
     c = focus.controller
     c.start("Can you open Dia?")
     focus.timers.pop(0)()
     assert focus.runs == [c.task] and c.task.target is None
-    c.start("Where is the Apply button?")
-    focus.timers.pop(0)()
-    assert len(focus.runs) == 2 and focus.runs[-1].settings.guide
-    assert not c.settings.guide
     c.start("open dia", script=["click 20 40"])
     focus.timers.pop(0)()
-    assert len(focus.runs) == 2 and c.task.target == "Browser"
+    assert len(focus.runs) == 1 and c.task.target == "Browser"
+
+
+@pytest.mark.parametrize("guide", [True, False])
+def test_typed_guidance_waits_for_the_previous_apps_menu(focus, guide):
+    c = focus.controller
+    c.settings.guide = guide
+    c.bar.edit.setText("Where is the Apply button?")
+    c.submit()
+    focus.now = 0.19
+    focus.timers.pop(0)()
+    assert not focus.runs
+    focus.front = "Browser"
+    focus.timers.pop(0)()
+    assert focus.runs == [c.task] and c.task.target == "Browser"
 
 
 def test_profile_request_looks_again_after_launch(monkeypatch):

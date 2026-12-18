@@ -25,7 +25,7 @@ from .actions import POINTER, Problem, launch_command
 from .art import Orb, Overlay, Sky, brand, code, icon
 from .call import Call, tunnel_ready
 from .echo import DATA, load_library, save_library, write_local
-from .engine import GUIDANCE, Run, Settings
+from .engine import Run, Settings
 from .live import Session
 from .mcp import Job
 from .mic_test import MicTest
@@ -459,12 +459,8 @@ class Controller(QObject):
         task.spoken = spoken
         # An exact app/site launch doesn't use the previous window. A compound
         # request, Echo or agent script can still depend on that window.
-        task.target = self.target
-        if not routine and not script:
-            if GUIDANCE.match(prompt.strip()):
-                task.settings.guide = True
-            elif launch_command(prompt):
-                task.target = None
+        if routine or script or not launch_command(prompt):
+            task.target = self.target
         task.started = started
         self.task = task
         self.refresh()
@@ -490,7 +486,7 @@ class Controller(QObject):
                 return
             front = desktop.foreground()
             elapsed = monotonic() - started
-            if not target or task.settings.guide or front is not None or elapsed >= 1.2:
+            if not target or front is not None or elapsed >= 1.2:
                 callback(front)
                 return
             if not retried and elapsed >= 0.25:
@@ -501,7 +497,7 @@ class Controller(QObject):
         QTimer.singleShot(delay, check)
 
     def launch(self, task, routine, script, front):
-        if task.target and not task.settings.guide and front != task.target:
+        if task.target and front != task.target:
             self.finish(task, "Couldn’t focus the last app. Click it, then ask again.", True)
             return
         task.target = front
