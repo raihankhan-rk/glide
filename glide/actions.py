@@ -350,7 +350,12 @@ def launch_command(prompt: str, *, spoken=False) -> Action | None:
     if spoken:
         # Only repair a misheard app name next to "browser".
         cmd = re.sub(r"\b(?:dia|dial|dio|dear) ?browser\b", "dia browser", cmd)
-    cmd = re.sub(rf"\b(?:(?:the|my) )?({BROWSER})(?: browser)?\b", r"\1", cmd)
+    cmd = re.sub(
+        rf"\b(?:(?:the|my) )?(?:already open )?({BROWSER})(?: browser)?"
+        r"(?: that (?:is|was) (?:already )?open$)?\b",
+        r"\1",
+        cmd,
+    )
     launch = re.fullmatch(rf"{LAUNCH} (.+)", cmd)
     target = launch[1] if launch else cmd
     if launch and target in APPS:

@@ -566,9 +566,15 @@ def context(prompt, history, done, settings, pointer=None, pixels=None):
             "Use LinkedIn Messaging. If already launched, wait for it to load. "
             "If sign-in or browser setup is needed, ask the user to finish it. "
             "For draft replies, read conversations in order. Click only a named conversation "
-            "row, then check the next view. Record each sender and brief draft with say "
+            "row using click X Y Conversation with NAME, then check the next view. "
+            "Record each sender and brief draft with say "
             "before moving on, so you can use it on later screens. When finished, return "
             "all drafts together in one concise done reply under 1100 characters. "
+            "Use only facts the user supplied or that you can read in the conversation. "
+            "Do not commit to dates, availability, prices, or decisions on the user's behalf. "
+            "An invitation or request is not evidence of availability. For example, answer "
+            "'Can you review Tuesday?' with 'Let me check my schedule', never a promise. "
+            "Use placeholders for facts you cannot verify. "
             "Do not type, send, or invent messages. Ask if the requested messages aren't visible."
         )
     elif not settings.guide and re.search(r"\bopen\b", prompt, re.I):

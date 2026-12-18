@@ -378,6 +378,8 @@ def test_dia_linkedin_never_uses_focused_field_or_planner(monkeypatch):
     for prompt in (
         "open dia browser and then open linkedin on it",
         "Open LinkedIn on the Dia browser",
+        "Open LinkedIn on the Dia browser that was open",
+        "Open LinkedIn in my already open Dia browser",
         "Open my LinkedIn in Dia",
         "Open Dia browser, then visit LinkedIn.com.",
         "Open Dia browser open Linked In in it",
@@ -419,7 +421,8 @@ def test_dia_message_review_continues_after_sign_in_without_typing(monkeypatch):
     task, notices, ran = simulate(
         monkeypatch,
         script=[
-            ["click 100 300 Kim", "click 500 800 Send"],
+            ["click 110 120 Extensions", "key enter"],
+            ["click 100 300 Conversation with Kim", "click 500 800 Send"],
             ['type "Hi"', "key enter"],
             ["key enter"],
             ['done "Kim: Hi"'],
@@ -430,7 +433,7 @@ def test_dia_message_review_continues_after_sign_in_without_typing(monkeypatch):
     state = providers.context("I'm signed in", task.history, [], task.settings)
     assert "LinkedIn Messaging" in state and "Compose button" not in state
     assert task.execute("I'm signed in") == "Kim: Hi"
-    assert ran == [Action("click", "Kim", 100, 300)]
+    assert ran == [Action("click", "Conversation with Kim", 100, 300)]
     assert "approve" not in notices
 
 

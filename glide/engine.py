@@ -528,16 +528,17 @@ class Run:
             reply = self.operate(action, None, direct=not self.job)
             return reply or action.kind.replace("_", " ").capitalize() + " complete"
         done, previous, strikes = [], [], 0
-        inbox = (
-            None
-            if self.settings.guide
-            else inbox_launch(request.partition("\n")[0], spoken=self.spoken)
-        )
-        if inbox:
-            if request == prompt:
+        inbox = None
+        if not self.settings.guide:
+            inbox = inbox_launch(prompt, spoken=self.spoken)
+            if inbox:
                 self.operate(inbox, None)
                 done.append(inbox.command())
                 self.stop.wait(0.5)
+            elif request != prompt:
+                # Resume after a sign-in question without reopening the inbox.
+                inbox = inbox_launch(request.partition("\n")[0], spoken=True)
+        if inbox:
             self.inbox_browser = inbox.text.partition(" in ")[2]
             mark_after_open = False
         completed_inputs = set()
@@ -620,10 +621,15 @@ class Run:
                         action = Action.line(line)
                         if inbox and not (
                             action.kind in ("ask", "done", "say", "wait", "scroll")
-                            or (action.kind == "click" and action.text and not action.review())
+                            or (
+                                action.kind == "click"
+                                and re.search(r"\b(?:conversation|thread)\b", action.text, re.I)
+                                and not action.review()
+                            )
                         ):
                             raise Problem(
-                                "Read the conversations and return draft replies in Glide."
+                                "Use click X Y Conversation with NAME to read a row. "
+                                "Return drafts with done, without typing or sending."
                             )
                     except Problem as exc:
                         invalid = str(exc)
@@ -758,6 +764,7 @@ class Run:
                         len(batch) >= 60
                         or line.lower().startswith("seek ")
                         or action.kind == "wait"
+                        or (inbox and action.kind == "scroll")
                         or navigation
                         or self.form_submission(action)
                     ):
