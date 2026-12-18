@@ -60,6 +60,10 @@ To uninstall, remove any saved provider keys in **Model**, forget paired phones 
 
 ## What to try next
 
+Ask a general question like **“Explain compound interest”**, then try **“Show the math for $500 at 5% over ten years.”** For a text-only answer, start with **`Ask:`**. This ends any active Gemini Live session and sends the question and conversation context to your chosen model without capturing the desktop. Text answers stream into the strip. You can select and copy them.
+
+Switch from conversation to action with **“Give me three names for a newsletter”**, **“Make the second one shorter”**, then **“Type that in the title field.”** For a multi-page form, give Glide the details it should use and tell it where to stop. It checks the screen after Next or Continue. Handle sign-in and system permission prompts yourself.
+
 | Ask Milo | What to expect |
 | --- | --- |
 | “What does this do?” | Hover over a control. Glide marks the item and explains it. |
@@ -101,7 +105,7 @@ Select **Model → Ollama**, choose the downloaded model and click **Test speed*
 
 - **Guide me** prevents clicking and typing. **Risky steps** is the default approval setting for actions Glide recognizes, including Send and Delete. Choose **Every step** to review routine model clicks and typing too. Labels can be wrong. Watch the target before approving and handle sign-in and payment details yourself.
 - **Screen requests** send screenshots, your request and recent conversation with that provider to the selected vision model. Offline speech recognition keeps audio local, but a hosted model still receives the transcript. **Gemini Live** streams microphone audio and screenshots to Google while connected.
-- **History** stays in memory until cleared or you quit. **Echo** stores small images of visual targets locally and replaces typed values with prompts. Those images may include nearby text.
+- **History** keeps up to 30 turns in memory until you clear it or quit. Typed and regular voice requests share context for the same provider and custom endpoint. Long replies and older turns may be shortened or omitted. Gemini Live has its own conversation. **Echo** stores small images of visual targets locally and replaces typed values with prompts. Those images may include nearby text.
 - **Phone access** is opt-in. A paired phone can view the desktop and approve actions. Local network mode uses unencrypted HTTP. The remote mode uses a Cloudflare tunnel. An MCP client can also receive screenshots.
 
 ## Run from source

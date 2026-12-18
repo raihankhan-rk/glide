@@ -35,6 +35,7 @@ from .art import (
     icon,
 )
 from .call import Call, tunnel_ready
+from .conversation import CHAT_PREFIX, Turn, history_for, text_only
 from .echo import DATA, load_library, save_library, write_local
 from .engine import Run, Settings
 from .live import Session
@@ -322,7 +323,7 @@ class Controller(QObject):
 
     def takeover(self):
         task = self.task
-        if task and not task.device.writing and self.pending is None:
+        if task and not task.chat and not task.device.writing and self.pending is None:
             task.stop.set()
 
     def toggle(self):
@@ -466,6 +467,9 @@ class Controller(QObject):
             self.pending.value = prompt
             self.approve()
             return
+        if self.stream and CHAT_PREFIX.match(prompt):
+            # Live continuously shares the screen and takes a fresh look on typed input.
+            self.end_live()
         if self.stream and prompt.casefold() not in STOP_WORDS:
             # Typed words join the conversation the live model is already in.
             self.heard_at = monotonic()
@@ -506,14 +510,17 @@ class Controller(QObject):
                 self.bar.say(str(exc), True)
                 return
         if self.task:
-            self.session.append(
-                (self.task.prompt, "User changed direction", seen_by(self.task.settings), False)
+            interrupted = Turn(
+                self.task.prompt, "User changed direction", seen_by(self.task.settings)
             )
+            self.session = (self.session + [interrupted])[-30:]
         self.cancel()
         self.bar.say()
         self.choose_display(primary=primary)
         self.target = desktop.foreground() or self.target
-        if self.device is None:
+        history = history_for(self.session, seen_by(self.settings))
+        chat = not (routine or script) and text_only(prompt, history)
+        if not chat and self.device is None:
             try:
                 self.device = desktop.Desktop()
             except Exception:
@@ -522,33 +529,22 @@ class Controller(QObject):
         # Collapse the editor before the first screen observation.
         self.bar.collapse_for_task()
         self.present_bar()
-        # Retain three recent turns and any longer chain of unanswered questions.
-        # Only the provider that saw each request can receive it again.
-        provider = seen_by(self.settings)
-        history = [
-            {"request": request, "reply": reply, "awaiting_reply": pending}
-            for request, reply, source, pending in self.session
-            if source == provider
-        ]
-        start = len(history)
-        while start and history[start - 1]["awaiting_reply"]:
-            start -= 1
-        start = min(start, max(0, len(history) - 3))
         task = Run(
             self.device,
             replace(self.settings, models=self.settings.models.copy()),
             lambda e: self.notice.emit(task, e),
-            history[start:],
+            history,
             self.recording is not None,
         )
         task.prompt = prompt
+        task.chat = chat
         task.display_rect = (
             self.display.geometry().getRect() if QApplication.platformName() == "cocoa" else None
         )
         task.spoken = spoken
         # An exact app/site launch doesn't use the previous window. A compound
         # request, Echo or agent script can still depend on that window.
-        if routine or script or not launch_command(prompt):
+        if not chat and (routine or script or not launch_command(prompt)):
             task.target = self.target
         task.started = started
         self.task = task
@@ -615,7 +611,13 @@ class Controller(QObject):
         if self.task is not task or task.stop.is_set():
             return
         task.target = desktop.foreground() or task.target
-        if event.kind == "clear":
+        if event.kind == "answer":
+            if self.bar.text.text():
+                self.bar.text.setText(event.message)
+                self.bar.arrange()
+            else:
+                self.bar.say(event.message)
+        elif event.kind == "clear":
             self.action_cursor.hide()
             self.overlay.hide()
         elif event.kind == "restore_cursor":
@@ -743,7 +745,13 @@ class Controller(QObject):
             self.recording.extend(task.steps)
             self.rebuild("echo")
         if not (task.job and task.job.script):
-            turn = (task.prompt, message, seen_by(task.settings), task.awaiting_reply and not error)
+            turn = Turn(
+                task.prompt,
+                message,
+                seen_by(task.settings),
+                awaiting_reply=task.awaiting_reply and not error,
+                chat=task.chat and not error,
+            )
             self.session = (self.session + [turn])[-30:]
         self.rebuild("history")
         seconds = monotonic() - task.started
@@ -1674,8 +1682,10 @@ class Controller(QObject):
             layout.addStretch()
         else:
             layout.addLayout(row(None, button("Clear", self.reset, "trash", "soft", 0, 32)))
-        for prompt, answer, _, _ in reversed(self.session):
-            layout.addWidget(group(label(prompt, "heading", True), label(answer, "hint", True)))
+        for turn in reversed(self.session):
+            layout.addWidget(
+                group(label(turn.request, "heading", True), label(turn.reply, "hint", True))
+            )
         layout.addStretch()
         return content
 
