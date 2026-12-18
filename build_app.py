@@ -141,7 +141,12 @@ def package_dmg():
     from dmgbuild import build_dmg
 
     bundle = Path("dist/Glide.app")
-    subprocess.run(["codesign", "--verify", "--deep", "--strict", bundle], check=True)
+
+    def verify_copy(mount_point, settings):
+        # dmgbuild does not check ditto's exit status. Verify the actual staged app.
+        copy = Path(mount_point) / bundle.name
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", copy], check=True)
+
     output = bundle.with_name(f"Glide-macOS-{platform.machine()}.dmg")
     with TemporaryDirectory(dir=output.parent) as temp:
         image = Path(temp) / output.name
@@ -155,6 +160,7 @@ def package_dmg():
                 "format": "UDZO",
                 "filesystem": "APFS",
                 "files": [str(bundle.resolve())],
+                "create_hook": verify_copy,
                 "symlinks": {"Applications": "/Applications"},
                 "background": str(background),
                 "window_rect": ((180, 160), DMG_SIZE),
