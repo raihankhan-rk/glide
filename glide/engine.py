@@ -46,7 +46,7 @@ VISUAL_REQUEST = re.compile(
     re.I,
 )
 CONTROL_QUESTION = re.compile(
-    r"\b(?:what|which) (?P<target>(?:(?!(?:if|when)\b)[\w'-]+ )*)"
+    r"\b(?:what|which) (?P<target>(?:(?!(?:if|when)\b)[\w'-]+ )*?)"
     r"(?:do|should|can|would) I (?:need to )?(?P<verb>click|select|choose|tap|pick|press)\b",
     re.I,
 )
@@ -58,11 +58,12 @@ FOLLOW_UP = re.compile(
 
 
 def needs_mark(prompt):
-    if VISUAL_REQUEST.search(prompt):
-        return True
-    question = CONTROL_QUESTION.search(prompt)
-    if not question:
-        return False
+    return bool(VISUAL_REQUEST.search(prompt)) or any(
+        asks_for_control(question) for question in CONTROL_QUESTION.finditer(prompt)
+    )
+
+
+def asks_for_control(question):
     # In "hotkey setting" the target is the setting. In "keyboard shortcut" it is the shortcut.
     target = question["target"].strip().lower().split(" ")[-1]
     verb = question["verb"].lower()

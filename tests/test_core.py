@@ -887,6 +887,9 @@ def test_help_defaults_to_drawing_even_for_text_only_responses(monkeypatch):
         "Which hotkey setting should I click?",
         "Which keyboard layout should I select?",
         "Which shortcut menu should I tap?",
+        "What hotkey should I press, and which checkbox should I select?",
+        "Which key should I press? What do I click next?",
+        "Which checkbox should I select and which key should I press?",
     ],
 )
 def test_control_questions_retry_a_text_only_answer(monkeypatch, question):
@@ -906,6 +909,7 @@ def test_control_questions_retry_a_text_only_answer(monkeypatch, question):
         "Which hotkey should I press?",
         "Which key should I tap?",
         "Which keyboard shortcut should I choose?",
+        "Which key should I press, and which shortcut should I choose?",
         "Which keybinding should I press?",
         "What combination should I press?",
         "What happens if I click Cancel?",
