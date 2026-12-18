@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 import re
 
+from .actions import Problem, reflex
+
 
 @dataclass(frozen=True)
 class Turn:
@@ -60,7 +62,7 @@ DESKTOP = re.compile(
     r"send|post|publish|delete|remove|save|close|switch|fill|submit|install|download|"
     r"upload|export|attach|update|schedule|set up|sign in|put|insert|add to|compose|"
     r"create|book|order|buy|pay|change|enable|disable|configure|play|run|draft|"
-    r"circle|highlight|underline|point|guide me|draw|drag|check|launch|print|start|"
+    r"circle|highlight|underline|point|guide me|draw|check|print|start|"
     r"enter|make a copy|rename|edit|apply|turn (?:on|off)|zoom|undo|redo|refresh)\b"
 )
 QUESTION = re.compile(
@@ -88,7 +90,11 @@ def text_only(prompt, history):
     if re.match(r"^(?:where|which one|what should i do)\b", words):
         return False
     if previous.get("chat"):
-        return True
+        try:
+            return reflex(prompt) is None
+        except Problem:
+            # Let the desktop path report invalid coordinates or scroll counts.
+            return False
     if re.search(r"\b(?:it|those|the main points)\b|^what(?: is|['’]s) that\b", words):
         return False
     return bool(QUESTION.match(words) or re.fullmatch(r"[\d +*/%().^-]+[=?]?", words))

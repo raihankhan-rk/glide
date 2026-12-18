@@ -830,6 +830,15 @@ def test_completed_chat_to_desktop_across_turns(focus, monkeypatch):
     assert controller.task.history == []
 
 
+@pytest.mark.parametrize("prompt", ["bold", "address bar", "up", "down 99", "italic"])
+def test_local_commands_after_chat(prompt):
+    from glide.conversation import text_only
+
+    history = [{"chat": True}]
+    assert not text_only(prompt, history)
+    assert text_only("Ask: " + prompt, history)
+
+
 def test_history_budget_and_custom_endpoint_isolation():
     from glide.conversation import Turn, history_for
 
