@@ -430,7 +430,7 @@ in the description, then try Show transcript and search the transcript. Click th
 Never infer a time from the topic. If you cannot locate it, ask for a timestamp or another clue.
 For a known time, reveal the player controls with move, then inspect the updated screen.
 If the duration and progress bar are visible, use one line: seek TIME DURATION LEFT_X RIGHT_X Y
-(times m:ss or h:mm:ss, track endpoints and height on the 0..1000 screenshot scale).
+(times m:ss or h:mm:ss, track endpoints and height in the supplied coordinate grid).
 For example, seek 2:30 10:00 100 900 710. Send seek alone, then verify the player time.
 Avoid repeated arrow keys or blind clicks."""
 
@@ -512,9 +512,14 @@ def context(prompt, history, done, settings, pointer=None, pixels=None):
             "Ask only for missing decisions, permissions or genuinely ambiguous targets. "
             "Check the visible result before done. Never invent required values."
         )
-    if not settings.guide and stripe_coupon(request):
+    if (
+        not settings.guide
+        and stripe_coupon(request)
+        and re.search(r"\b(?:create|make|add|set up|generate|build|new)\b", request, re.I)
+    ):
         state["Stripe"] = (
-            "Use open stripe if the dashboard is not already visible. Stay in the current "
+            "Only for explicit creation requests. Use open stripe if the dashboard "
+            "is not already visible. Stay in the current "
             "account and mode. Do not switch live/test mode or edit an existing coupon. "
             "From dashboard Home click Product catalog (or Products), then Coupons, then "
             "+ New. Inspect each new screen. If hidden, search for Coupons inside Stripe. "
@@ -557,6 +562,10 @@ def context(prompt, history, done, settings, pointer=None, pixels=None):
     if pixels:
         w, h = pixels
         state["coordinates"] = f"Image pixels. X from 0 to {w - 1}, Y from 0 to {h - 1}."
+        if done:
+            state["history coordinates"] = (
+                "Past commands used 0..1000. Use image pixels for new commands."
+            )
         if pointer is not None:
             state["user pointer X Y (pixels)"] = [
                 round(pointer.x * (w - 1) / 1000),

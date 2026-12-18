@@ -853,6 +853,7 @@ def test_stripe_form_and_follow_up_review(monkeypatch):
     prompt = "Open the Stripe dashboard and create a coupon code named Milo"
     assert reflex("Open the Stripe dashboard") == Action("open", "stripe")
     assert reflex(prompt) is None
+    assert "Product catalog" not in providers.context("List Stripe coupons", [], [], Settings())
     task, notices, ran = simulate(
         monkeypatch,
         script=[
@@ -890,6 +891,7 @@ def test_stripe_form_and_follow_up_review(monkeypatch):
     assert notices.count("approve") == 1
     assert Action("click", "Create promotion code", 517, 834).review()
     assert task.coupon_submission(Action("key", "enter"))
+    assert task.coupon_submission(Action("key", "cmd+s"))
 
 
 def test_reasoning_on_complex_requests_and_stalled_navigation(monkeypatch):
@@ -1231,6 +1233,11 @@ def test_claude_guide_uses_the_actual_image_pixel_grid(monkeypatch):
     frame = np.zeros((1520, 2400, 3), np.uint8)
     size = providers.image_size(frame)
     assert size == (1280, 811)
+    assert (
+        providers.normalize_coordinates("seek 2:30 10:00 0 1279 810", size)
+        == "seek 2:30 10:00 0 1000 1000"
+    )
+    assert providers.normalize_coordinates("drag 0 0 1279 810", size) == "drag 0 0 1000 1000"
     assert (
         providers.normalize_coordinates("box 0 0 1279 810 Apply", size) == "box 0 0 1000 1000 Apply"
     )

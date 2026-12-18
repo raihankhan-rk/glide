@@ -391,10 +391,14 @@ class Run:
         if not self.coupon:
             return False
         if action.kind == "key":
-            return action.text in ("enter", "space")
+            return action.text in ("enter", "space", "cmd+s", "ctrl+s", "cmd+enter", "ctrl+enter")
         return action.kind in ("click", "double_click", "right_click") and (
             not action.text
-            or re.search(r"\b(create|save|apply|activate|finish|done)\b", action.text, re.I)
+            or re.search(
+                r"\b(create|save|apply|activate|finish|done|confirm|submit|publish|enable)\b",
+                action.text,
+                re.I,
+            )
         )
 
     def blank_draft(self, launch):
@@ -646,7 +650,11 @@ class Run:
                     if (
                         self.coupon
                         and batch
-                        and (self.coupon_submission(action) or action.kind == "done")
+                        and (
+                            self.coupon_submission(action)
+                            or action.review()
+                            or action.kind == "done"
+                        )
                     ):
                         # Inspect the completed form before approving a submit or claiming success.
                         break
