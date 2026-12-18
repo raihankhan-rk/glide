@@ -74,13 +74,13 @@ def asks_for_control(question):
     choices = bool(selector) and not selector.endswith("field")
     # Match the keyboard term at the end, so "key combination setting" stays visual.
     keyboard = re.search(
-        r"\b(?:(?:hot)?keys?|keybindings?|keyboard|shortcuts?|modifiers?|"
-        r"(?:keyboard|key|hotkey|shortcut)[ -](?:combination|combo|sequence|chord)s?)$",
+        r"\b(?:(?:hot)?keys?|keybindings?|keyboard|shortcuts?|modifiers?|keystrokes?|"
+        r"(?:keyboard|key|hotkey|shortcut|modifier)[ -](?:combination|combo|sequence|chord)s?)$",
         target,
     )
-    if verb in ("press", "tap") and re.search(
-        r"\b(?:combination|combo|chord|keystroke)s?$", target
-    ):
+    # Only infer a keystroke from a bare "combo". A named choice like "meal combo"
+    # needs a pointer unless the name explicitly identifies a keyboard input.
+    if verb in ("press", "tap") and re.fullmatch(r"(?:combination|combo|chord)s?", target):
         return False
     if verb == "press":
         if keyboard:

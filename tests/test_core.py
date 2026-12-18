@@ -904,6 +904,9 @@ def test_help_defaults_to_drawing_even_for_text_only_responses(monkeypatch):
         "Which one should I press in this menu?",
         "Which modifier setting should I press in this menu?",
         "Which action should I press in this menu?",
+        "Which meal combo should I tap?",
+        "Which meal combo should I press in this menu?",
+        "Which color combination should I tap?",
     ],
 )
 def test_control_questions_retry_a_text_only_answer(monkeypatch, question):
@@ -939,6 +942,8 @@ def test_control_questions_retry_a_text_only_answer(monkeypatch, question):
         "Which combination should I press in the dropdown?",
         "Which modifier should I tap in this menu?",
         "Which keystroke should I press in the list?",
+        "Which key combo should I tap?",
+        "Which modifier combination should I press in this menu?",
         "Which keybinding should I press?",
         "What combination should I press?",
         "What happens if I click Cancel?",
