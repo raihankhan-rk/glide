@@ -2449,3 +2449,12 @@ def test_reply_line_breaks(monkeypatch):
         'ask "Which one?"',
     ]
     assert Action.line(got[0]).text == 'Ideas:\n1. Inkwell\n\n2. "Relay"'
+
+
+def test_reply_backslashes():
+    for line, shown in (
+        (r'done "Saved to C:\\notes"', r"Saved to C:\notes"),
+        (r'say "Line one\nC:\\new \"draft\""', 'Line one\nC:\\new "draft"'),
+    ):
+        assert Action.line(line).text == shown
+        assert Action.line(Action.line(line).command()).text == shown
