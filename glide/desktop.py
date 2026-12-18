@@ -64,6 +64,13 @@ def open_in_browser(workspace, url, browser):
         raise Problem(f"Could not confirm the site opened in {browser.title()}.")
 
 
+def check_browser(browser):
+    if sys.platform == "darwin" and browser:
+        front = foreground()
+        if not front or front.bundleIdentifier() != APPS[browser]:
+            raise Problem(f"Bring {browser.title()} to the front and try again.")
+
+
 def foreground():
     if sys.platform == "darwin":
         from AppKit import NSWorkspace

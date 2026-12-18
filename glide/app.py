@@ -544,7 +544,7 @@ class Controller(QObject):
         task.spoken = spoken
         # An exact app/site launch doesn't use the previous window. A compound
         # request, Echo or agent script can still depend on that window.
-        if not chat and (routine or script or not launch_command(prompt)):
+        if not chat and (routine or script or not launch_command(prompt, spoken=spoken)):
             task.target = self.target
         task.started = started
         self.task = task

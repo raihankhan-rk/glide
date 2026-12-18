@@ -11,7 +11,7 @@ from time import monotonic
 import cv2
 
 from . import desktop, providers
-from .actions import Action, MARKS, POINTER, Problem, draft_launch, reflex
+from .actions import Action, MARKS, POINTER, Problem, draft_launch, inbox_launch, reflex
 from .conversation import CHAT_PREFIX
 from .echo import Step, canvas, patch
 
@@ -262,6 +262,7 @@ class Run:
         self.job = None
         self.coupon = False
         self.form = False
+        self.inbox_browser = ""
         self.awaiting_reply = False
         self.trace = os.environ.get("GLIDE_TIMINGS") == "1"
 
@@ -375,6 +376,7 @@ class Run:
         try:
             with _input_lock:
                 self.check()
+                desktop.check_browser(self.inbox_browser)
                 if scroll_origin and not direct:
                     self.device.move(scroll_origin, self.settings.speed, self.stop)
                 self.signal("status", action.kind.replace("_", " ").capitalize(), action)
@@ -520,12 +522,24 @@ class Run:
             # Resolve references against prior answers and check the destination first.
             action = None
         else:
-            action = reflex(prompt)
+            action = reflex(prompt, spoken=self.spoken)
         if action:
             # Only the user's own exact words get direct-command handling.
             reply = self.operate(action, None, direct=not self.job)
             return reply or action.kind.replace("_", " ").capitalize() + " complete"
         done, previous, strikes = [], [], 0
+        inbox = (
+            None
+            if self.settings.guide
+            else inbox_launch(request.partition("\n")[0], spoken=self.spoken)
+        )
+        if inbox:
+            if request == prompt:
+                self.operate(inbox, None)
+                done.append(inbox.command())
+                self.stop.wait(0.5)
+            self.inbox_browser = inbox.text.partition(" in ")[2]
+            mark_after_open = False
         completed_inputs = set()
         recovering = False
         repeated = False
@@ -537,7 +551,9 @@ class Run:
         blocked = []
         complex_task = providers.needs_reasoning(prompt, self.history, [], self.settings)
         for turn in range(30):
+            self.check()
             self.guard()
+            desktop.check_browser(self.inbox_browser)
             front = desktop.foreground()
             frame = self.see()
             pointer = None
@@ -602,6 +618,13 @@ class Run:
                     self.guard()
                     try:
                         action = Action.line(line)
+                        if inbox and not (
+                            action.kind in ("ask", "done", "say", "wait", "scroll")
+                            or (action.kind == "click" and action.text and not action.review())
+                        ):
+                            raise Problem(
+                                "Read the conversations and return draft replies in Glide."
+                            )
                     except Problem as exc:
                         invalid = str(exc)
                         recovering = True
@@ -715,7 +738,8 @@ class Run:
                     navigation = action.kind == "open" or (
                         click
                         and (
-                            re.search(r"\bcompose\b", action.text, re.I)
+                            inbox is not None
+                            or re.search(r"\bcompose\b", action.text, re.I)
                             or (self.form and FORM_NAVIGATION.search(action.text))
                             or (
                                 self.coupon

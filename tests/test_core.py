@@ -368,6 +368,72 @@ def test_browser_and_site_are_one_local_operation(monkeypatch):
             Action("open", name)
 
 
+def test_dia_linkedin_never_uses_focused_field_or_planner(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    task, _, ran = simulate(monkeypatch)
+    monkeypatch.setattr(desktop, "capture", lambda: pytest.fail("unexpected screenshot"))
+    expected = Action("open", "linkedin in dia")
+    for prompt in (
+        "open dia browser and then open linkedin on it",
+        "Open LinkedIn on the Dia browser",
+        "Open my LinkedIn in Dia",
+        "Open Dia browser, then visit LinkedIn.com.",
+        "Open Dia browser open Linked In in it",
+        "Please open https://www.linkedin.com/ in Dia",
+    ):
+        task.execute(prompt)
+        assert ran == [expected]
+        ran.clear()
+    for heard in ("dear browser", "dial browser", "diabrowser"):
+        prompt = f"Open {heard} and then open LinkedIn on it"
+        assert reflex(prompt) is None
+        assert reflex(prompt, spoken=True) == expected
+    assert Action.line("open https://www.linkedin.com/ in Dia browser") == expected
+    assert Action.line("open LinkedIn Messages in Dia").text == "linkedin messaging in dia"
+    assert reflex("Open LinkedIn on Dia and read my messages") is None
+    assert reflex("Open LinkedIn in Dia or Safari") is None
+    with pytest.raises(Problem):
+        Action.line("open linkedin.com.example.org in Dia")
+
+
+def test_dia_message_review_continues_after_sign_in_without_typing(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    monkeypatch.setattr(
+        desktop,
+        "foreground",
+        lambda: SimpleNamespace(bundleIdentifier=lambda: actions.MAC_APPS["dia"]),
+    )
+    prompt = "open dia browser and then open my linkedin and goof through the first five messages and draft replies for them"
+    launch = Action("open", "linkedin messaging in dia")
+    assert reflex(prompt) is None
+    assert actions.inbox_launch(prompt.replace("goof", "go")) == launch
+    assert actions.inbox_launch(prompt.replace("dia browser", "Dia with Work profile")) is None
+    task, _, ran = simulate(monkeypatch, script=[['ask "Please sign in."']])
+    monkeypatch.setattr(task.stop, "wait", lambda _: False)
+    answer = task.execute(prompt)
+    assert ran == [launch] and task.awaiting_reply
+    task, notices, ran = simulate(
+        monkeypatch,
+        script=[
+            ["click 100 300 Kim", "click 500 800 Send"],
+            ['type "Hi"', "key enter"],
+            ["key enter"],
+            ['done "Kim: Hi"'],
+        ],
+    )
+    monkeypatch.setattr(task.stop, "wait", lambda _: False)
+    task.history = [dict(request=prompt, reply=answer, awaiting_reply=True)]
+    state = providers.context("I'm signed in", task.history, [], task.settings)
+    assert "LinkedIn Messaging" in state and "Compose button" not in state
+    assert task.execute("I'm signed in") == "Kim: Hi"
+    assert ran == [Action("click", "Kim", 100, 300)]
+    assert "approve" not in notices
+
+
 def test_changed_target_discards_old_batch_and_replans_once(monkeypatch):
     plan = ["click 575 310 Continue", "key enter"]
     task, _, ran = simulate(monkeypatch, script=[plan, ["click 300 310 Continue", "done ok"]])
