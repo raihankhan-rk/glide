@@ -896,6 +896,8 @@ def test_help_defaults_to_drawing_even_for_text_only_responses(monkeypatch):
         "Which keyboard shortcut should I choose in this drop-down menu?",
         "Which hotkey should I pick from the available options?",
         "Which shortcut should I choose from the list and which key should I press?",
+        "Which control should I press in the search field?",
+        "Which key should I press in the search field and what should I click?",
     ],
 )
 def test_control_questions_retry_a_text_only_answer(monkeypatch, question):
@@ -922,6 +924,9 @@ def test_control_questions_retry_a_text_only_answer(monkeypatch, question):
         "Which key should I press to open the dropdown?",
         "Which shortcut should I choose for this menu?",
         "Which key should I press on my keyboard to open the list?",
+        "Which key should I press in the search field?",
+        "Which key should I tap in this field?",
+        "What shortcut can I press inside the dropdown?",
         "Which keybinding should I press?",
         "What combination should I press?",
         "What happens if I click Cancel?",

@@ -66,10 +66,12 @@ def needs_mark(prompt):
 
 
 def asks_for_control(question):
-    if question["selector"]:
-        return True
     target = question["target"].strip().lower()
     verb = question["verb"].lower()
+    # A field can be where a keystroke is sent. Only selection verbs make it
+    # evidence that a keyboard shortcut itself is a visible choice.
+    if question["selector"] and verb in ("choose", "select", "pick"):
+        return True
     if verb == "press":
         return bool(re.search(r"\b(?:button|control|icon|link|menu|tab|toggle|switch)$", target))
     # Match the keyboard term at the end, so "key combination setting" stays visual.
