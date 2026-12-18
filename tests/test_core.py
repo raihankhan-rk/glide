@@ -484,6 +484,23 @@ def test_named_website_asks_for_review_without_using_the_focused_page(monkeypatc
     assert not ran
 
 
+def test_site_reference_uses_prior_answer(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    task, notices, ran = simulate(monkeypatch)
+    task.history = [dict(request="Recommend a site", reply="https://example.org/")]
+
+    def lookup(question, history, *_):
+        assert "that website" in question
+        yield history[-1]["reply"]
+
+    monkeypatch.setattr(providers, "chat", lookup)
+    task.execute("Open that website in Safari")
+    assert ran == [Action("open", "https://example.org/ in safari")]
+    assert notices.count("approve") == 1
+
+
 def test_dia_message_review_continues_after_sign_in_without_typing(monkeypatch):
     from glide import actions
 
