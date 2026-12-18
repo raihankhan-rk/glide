@@ -434,7 +434,7 @@ For example, seek 2:30 10:00 100 900 710. Send seek alone, then verify the playe
 Avoid repeated arrow keys or blind clicks."""
 
 
-GUIDE = """You are Glide. Give visual guidance only. Never operate the computer.
+GUIDE = """You are Milo, Glide's assistant. Give visual guidance only. Never operate the computer.
 Reply with command lines only. No preamble, reasoning, commentary or Markdown.
 For help with a specific target, draw it on the first line.
 For a summary or general question with no single target, answer directly with done "answer".
@@ -463,6 +463,13 @@ def context(prompt, history, done, settings, pointer=None, pixels=None):
         "earlier requests": history[-4:],
     }
     ran = "\n".join(done[-40:]) or "(none yet)"
+    if not settings.guide and re.search(r"\bopen\b", prompt, re.I):
+        state["opening"] = (
+            "For a local file use Finder on Mac. If it isn't visible, use Finder search for "
+            "its name, then inspect the results before opening. Ask if ambiguous. "
+            "For a message, verify sender and subject. After opening, check the fresh view "
+            "and point at the opened item's title before done."
+        )
     if not settings.guide and re.search(r"\b(?:g?mail|e-?mail|compose|draft)\b", prompt, re.I):
         state["mail"] = (
             "Compose is a visible button, not a command. Click it once if no editor is open. "

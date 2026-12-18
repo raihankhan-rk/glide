@@ -70,7 +70,13 @@ FOLLOW_UP = re.compile(
 )
 OPEN_ITEM = re.compile(
     r"\bopen\b.*(?:\b(?:file|document|folder|spreadsheet|presentation|pdf|attachment|"
-    r"image|photo|report|resum[eé]|e-?mail|message)\b|\.\w{2,5}\b)",
+    r"image|photo|report|resum[eé]|e-?mail|message)\b|"
+    r"\.(?:txt|md|csv|docx?|pptx?|xlsx?|key|pages|numbers|jpe?g|png|heic|zip)\b)",
+    re.I,
+)
+SHOW_AND_OPEN = re.compile(
+    r"^(?:(?:can|could|would|will) you )?(?:please )?show me "
+    r"(?:and open .+|.+ (?:and|then|and then) open (?:it|that|the file))[.?!]*$",
     re.I,
 )
 MAIL_TARGET = re.compile(
@@ -389,14 +395,15 @@ class Run:
                 self.stop.wait(0.18)
             self.check()
             return "Walkthrough finished" if self.settings.guide else "Echo finished"
-        if GUIDANCE.match(prompt.strip()):
+        show_and_open = SHOW_AND_OPEN.fullmatch(prompt.strip())
+        if GUIDANCE.match(prompt.strip()) and not show_and_open:
             self.settings = replace(self.settings, guide=True)
         if not self.settings.guide and (draft := draft_launch(prompt)):
             return self.blank_draft(draft)
         location = guide_label(prompt.strip(), self.history) if self.settings.guide else ""
         hovered = HOVER.fullmatch(prompt.strip())
         visual = self.settings.guide and needs_mark(prompt)
-        mark_after_open = not self.settings.guide and OPEN_ITEM.search(prompt)
+        mark_after_open = not self.settings.guide and (show_and_open or OPEN_ITEM.search(prompt))
         command = prompt.lower().rstrip(".!")
         drawing = command.strip().rstrip("?")
         if not self.history and re.fullmatch(
@@ -527,6 +534,8 @@ class Run:
                             "view. Mark its title or contents, or ask if it isn't visible.)"
                         )
                         self.signal("status", "Locating")
+                        if batch:
+                            self.stop.wait(0.25)
                         break
                     if self.settings.guide and action.kind == "done" and not last_mark:
                         if pointer and hovered:
@@ -579,7 +588,7 @@ class Run:
             if not batch:
                 strikes += 1
                 if strikes > 1:
-                    if self.count and invalid and strikes == 2:
+                    if self.count and invalid and strikes == 2 and not self.settings.guide:
                         done.append(
                             "(Recovery: choose one visible control using click X Y name, "
                             'or ask "question". Never repeat earlier input.)'

@@ -58,7 +58,8 @@ are there too. Closing the window leaves Glide running.
    say “Open Safari” when the strip shows **Listening**. Press the same shortcut again or
    click the square to stop. If **Check mic** appears, check the input source and mute
    under **System Settings → Sound → Input** and the Microphone privacy permission.
-   With **Hey Glide** enabled, stopping returns to local wake detection.
+   With **Hey Milo** enabled, stopping returns to local wake detection.
+   Say “Milo” or “Hey Milo” followed by a command. “Hey Glide” also works.
    For conversation, enable **Voice → Use Gemini Live when I talk**.
 
 If the hotkey does nothing, click the waveform, check **Home → Shortcuts** and relaunch the
@@ -150,7 +151,7 @@ appears at a time; those are comparable to `reflex`, not to `burst`.
 
 ### Ask about the pointer
 
-Hold your pointer over an item on the main display, press **Control + Option + Space**
+Hold your pointer over an item, press **Control + Option + Space**
 and ask “What does this do?” or “What should I do here?” Keep pointing until Glide
 starts looking. With the typing shortcut, press Return to submit while pointing.
 Glide marks the pointer in a copy of the screenshot for the selected vision model.
@@ -161,7 +162,13 @@ Try “Where is the Apply button?” followed by “Can you mark?” or “Where
 Glide looks for the target again on the current screen. On Mac it can find a unique
 label with Apple Vision. The glider flies from the top strip to the target, draws
 the mark and hovers. If the target is unclear, Glide can ask you to identify it.
-The strip follows app switches on the main display and shows listening and task status.
+On Mac, the interactive strip follows the pointer's display and stays there during a task.
+Other displays get a compact status copy. Call Glide, Gemini Live and coding agents use
+the main display. A small folded wing and ripple show where desktop actions land.
+
+Try “Show me the Figma email” with your inbox visible. Glide looks for a unique sender
+label locally on Mac. If you ask to open a document, the desktop model can operate Finder,
+then switch to guidance to mark the opened item on a fresh view.
 
 Glide treats common English help questions as guide requests. Turn on **Control → Guide me**
 to prevent clicks and typing for every request. Marks last 12 seconds. On macOS,
@@ -199,6 +206,11 @@ Safari and find a cooking video on YouTube”, goes to the desktop model.
 For a named browser profile, Glide asks the model to check the active profile
 before navigating in that window.
 
+“Open Dia browser, open Gmail in it and compose an email” opens Gmail's compose link
+in Dia. Glide checks for the English draft fields with Apple Vision and points to Subject.
+Give the recipient and message as a follow-up. For longer requests the planner uses the
+current view and completed commands to recover from malformed replies.
+
 For a named video section, Glide asks the model to look for a chapter or transcript
 timestamp. For a known time, try “Skip to 2:30 in this video.” When the model can
 see the duration and progress bar, Glide calculates the click position and asks
@@ -207,7 +219,7 @@ the model to verify playback on the next screen.
 ### Live voice
 
 In Settings > Voice, paste a [Gemini API key](https://aistudio.google.com/apikey) and turn on
-"Use Gemini Live when I talk". Tapping the right Option key (or saying "Hey Glide") then opens
+"Use Gemini Live when I talk". Tapping the right Option key (or saying "Hey Milo") then opens
 one connection to Google's [Live API](https://ai.google.dev/gemini-api/docs/live-api) that stays
 open while you talk:
 
@@ -313,7 +325,7 @@ A model can still click the wrong thing. Watch it, especially before anything is
 | MCP server | Run on Linux with a scripted client: 8 clicks plus the follow-up screenshot in 225 ms. Not run with a real coding agent or on macOS. |
 | Windows | Written, not run |
 | Wake phrase | Works on synthetic voices in testing; not tried with a live microphone |
-| Skydive's separate cursor | Not implemented. Glide moves your pointer. |
+| Action cursor | A click-through wing animates over the action. Desktop input still uses the system pointer. Guide marks leave your pointer free. |
 
 ## Develop
 

@@ -1159,6 +1159,36 @@ def test_local_sender_and_post_open_mark(monkeypatch):
     assert task.settings.guide
 
 
+@pytest.mark.parametrize("guide", [True, False])
+def test_explicit_show_and_open_respects_guide_mode(monkeypatch, guide):
+    task, notices, actions = simulate(
+        monkeypatch,
+        guide=guide,
+        script=[
+            ["double 370 460 Invoice.pdf", 'done "Opened"'],
+            ["point 800 92 Invoice.pdf", 'done "Here it is."'],
+        ],
+    )
+    task.execute("Show me the invoice PDF and open it.")
+    assert [a.kind for a in actions] == ([] if guide else ["double_click"])
+    assert "mark" in notices
+
+
+def test_secondary_display_selection_is_shared_by_capture_and_mouse(monkeypatch):
+    monitor = {"left": -1440, "top": 20, "width": 1440, "height": 900}
+    primary = {"left": 0, "top": 0, "width": 1600, "height": 1000}
+    source = SimpleNamespace(monitors=[{}, primary, monitor])
+    monkeypatch.setattr(desktop._local, "source", source, raising=False)
+    monkeypatch.setattr(desktop._local, "monitor", primary, raising=False)
+    desktop.select_display(-1440, 20, 1440, 900)
+    device = desktop.Desktop.__new__(desktop.Desktop)
+    device.mouse = SimpleNamespace(position=(-1440, 20))
+    assert desktop.screen()[1] == monitor
+    assert device.here("point") == Action("point", "", 0, 0)
+    with pytest.raises(Problem, match="layout changed"):
+        desktop.select_display(1920, 0, 1200, 800)
+
+
 def test_action_cursor_lands_then_disappears():
     from PySide6.QtWidgets import QApplication
     from PySide6.QtCore import QPoint, Qt
