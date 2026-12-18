@@ -64,13 +64,15 @@ def needs_mark(prompt):
 
 
 def asks_for_control(question):
-    # In "hotkey setting" the target is the setting. In "keyboard shortcut" it is the shortcut.
-    target = question["target"].strip().lower().split(" ")[-1]
+    target = question["target"].strip().lower()
     verb = question["verb"].lower()
     if verb == "press":
-        return target in ("button", "control", "icon", "link", "menu", "tab", "toggle", "switch")
-    return verb == "click" or not re.fullmatch(
-        r"(?:hot)?keys?|keybindings?|keyboard|shortcuts?", target
+        return bool(re.search(r"\b(?:button|control|icon|link|menu|tab|toggle|switch)$", target))
+    # Match the keyboard term at the end, so "key combination setting" stays visual.
+    return verb == "click" or not re.search(
+        r"\b(?:(?:hot)?keys?|keybindings?|keyboard|shortcuts?|"
+        r"(?:keyboard|key|hotkey|shortcut)[ -](?:combination|combo|sequence|chord)s?)$",
+        target,
     )
 
 
