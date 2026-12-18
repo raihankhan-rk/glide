@@ -52,6 +52,13 @@ CONTROL_QUESTION = re.compile(
     r"(?:drop[ -]?down|menu|list|picker|selector|combo[ -]?box|options|choices|field)\b)?",
     re.I,
 )
+MODIFIER = r"(?:ctrl|control|cmd|command|shift|alt|option|opt|fn|function|meta|win|windows|super)"
+KEY_COMBINATION = r"(?:combination|combo|sequence|chord)s?"
+SHORTCUT_TARGET = re.compile(
+    rf"\b(?:hotkeys?|keybindings?|shortcuts?|"
+    rf"(?:keyboard|key|hotkey|shortcut|modifier|{MODIFIER})[ -]{KEY_COMBINATION}|"
+    rf"{MODIFIER}(?:\+\w+)+(?:[ -]{KEY_COMBINATION})?)$"
+)
 FOLLOW_UP = re.compile(
     r"(?:(?:can|could|would) you )?(?:please )?"
     r"(?:(?:mark|circle|show me|point to)(?: it| that)?|where(?: is|['’]s) (?:it|that))",
@@ -73,13 +80,7 @@ def asks_for_control(question):
     # on a shortcut selects the item, while pressing a shortcut invokes it.
     choices = bool(selector) and not selector.endswith("field")
     # Match the keyboard term at the end, so "key combination setting" stays visual.
-    shortcut = re.search(
-        r"\b(?:hotkeys?|keybindings?|shortcuts?|"
-        r"(?:keyboard|key|hotkey|shortcut|modifier|ctrl|control|cmd|command|shift|"
-        r"alt|option|opt|fn|function|meta|win|windows|super)[ -]"
-        r"(?:combination|combo|sequence|chord)s?)$",
-        target,
-    )
+    shortcut = SHORTCUT_TARGET.search(target)
     if verb in ("press", "tap"):
         # A bare "combo" can imply a shortcut, but "meal combo" cannot.
         shortcut = shortcut or re.fullmatch(r"(?:combination|combo|chord)s?", target)
@@ -90,7 +91,7 @@ def asks_for_control(question):
         control = r"\b(?:button|control|icon|link|menu|tab|toggle|switch|option|item)$"
         return choices or bool(re.search(control, target))
     if verb == "tap":
-        return not key and (not shortcut or choices)
+        return choices if shortcut else not key
     return verb == "click" or not (key or shortcut) or bool(selector)
 
 
