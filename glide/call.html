@@ -3,173 +3,319 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#faf9fd">
+<meta name="theme-color" content="#f8f3fe">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Glide">
-<title>Glide</title>
+<title>Call Glide</title>
 <style>
 * {box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body {height:100%;margin:0}
-html {background:#faf9fd}
+html,body {margin:0;height:100%}
+html {
+  color:#30283f;background:#f8f3fe;
+  font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+}
 body {
-  color:#292639;
-  background:radial-gradient(ellipse 55% 35% at 90% 0%,#fff2e7,transparent),
-             linear-gradient(#eeeafb,#faf9fd 45%);
-  font:16px/1.46 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-  height:100dvh;max-width:760px;margin:auto;display:flex;flex-direction:column;
+  max-width:760px;margin:auto;display:flex;flex-direction:column;height:100dvh;
   padding:env(safe-area-inset-top) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left))
 }
-header,.row,footer,#link,.section {display:flex;align-items:center;gap:10px}
-header {padding:19px 2px}
-.orb {
-  width:34px;height:34px;border-radius:50%;flex:none;
-  background:
-    radial-gradient(ellipse 100% 72% at 101% 122%,#493982 99%,transparent 100%),
-    radial-gradient(ellipse 87% 62% at 0 109%,#7961bd 99%,transparent 100%),
-    radial-gradient(circle at 68% 41%,#fffae8 10%,transparent 11%),
-    radial-gradient(circle at 68% 56%,#fff2cc,#ffc9af 23%,#d1adf0 44%,#8270d6 74%);
-  box-shadow:0 3px 9px #49398220;transition:transform .16s ease
+#sky {
+  position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(ellipse 85% 42% at 4% 6%,#ffe0c9,transparent),
+    radial-gradient(ellipse 92% 57% at 100% 22%,#d9d1ff,transparent),
+    linear-gradient(#f9f6ff 14%,#faf8ff 54%,#ffe5d3);
 }
-.busy .orb {transform:scale(.66)}
-h1 {font-size:23px;letter-spacing:-.7px;margin:0;flex:1}
-#link {font-size:13px;color:#676279;gap:7px}
-#link i {width:8px;height:8px;border-radius:50%;background:#bc5b09}
-.on #link i {background:#16805c;box-shadow:0 0 0 4px #e0f1ec}
-main {flex:1;overflow:auto;min-height:0;padding:0 1px 18px}
-.section {justify-content:space-between;font-weight:600;font-size:14px;margin-bottom:10px}
-#view,.card,footer {border:1px solid #e9e6ed;background:white;box-shadow:0 4px 16px #33234b0c}
+#sky svg {position:absolute;bottom:0;width:100%;height:52%;opacity:.58}
+header,.row,footer,#link,.section,#voice,.controls {display:flex;align-items:center;gap:10px}
+header {padding:16px 0 12px;gap:7px}
+.milo {width:57px;height:38px;filter:drop-shadow(0 4px 4px #b6674e26);overflow:visible}
+h1 {font-size:23px;letter-spacing:-.8px;margin:0;flex:1}
+#link {font-size:13px;color:#534962;gap:7px}
+#link i {width:8px;height:8px;border-radius:50%;background:#b45213}
+.on #link i {background:#16805c;box-shadow:0 0 0 4px #dff8ed}
+main {flex:1;overflow:auto;min-height:0;padding:0 1px 16px}
+.section {justify-content:space-between;font-size:14px;font-weight:600;min-height:44px}
+#view,.card,footer {border:1px solid #ffffffdc;background:#ffffffd9;box-shadow:0 5px 20px #4934720c}
 #view {
   display:grid;place-items:center;overflow:hidden;position:relative;
-  background:
-    radial-gradient(circle at 75% 72%,#fff1db,transparent 35%),
-    linear-gradient(140deg,#fff,#f6f2ff);
-  border-radius:18px;color:#676279;font-size:14px;aspect-ratio:16/10;width:100%
+  border-radius:20px;color:#62566e;font-size:14px;aspect-ratio:16/10;width:100%
 }
 #view:has(img:not([hidden])) {aspect-ratio:auto}
 #screen {display:block;width:100%;height:auto}
 #view.zoom {display:block;overflow:auto;max-height:54dvh}
 #view.zoom img {width:230%;max-width:none}
-#zoom {height:36px;background:transparent;color:#654dae;font-size:14px;padding:0 8px}
-#status,#feedback {font-size:14px;color:#676279;overflow-wrap:anywhere;padding:12px 4px 0}
-#status:empty,#feedback:empty {display:none}
-#feedback {color:#ae2828;padding-bottom:8px}
-.card {border-radius:18px;padding:16px 18px;margin-top:14px;overflow-wrap:anywhere}
-#caption {display:block;color:#654dae;font-size:14px;margin-bottom:5px}
-.card.review {border-color:#f3dcc9;background:linear-gradient(120deg,#fff8f1,white 70%)}
+#zoom {background:transparent;color:#58418f;font-size:14px;padding:0 6px}
+#status,#feedback,#hint {font-size:14px;color:#584d69;overflow-wrap:anywhere;padding:10px 4px 0}
+#status:empty,#feedback:empty,#hint:empty {display:none}
+#feedback {color:#922238}
+#hint {text-align:center;font-size:13px;padding:4px 0}
+#transcript {margin:14px 0 0 auto;background:#6b519f;color:white;border-radius:19px 19px 5px 19px;
+  padding:10px 14px;max-width:90%;width:fit-content;overflow-wrap:anywhere}
+.card {border-radius:6px 20px 20px;padding:15px 17px;margin-top:12px;overflow-wrap:anywhere}
+#caption {display:block;color:#634797;font-size:14px;margin-bottom:5px}
+.card.review {border-color:#e8c1a9;background:#fff9f1}
 .review #caption {color:#914617}
-#reply {white-space:pre-wrap}
+#reply {white-space:pre-wrap;user-select:text}
 .card small {display:block;color:#676279;font-size:13px;margin-top:6px}
 .card.error,.error #caption {color:#ae2828}
-.row {margin-top:18px}
+.row {margin-top:15px}
 button {
-  font:inherit;border:0;border-radius:14px;height:46px;padding:0 18px;font-weight:600;
+  font:inherit;border:0;border-radius:16px;min-height:44px;padding:0 16px;font-weight:600;
   color:#413c52;background:#efecf5;cursor:pointer;touch-action:manipulation
 }
-button.primary,#send {background:#654dae;color:white}
+button.primary,#send {background:#614399;color:white}
 button.primary {flex:1}
 #no {background:white;border:1px solid #e4dce8}
-#mic {color:#654dae}
-button:active {filter:brightness(.9)}
+button:active {filter:brightness(.92)}
 button:focus-visible {outline:3px solid #9276d1;outline-offset:2px}
-footer {padding:6px;gap:6px;border-radius:32px;margin:8px 0 calc(14px + env(safe-area-inset-bottom))}
-footer:focus-within {border-color:#654dae}
+button:disabled {opacity:.5;cursor:default}
+footer {padding:5px;gap:5px;border-radius:32px;margin:8px 0 calc(12px + env(safe-area-inset-bottom))}
+footer:focus-within {border-color:#7658a7}
 #text {flex:1;min-width:0;height:46px;border:0;padding:0 0 0 12px;font:inherit;color:inherit;background:transparent;outline:0}
-.icon {width:46px;padding:0;border-radius:50%;flex:none;display:grid;place-items:center}
-.icon svg {width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#halt,#mic.live {background:#fde8e8;color:#b52a32}
+.icon {width:44px;padding:0;border-radius:50%;flex:none;display:grid;place-items:center}
+button svg {width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#halt,#leave {background:#ffede9;color:#a62e39}
+.controls {justify-content:center;gap:12px;padding:10px 0 0}
+#voice {color:white;background:#352944;padding:0 22px;min-height:52px;border-radius:30px;box-shadow:0 5px 15px #46325e22}
+#voice.live {background:#643f9c}
+#speaker {color:#514169;background:#ffffffbd}
+#speaker[aria-pressed=true] {background:#463365;color:white}
+#meter {display:flex;align-items:center;gap:3px;height:24px}
+#meter i {width:3px;border-radius:4px;height:var(--bar,6px);background:#ffd3ab;transition:height .08s}
+#meter i:nth-child(odd) {height:calc(var(--bar,6px)*.55)}
 [hidden] {display:none!important}
-#gate {margin:auto;color:#676279;max-width:380px;text-align:center;padding:28px 16px}
-#gate .orb {width:68px;height:68px;margin:0 auto 24px}
-#gate b {display:block;color:#292639;font-size:24px;letter-spacing:-.6px;margin-bottom:8px}
-@media (max-height:520px) {
-  header {padding:6px 0}
-  .section {margin:0}
+#gate {margin:auto;color:#615670;max-width:390px;text-align:center;padding:28px 14px}
+#gate .milo {width:122px;height:86px;margin:0 auto 12px}
+#gate b {display:block;color:#30283f;font-size:24px;letter-spacing:-.6px;margin-bottom:8px}
+@media (max-height:540px) {
+  header {padding:2px 0}
+  .section {min-height:30px}
+  .controls {padding:0}
+  #voice {min-height:44px}
   footer {margin:4px 0 calc(4px + env(safe-area-inset-bottom))}
   #view {max-height:42dvh}
   #view:not(.zoom) img {height:100%;object-fit:contain;min-height:0}
+  #hint {display:none}
 }
-@media (prefers-reduced-motion:reduce) {.orb {transition:none}}
+@media (prefers-reduced-motion:no-preference) {
+  .busy .milo {animation:float 1.9s ease-in-out infinite}
+  @keyframes float {50% {transform:translateY(-3px) rotate(6deg)}}
+}
 </style>
 </head>
 <body>
+<div id="sky" aria-hidden="true">
+  <svg viewBox="0 0 400 450" preserveAspectRatio="none">
+    <path fill="#fff" d="M0 172Q56 115 120 191T278 156Q329 92 400 130V450H0Z"/>
+    <path fill="#e5dafa" d="M0 297Q123 317 236 239T400 178V450H0Z"/>
+    <path fill="#ffdcc9" d="M0 216C155 210 185 360 400 302V450H0Z"/>
+    <path fill="#fff6ee" d="M0 376Q123 395 261 335T400 322V450H0Z"/>
+  </svg>
+</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="wing" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff8e7"/><stop offset="1" stop-color="#ffb690"/>
+    </linearGradient>
+    <symbol id="milo" viewBox="0 0 120 72">
+      <g transform="rotate(-6 60 36)">
+        <path fill="#ad89db" d="M5 19H115Q87 46 87 61Q60 41 33 61Q33 46 5 19"/>
+        <path fill="url(#wing)" stroke="#fff" d="M60 8C38 8 34 22 7 14Q-2 11 4 22C21 47 36 64 60 64S99 47 116 22Q122 11 113 14C86 22 82 8 60 8"/>
+        <ellipse fill="#ff9983" cx="38" cy="43" rx="6" ry="3"/>
+        <ellipse fill="#ff9983" cx="82" cy="43" rx="6" ry="3"/>
+        <path stroke="#352435" stroke-width="9" stroke-linecap="round" d="M46 31v8M74 31v8"/>
+        <path fill="none" stroke="#352435" stroke-width="3.5" stroke-linecap="round" d="M55 42Q60 49 65 42"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
 <section id="gate">
-  <div class="orb"></div><b id="gatetitle">Connecting…</b><span id="gatetext"></span>
+  <svg class="milo" aria-hidden="true"><use href="#milo"/></svg>
+  <b id="gatetitle">Connecting…</b><span id="gatetext"></span>
 </section>
-<header hidden><div class="orb"></div><h1>Glide</h1><span id="link"><i></i><span id="linktext">Connecting</span></span></header>
+<header hidden>
+  <svg class="milo" aria-hidden="true"><use href="#milo"/></svg>
+  <h1>Glide</h1>
+  <span id="link"><i></i><span id="linktext">Connecting</span></span>
+  <button id="leave" class="icon" aria-label="Disconnect phone" title="Disconnect phone"><svg viewBox="0 0 24 24"><path d="M2 14Q12 5 22 14L19 18L15 16V13Q12 12 9 13V16L5 18Z"/></svg></button>
+</header>
 <main hidden>
   <div class="section">Your computer<button id="zoom" aria-controls="view" aria-pressed="false" hidden>Zoom in</button></div>
   <div id="view"><span id="empty">Waiting for the screen…</span><img id="screen" alt="Your computer's screen" hidden></div>
+  <div id="transcript" hidden></div>
   <div id="status" role="status"></div>
   <div id="bubble" class="card" hidden aria-live="polite"><b id="caption"></b><span id="reply"></span><small id="meta"></small>
     <div class="row" id="choice" hidden><button id="no">Stop</button><button id="yes" class="primary">Approve</button></div>
   </div>
 </main>
 <div id="feedback" role="alert"></div>
+<div id="hint"></div>
+<div class="controls" hidden>
+  <button id="voice" aria-pressed="false">
+    <svg id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+    <span id="meter" hidden><i></i><i></i><i></i><i></i><i></i></span>
+    <span id="voiceLabel">Talk to Milo</span>
+  </button>
+  <button id="speaker" class="icon" aria-label="Read replies aloud" title="Read replies aloud" aria-pressed="false" hidden>
+    <svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3ZM16 8q4 4 0 8M19 5q7 7 0 14"/></svg>
+  </button>
+</div>
 <footer hidden>
   <input id="text" placeholder="Ask Milo…" aria-label="Ask Milo" enterkeyhint="send" autocomplete="off" maxlength="1800">
-  <button id="mic" class="icon" aria-label="Talk" hidden><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
   <button id="send" class="icon" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
   <button id="halt" class="icon" aria-label="Stop" hidden><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
 </footer>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-let key = null;
-try { key = localStorage.getItem("glide-key"); } catch (e) {}
+const tunnel = "__TUNNEL__" === "true";
 const sleep = ms => new Promise(done => setTimeout(done, ms));
+const encoder = new TextEncoder(), decoder = new TextDecoder();
+const controls = document.querySelector(".controls");
+let key, sequence = 0, step = 0, lastFrame, mic, lastReply, speaking, allowVoice = false;
+let ending;
 
 function gate(title, text) {
+  key = null;
+  stopMic(false);
+  silence();
+  try { sessionStorage.removeItem("glide-call"); } catch {}
   $("gatetitle").textContent = title;
   $("gatetext").textContent = text;
   $("gate").hidden = false;
-  for (const part of document.querySelectorAll("header,main,footer")) part.hidden = true;
+  $("hint").textContent = $("feedback").textContent = "";
+  $("screen").removeAttribute("src");
+  if (lastFrame) URL.revokeObjectURL(lastFrame);
+  for (const part of document.querySelectorAll("header,main,footer,.controls")) part.hidden = true;
 }
 
-async function call(path, options = {}) {
-  const response = await fetch(path, {...options, cache: "no-store",
-    headers: {...(options.headers || {}), Authorization: "Bearer " + key}});
-  if (response.status === 401) {
-    key = null;
-    if (mic) talk();
-    try { localStorage.removeItem("glide-key"); } catch (e) {}
-    gate("This phone is not paired", "Open Call in Glide on your computer, turn calls on and scan the code with your camera.");
-    throw new Error("unpaired");
+function join(first, second) {
+  const bytes = new Uint8Array(first.byteLength + second.byteLength);
+  bytes.set(first);
+  bytes.set(new Uint8Array(second), first.byteLength);
+  return bytes;
+}
+
+function importKey(secret) {
+  return crypto.subtle.importKey("raw", encoder.encode(secret), "AES-GCM", false, ["encrypt","decrypt"]);
+}
+
+async function seal(cipher, data, context) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({name:"AES-GCM", iv, additionalData:encoder.encode(context)}, cipher, data);
+  return join(iv, encrypted);
+}
+
+async function openReply(cipher, response, label, request) {
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const additionalData = join(encoder.encode(label), request.slice(0,12));
+  const plain = await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.slice(0,12),additionalData}, cipher, bytes.slice(12));
+  return new Uint8Array(plain);
+}
+
+async function request(path, options, timeout = 30000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetch(path, {...options, signal:controller.signal, cache:"no-store", redirect:"error", credentials:"omit"});
+    if (!response.ok || response.status === 204) return response;
+    // Keep the deadline in force until the entire frame or acknowledgement arrives.
+    return new Response(await response.arrayBuffer(), {headers:response.headers, status:response.status});
+  } finally { clearTimeout(timer); }
+}
+
+async function pair(code) {
+  const invitation = tunnel ? await importKey(code) : null;
+  const body = tunnel ? await seal(invitation, encoder.encode("Glide"), "pair") : JSON.stringify({code});
+  const response = await request("/pair", {method:"POST", body}, 12000);
+  if (!response.ok) return null;
+  return tunnel ? decoder.decode(await openReply(invitation, response, "paired", body)) : (await response.json()).key;
+}
+
+async function call(path, payload) {
+  const session = key;
+  if (!session) throw new Error("Disconnected");
+  let options;
+  if (tunnel) {
+    const counter = String(++sequence);
+    try { sessionStorage.setItem("glide-sequence", counter); } catch {}
+    const data = payload instanceof ArrayBuffer ? payload : encoder.encode(payload || "");
+    const body = await seal(session, data, counter + " " + path);
+    options = {method:"POST", headers:{"X-Sequence":counter}, body};
+  } else {
+    options = {method:payload === undefined ? "GET" : "POST", body:payload, headers:{Authorization:"Bearer " + session}};
   }
-  return response;
+  const response = await request(path, options, payload === undefined ? 30000 : 10000);
+  if (!key) throw new Error("Disconnected");
+  if (response.status === 401) {
+    gate("Call ended", "Open Call on your computer and scan a fresh code to reconnect.");
+    throw new Error("Unpaired");
+  }
+  if (!response.ok) throw new Error("Connection failed");
+  if (!tunnel) return response;
+  const result = await openReply(session, response, "reply", options.body);
+  const split = result.indexOf(10);
+  const [status, shot] = decoder.decode(result.slice(0,split)).split(" ");
+  return new Response(status === "204" ? null : result.slice(split+1), {
+    status:Number(status), headers:{"X-Shot":shot,"Content-Type":shot === "0" ? "application/json" : "image/jpeg"}
+  });
 }
 
-let step = 0;
 function show(state) {
   step = state.step;
   document.body.classList.toggle("busy", state.busy);
-  $("status").textContent = state.heard || state.status || "";
+  $("status").textContent = state.status || "";
+  $("transcript").textContent = state.heard || state.transcript || "";
+  $("transcript").hidden = !$("transcript").textContent;
   $("bubble").hidden = !state.text;
   $("bubble").classList.toggle("error", !!state.error);
   $("bubble").classList.toggle("review", !!state.approve);
   $("caption").textContent = state.error ? "Needs attention" :
-    state.approve === "Approve" ? "Review this step" : state.approve ? "Walkthrough" : "Glide";
+    state.approve === "Approve" ? "Review this step" : state.approve ? "Walkthrough" : "Milo";
   $("reply").textContent = state.text || "";
   $("meta").textContent = state.approve ? "" : state.meta || "";
   $("choice").hidden = !state.approve;
   $("yes").textContent = state.approve || "Approve";
   $("send").hidden = state.busy;
   $("halt").hidden = !state.busy || !!state.approve;
-  if (state.approve) $("choice").scrollIntoView({block:"nearest"});
-  $("mic").hidden = !(state.voice && window.isSecureContext && navigator.mediaDevices);
+  $("text").disabled = !!state.approve;
+  if (state.approve) {
+    pause();
+    $("choice").scrollIntoView({block:"nearest"});
+  }
+  allowVoice = tunnel && state.voice && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia;
+  controls.hidden = !allowVoice || !!state.approve;
+  if (!allowVoice) stopMic(false);
+  $("hint").textContent = !tunnel ? "For voice, choose From anywhere in Glide Home → Call." :
+    !state.voice ? "Download the English voice pack in Glide Home → Voice to talk." :
+    !allowVoice ? "Open this link in Safari or Chrome for microphone access." :
+    state.approve ? "Voice paused for review." : "";
+  if (state.busy) silence();
+  if (state.reply_id && state.reply_id !== lastReply && !state.busy && !state.approve) {
+    if (lastReply !== undefined) readReply(state.text);
+    lastReply = state.reply_id;
+  }
+  if (lastReply === undefined) lastReply = 0;
 }
 
 async function states() {
   let version = 0;
+  let lastSeen = Date.now();
   while (key) {
+    if (document.hidden) { await sleep(400); continue; }
     try {
-      const response = await call("/state?v=" + version);
-      const state = await response.json();
+      const state = await (await call("/state?v=" + version)).json();
+      if (!key) return;
+      lastSeen = Date.now();
       version = state.v;
       document.body.classList.add("on");
-      $("linktext").textContent = "Connected";
+      $("linktext").textContent = tunnel ? "Encrypted" : "Local · HTTP";
       show(state);
-    } catch (e) {
+    } catch {
       if (!key) return;
+      pause();
+      if (Date.now() - lastSeen > 90000) {
+        return gate("Call interrupted", "Scan the current code in Glide Home → Call to reconnect.");
+      }
       document.body.classList.remove("on");
       $("linktext").textContent = "Reconnecting";
       await sleep(1500);
@@ -178,31 +324,31 @@ async function states() {
 }
 
 async function frames() {
-  let shot = 0, last = null;
+  let shot = 0;
   while (key) {
-    if (document.hidden) { await sleep(500); continue; }
+    if (document.hidden) { await sleep(400); continue; }
     try {
       const response = await call("/frame?v=" + shot);
       if (response.status === 200) {
-        shot = +response.headers.get("X-Shot") || shot + 1;
-        const next = URL.createObjectURL(await response.blob());
-        $("screen").src = next;
-        $("screen").hidden = false;
-        $("zoom").hidden = false;
+        const frame = await response.blob();
+        if (!key) return;
+        shot = Number(response.headers.get("X-Shot"));
+        if (lastFrame) URL.revokeObjectURL(lastFrame);
+        lastFrame = URL.createObjectURL(frame);
+        $("screen").src = lastFrame;
+        $("screen").hidden = $("zoom").hidden = false;
         $("empty").hidden = true;
-        if (last) URL.revokeObjectURL(last);
-        last = next;
       }
-    } catch (e) {
+    } catch {
       if (!key) return;
-      await sleep(1500);
+      await sleep(1200);
     }
   }
 }
 
-async function post(path, body) {
+async function post(path, body = "") {
   try {
-    const response = await call(path, {method:"POST", body});
+    const response = await call(path, body);
     if (!response.ok) throw new Error();
     $("feedback").textContent = "";
     return true;
@@ -214,60 +360,175 @@ async function post(path, body) {
 
 async function ask() {
   const text = $("text").value.trim();
-  if (!text) return;
+  if (!text || $("text").disabled) return;
+  silence();
   $("text").value = "";
   if (!await post("/ask", JSON.stringify({text})) && !$("text").value) $("text").value = text;
 }
 $("send").onclick = ask;
 $("text").onkeydown = event => { if (event.key === "Enter" && !event.isComposing) ask(); };
-$("halt").onclick = $("no").onclick = () => post("/stop");
-// The step number stops a late tap from approving a step that was never shown here.
-$("yes").onclick = () => post("/approve", JSON.stringify({step}));
+$("halt").onclick = $("no").onclick = () => {
+  pause();
+  post("/stop");
+};
+$("yes").onclick = async () => {
+  $("yes").disabled = true;
+  await post("/approve", JSON.stringify({step}));
+  $("yes").disabled = false;
+};
+$("leave").onclick = async () => {
+  pause();
+  const sent = await post("/leave");
+  gate("Disconnected", sent ? "Scan a new code on your computer to call again." :
+    "Use Forget in Glide Home → Call to end this session on your computer.");
+};
 
-// Speech is sent as plain audio and recognised on the computer, not by the phone's vendor.
-let mic = null;
-async function talk() {
-  if (mic) {
-    const {stream, audio, node, flush} = mic;
-    mic = null;
-    $("mic").classList.remove("live");
-    $("mic").setAttribute("aria-label","Talk");
-    node.disconnect();
-    stream.getTracks().forEach(track => track.stop());
-    flush(true);
-    audio.close();
-    return;
-  }
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}}); }
-  catch (e) { $("status").textContent = "Allow the microphone to talk."; return; }
-  const audio = new (window.AudioContext || window.webkitAudioContext)();
-  const node = audio.createScriptProcessor(4096, 1, 1);
-  let chunks = [], queue = Promise.resolve();
-  const flush = end => {
-    const size = chunks.reduce((n, c) => n + c.length, 0);
-    if (!end && size < audio.sampleRate / 4) return;
-    const all = new Int16Array(size);
-    let at = 0;
-    for (const chunk of chunks) { all.set(chunk, at); at += chunk.length; }
-    chunks = [];
-    // One request at a time keeps the audio in order.
-    queue = queue.then(() => post("/audio?rate=" + Math.round(audio.sampleRate) + (end ? "&end=1" : ""), all.buffer));
-  };
-  node.onaudioprocess = event => {
-    const input = event.inputBuffer.getChannelData(0), out = new Int16Array(input.length);
-    for (let i = 0; i < input.length; i++) out[i] = Math.max(-1, Math.min(1, input[i])) * 32767;
-    chunks.push(out);
-    flush(false);
-  };
-  audio.createMediaStreamSource(stream).connect(node);
-  node.connect(audio.destination);
-  mic = {stream, audio, node, flush};
-  $("mic").classList.add("live");
-  $("mic").setAttribute("aria-label","Stop listening");
+function silence() {
+  if (!speaking) return;
+  speaking = null;
+  speechSynthesis.cancel();
 }
-$("mic").onclick = talk;
-// Tap the screen to read it at a larger size; drag to move around.
+
+function localVoice() {
+  return window.speechSynthesis?.getVoices().find(v => v.localService && v.lang.startsWith("en"));
+}
+function updateSpeaker() { $("speaker").hidden = !localVoice(); }
+window.speechSynthesis?.addEventListener("voiceschanged", updateSpeaker);
+updateSpeaker();
+$("speaker").onclick = () => {
+  const enabled = $("speaker").getAttribute("aria-pressed") !== "true";
+  $("speaker").setAttribute("aria-pressed", String(enabled));
+  if (enabled) readReply("Voice replies on.");
+  else silence();
+};
+
+function readReply(text) {
+  const voice = localVoice();
+  if (!text || !voice || document.hidden || $("speaker").getAttribute("aria-pressed") !== "true") return;
+  silence();
+  const line = new SpeechSynthesisUtterance(text);
+  line.voice = voice;
+  line.onend = line.onerror = () => { if (speaking === line) speaking = null; };
+  speaking = line;
+  speechSynthesis.speak(line);
+}
+
+// Keep one upload in flight. Coalesce the next packets during slow round trips
+// rather than queueing an unbounded number of old commands.
+async function flush(session) {
+  if (session.sending || session.discard) return;
+  session.sending = true;
+  try {
+    while (session.chunks.length || session.ending) {
+      if (session.discard) return;
+      const end = session.ending;
+      const buffer = new Int16Array(session.size);
+      let offset = 0;
+      for (const chunk of session.chunks) { buffer.set(chunk, offset); offset += chunk.length; }
+      session.chunks = [];
+      session.size = 0;
+      const response = await call(session.path + (end ? "&end=1" : ""), buffer.buffer);
+      if (!response.ok) throw new Error();
+      if (end) return;
+    }
+  } catch {
+    if (session === mic) stopMic(false);
+    if (key && !mic) $("feedback").textContent = "Voice stopped. Check your connection and the voice pack, then tap to retry.";
+  } finally {
+    session.sending = false;
+    if (ending === session) {
+      ending = null;
+      $("voice").disabled = false;
+    }
+  }
+}
+
+function stopMic(finish) {
+  if (!mic) return;
+  const session = mic;
+  mic = null;
+  session.stream?.getTracks().forEach(track => track.stop());
+  session.node?.disconnect();
+  session.audio?.close();
+  if (finish && session.node) {
+    ending = session;
+    $("voice").disabled = true;
+    session.ending = true;
+    flush(session);
+  } else {
+    session.discard = true;
+  }
+  $("voice").classList.remove("live");
+  $("voice").setAttribute("aria-pressed","false");
+  $("voiceLabel").textContent = "Talk to Milo";
+  $("mic").hidden = false;
+  $("meter").hidden = true;
+}
+
+async function talk() {
+  if (mic) { stopMic(true); return; }
+  if (!allowVoice || !key || document.hidden || ending) return;
+  silence();
+  $("feedback").textContent = "";
+  $("voiceLabel").textContent = "Starting…";
+  const session = mic = {size:0, chunks:[]};
+  try {
+    const audio = session.audio = new (window.AudioContext || window.webkitAudioContext)();
+    await audio.resume();
+    if (session !== mic) return;
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio:{echoCancellation:true, noiseSuppression:true, autoGainControl:true, channelCount:1}
+    });
+    if (session !== mic || document.hidden) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    session.stream = stream;
+    const track = stream.getAudioTracks()[0];
+    track.onended = () => { if (mic === session) stopMic(false); };
+    const rate = Math.round(audio.sampleRate);
+    session.path = "/audio?rate=" + rate + "&stream=" + crypto.randomUUID();
+    const node = session.node = audio.createScriptProcessor(2048, 1, 1);
+    node.onaudioprocess = event => {
+      if (session !== mic) return;
+      const input = event.inputBuffer.getChannelData(0), out = new Int16Array(input.length);
+      let peak = 0;
+      if (!speaking) {
+        for (let i = 0; i < input.length; i++) {
+          peak = Math.max(peak, Math.abs(input[i]));
+          out[i] = Math.max(-1, Math.min(1, input[i])) * 32767;
+        }
+      }
+      $("meter").style.setProperty("--bar", Math.min(24, 5 + 52 * Math.sqrt(peak)) + "px");
+      session.chunks.push(out);
+      session.size += out.length;
+      if (session.size > rate * 4) {
+        stopMic(false);
+        $("feedback").textContent = "Voice stopped because the connection fell behind. Tap to retry.";
+      } else if (session.size >= rate / 10) flush(session);
+    };
+    audio.createMediaStreamSource(stream).connect(node);
+    node.connect(audio.destination);
+    $("voice").classList.add("live");
+    $("voice").setAttribute("aria-pressed","true");
+    $("voiceLabel").textContent = "Listening · Tap to mute";
+    $("mic").hidden = true;
+    $("meter").hidden = false;
+  } catch {
+    if (session !== mic) return;
+    stopMic(false);
+    $("feedback").textContent = "Check microphone access in your browser, then tap to retry.";
+  }
+}
+$("voice").onclick = talk;
+function pause() {
+  if (ending) ending.discard = true;
+  stopMic(false);
+  silence();
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+window.addEventListener("pagehide", pause);
+
 $("screen").onclick = $("zoom").onclick = () => {
   const zoomed = $("view").classList.toggle("zoom");
   $("zoom").textContent = zoomed ? "Fit screen" : "Zoom in";
@@ -277,21 +538,31 @@ $("screen").onclick = $("zoom").onclick = () => {
 
 async function begin() {
   const code = location.hash.slice(1);
-  if (code) {
-    history.replaceState(null, "", location.pathname);
-    try {
-      const response = await fetch("/pair", {method: "POST", body: JSON.stringify({code})});
-      if (response.ok) {
-        key = (await response.json()).key;
-        try { localStorage.setItem("glide-key", key); } catch (e) {}
-      } else if (!key) {
-        return gate("This code was already used", "Open Glide, Settings, Call on your computer for a fresh one.");
-      }
-    } catch (e) {
-      if (!key) return gate("Can't reach your computer", "Check that calls are still on in Glide.");
-    }
+  if (code) history.replaceState(null, "", location.pathname);
+  try { localStorage.removeItem("glide-key"); } catch {}
+  if (tunnel && (!window.isSecureContext || !crypto.subtle)) {
+    return gate("HTTPS required", "Open the secure address from your computer’s QR code in Safari or Chrome.");
   }
-  if (!key) return gate("This phone is not paired", "Open Call in Glide on your computer, turn calls on and scan the code with your camera.");
+  let secret;
+  try {
+    if (code) {
+      secret = await pair(code);
+      if (!secret) return gate("Code expired or used", "Scan the current code under Call in Glide Home. Choose Forget to disconnect another phone.");
+      try {
+        sessionStorage.setItem("glide-call", secret);
+        sessionStorage.setItem("glide-sequence","0");
+      } catch {}
+    } else {
+      try {
+        secret = sessionStorage.getItem("glide-call");
+        sequence = Number(sessionStorage.getItem("glide-sequence")) || 0;
+      } catch {}
+    }
+    if (!secret) return gate("Pair with Glide", "On your computer, open Glide Home → Call and scan the code with your phone.");
+    key = tunnel ? await importKey(secret) : secret;
+  } catch {
+    return gate("Can’t reach Glide", "Check that calls are on, then scan the current code.");
+  }
   $("gate").hidden = true;
   for (const part of document.querySelectorAll("header,main,footer")) part.hidden = false;
   states();

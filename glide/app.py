@@ -126,7 +126,7 @@ class Controller(QObject):
     report = Signal(str, bool)
     connected = Signal(str)
     transfer = Signal(object, str, bool, bool, bool)
-    remote = Signal(str, str)
+    remote = Signal(object, str, str)
     agent = Signal(object)
     spoken = Signal(object, str, object)
     checked = Signal(int, object)
@@ -180,7 +180,7 @@ class Controller(QObject):
         self.report.connect(self.reported)
         self.connected.connect(self.connection_changed)
         self.transfer.connect(self.progress)
-        self.remote.connect(self.phoned)
+        self.remote.connect(self.phone_event)
         self.bar.changed.connect(self.mirror)
         self.focus_timer = QTimer(self, interval=500)
         self.focus_timer.timeout.connect(self.track)
@@ -462,7 +462,7 @@ class Controller(QObject):
         self.bar.edit.clear()
         self.ask(prompt)
 
-    def ask(self, prompt):
+    def ask(self, prompt, *, spoken=False):
         if self.pending and self.pending.kind == "input":
             self.pending.value = prompt
             self.approve()
@@ -479,7 +479,7 @@ class Controller(QObject):
             else:
                 self.first = f"{self.first} {prompt}".strip()  # sent once connected
             return
-        self.start(prompt)
+        self.start(prompt, spoken=spoken)
 
     # ---- running a request ----------------------------------------------------------------
 
@@ -765,6 +765,8 @@ class Controller(QObject):
         self.refresh()
         if task.spoken and not self.stream:
             self.bar.transcript(task.prompt)
+        if self.call and self.call.active(getattr(task, "phone", None)):
+            self.call.tell(reply_id=self.call.version + 1)
 
     # ---- live voice -----------------------------------------------------------------------
 
@@ -882,16 +884,30 @@ class Controller(QObject):
             step=self.step,
         )
 
+    def phone_event(self, phone, kind, text):
+        # A queued signal from a disconnected phone cannot control the next call.
+        if self.call and (kind == "ready" or self.call.active(phone)):
+            self.phoned(kind, text)
+
     def phoned(self, kind, text):
         """A paired phone asked for something. Runs on the main thread."""
         if not self.call:
             return
         if kind == "ready":
             self.rebuild("call")
-        elif kind == "ask":
+        elif kind in ("ask", "speech"):
+            if text.casefold() in STOP_WORDS:
+                self.cancel()
+                return
+            if self.pending and self.pending.kind != "input":
+                # A conversation near a live microphone must never dismiss a review.
+                return
             # Settings would sit in front of the app Glide has to work in.
             self.window.hide()
-            self.ask(text)
+            before = self.task
+            self.ask(text, spoken=kind == "speech")
+            if self.task and self.task is not before:
+                self.task.phone = self.call.phone
         elif kind == "approve":
             # Only the step the phone was showing; a newer one has to be seen first.
             if text == str(self.step):
@@ -902,7 +918,7 @@ class Controller(QObject):
     def dial(self, anywhere):
         self.hang()
         try:
-            self.call = Call(self.remote.emit, anywhere)
+            self.call = Call(self.remote.emit, anywhere, parakeet=self.settings.parakeet)
         except OSError:
             self.window.say("Could not start listening for calls.", True)
             return
@@ -943,7 +959,7 @@ class Controller(QObject):
             ready = bool(tunnel_ready())
             far, go = choice(
                 "From anywhere",
-                "Encrypted, through a Cloudflare tunnel. Voice and text."
+                "Talk to Milo or type. Encrypted through a Cloudflare tunnel, even on Wi-Fi."
                 if ready
                 else "Needs cloudflared. Install it, then reopen Settings.",
                 True,
@@ -963,24 +979,21 @@ class Controller(QObject):
                 picture = QLabel()
                 picture.setPixmap(code(link))
                 picture.setAlignment(Qt.AlignCenter)
-                state = (
-                    label("A phone is connected", "good")
-                    if self.on_call
-                    else label("Scan with your phone's camera", "hint")
-                )
+                state = label("Scan with your phone's camera", "hint")
                 state.setAlignment(Qt.AlignCenter)
                 layout.addWidget(group(picture, state))
-            else:
+            elif not call.phone:
                 layout.addWidget(group(label(call.problem or "Getting an address…", "hint", True)))
-            paired = len(call.known)
             layout.addWidget(
                 group(
                     row(
                         label(
-                            "No phone paired yet"
-                            if not paired
-                            else f"{paired} phone{'s' if paired > 1 else ''} paired",
-                            "",
+                            "Phone connected"
+                            if self.on_call and call.phone
+                            else "Phone paired"
+                            if call.phone
+                            else "No phone paired yet",
+                            "good" if call.phone else "",
                         ),
                         None,
                         button("Forget", self.unpair, role="soft", width=0, height=32),
@@ -994,14 +1007,14 @@ class Controller(QObject):
             )
             layout.addWidget(
                 label(
-                    "Each code pairs one phone, then changes. A paired phone can see this screen "
-                    "and ask Glide to act on it, so pair only your own. "
+                    "Codes change every minute. One phone can see this screen and approve actions "
+                    "for up to an hour. Keep the code private. "
                     + (
                         "The screen travels through Cloudflare's network to reach your phone. "
                         if call.anywhere
                         else ""
                     )
-                    + "Calls stop when Glide quits, and this computer must be awake and unlocked.",
+                    + "Keep this computer awake and unlocked. Turn off calls when done.",
                     "hint",
                     True,
                 )
@@ -1393,7 +1406,7 @@ class Controller(QObject):
             if voice.has_parakeet():
                 extra.append(
                     row(
-                        label("Desktop speech"),
+                        label("Speech model"),
                         None,
                         choices(
                             [(False, "Whisper Tiny"), (True, "Parakeet v3")],
@@ -1733,6 +1746,8 @@ class Controller(QObject):
             self.settings.parakeet = parakeet
             self.store()
         self.recognizer = None
+        if self.call:
+            self.call.parakeet = parakeet
         if self.mic:
             self.end_voice()
         if self.settings.wake and not self.paused and not self.stream:

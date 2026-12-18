@@ -60,7 +60,7 @@ To uninstall, remove any saved provider keys in **Model**, forget paired phones 
 
 1. **Without a key**, hover over a word in another window. Press **Control + Option + Shift + Space**, type `circle here` and press Return. Try `scroll down` on a long page. Both commands run locally.
 2. **For screen questions**, choose a vision model under **Model**. Open a page, switch on **Control → Guide me** and ask “Which button exports this report?” Glide can draw an arrow and explain the choice while you do the clicking.
-3. **For hands-free use**, download the English pack under **Voice** and allow Microphone access. Use **Test microphone** to check a transcript. Enable wake listening to say “Milo, open Safari.” You can also say “Hey Milo” or “Hey Glide.”
+3. **Recommended for fast, hands-free use.** In **Glide Home → Voice**, download the **English voice pack** (or choose **Upgrade**), allow Microphone access and turn on **Listen for “Hey Milo”**. Choose **Parakeet v3 → Download and use** for more reliable recognition, especially on longer requests. Check the transcript with **Test microphone**, then say “Hey Milo, open Safari.”
 
 | Action | macOS | Linux and Windows |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ Glide runs complete commands as the model streams them. It can fill several visi
 Choose **Scout**, **Orbit** or **Wing** in **Home → Cursor**, then pick a color and motion. The companion stays visible while Glide works and steps aside for approvals. Guide marks leave the mouse free. Desktop actions use your system pointer.
 
 - **Echo** remembers a sequence of steps and prompts for fresh text on replay.
-- **[Call Glide](docs/guide.md#call-glide)** pairs your phone so you can see the desktop, request tasks and review actions.
+- **[Call Glide](docs/guide.md#call-glide)** lets you see the desktop, speak or type requests and review actions. Choose **Call → From anywhere** for the phone microphone, even on home Wi-Fi. Scan the code and tap **Talk to Milo** once to start a conversation.
 - **[MCP](docs/guide.md#drive-glide-from-claude-code-codex-or-cursor)** lets a coding agent use the same desktop controls.
 - **[Gemini Live](docs/guide.md#live-voice)** adds spoken replies and interruption during a conversation.
 
@@ -116,7 +116,7 @@ Select **Model → Ollama**, choose the downloaded model and click **Test speed*
 - **Guide me** prevents clicking and typing. **Risky steps** is the default approval setting for actions Glide recognizes, including Send and Delete. Choose **Every step** to review routine model clicks and typing too. Labels can be wrong. Watch the target before approving and handle sign-in and payment details yourself.
 - **Screen requests** send screenshots, your request and recent conversation with that provider to the selected vision model. Offline speech recognition keeps audio local, but a hosted model still receives the transcript. **Gemini Live** streams microphone audio and screenshots to Google while connected.
 - **History** keeps up to 30 turns in memory until you clear it or quit. Typed and regular voice requests share context for the same provider and custom endpoint. Long replies and older turns may be shortened or omitted. Gemini Live has its own conversation. **Echo** stores small images of visual targets locally and replaces typed values with prompts. Those images may include nearby text.
-- **Phone access** is opt-in. A paired phone can view the desktop and approve actions. Local network mode uses unencrypted HTTP. The remote mode uses a Cloudflare tunnel. An MCP client can also receive screenshots.
+- **Phone access** is opt-in. One paired phone can view the desktop and approve actions for up to an hour. Unused QR codes change every minute. **From anywhere** encrypts call data over a Cloudflare tunnel. **On this network** uses unencrypted HTTP for screen and text. Use it only on a trusted network. An MCP client can also receive screenshots.
 
 ## Run from source
 
