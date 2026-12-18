@@ -426,7 +426,7 @@ class Controller(QObject):
         self.bar.edit.setPlaceholderText(
             text
             or (self.bar.voice_label.text() if self.bar.open == 0 else "")
-            or ("Show me how to…" if self.settings.guide else "Ask Glide…")
+            or ("Show me how to…" if self.settings.guide else "Ask Milo…")
         )
         self.mirror()
 
@@ -1398,7 +1398,7 @@ class Controller(QObject):
         )
         layout.addWidget(
             label(
-                f"Talk over Glide to interrupt. Tap the mic or press Esc twice to end the session. It ends automatically after {QUIET} seconds of quiet.",
+                f"Talk over Milo to interrupt. Tap the mic or press Esc twice to end the session. It ends automatically after {QUIET} seconds of quiet.",
                 "small",
                 True,
             )
@@ -1555,7 +1555,7 @@ class Controller(QObject):
         self.draft = ""
         self.preferences()
         if self.recording is not None:
-            self.window.say("Teaching. Ask Glide to do each step, then come back here to save.")
+            self.window.say("Teaching. Ask Milo to do each step, then come back here to save.")
 
     def play(self, name):
         self.window.hide()

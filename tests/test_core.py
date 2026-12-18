@@ -651,7 +651,7 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     assert b.edit.text() == "my draft" and not c.awake
     b.clear_transcript()
     assert b.reply_heard.isHidden() and not b.reply_heard.text()
-    assert b.edit.text() == "my draft" and b.edit.placeholderText() == "Ask Glide…"
+    assert b.edit.text() == "my draft" and b.edit.placeholderText() == "Ask Milo…"
     b.edit.clear()
     b.collapse_for_task()
     monkeypatch.setattr(c, "store", lambda: None)

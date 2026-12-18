@@ -270,7 +270,7 @@ class StatusCopy(QWidget):
         if bar.actions_shown or bar.bubble.isVisible():
             text = bar.caption.text() if bar.actions_shown else bar.text.text()
         text = self.status.fontMetrics().elidedText(" ".join(text.split()), Qt.ElideRight, 315)
-        self.status.setText(text or "Glide")
+        self.status.setText(text or "Milo")
         self.orb.animate(bar.orb.busy, bar.orb.voice)
         self.adjustSize()
         self.move(area.center().x() - self.width() // 2, area.top() + 6)
@@ -359,7 +359,7 @@ class Bar(QWidget):
         self.tools = QWidget(self)
         self.edit = QLineEdit(objectName="prompt")
         self.edit.setMaxLength(1800)
-        self.edit.setAccessibleName("Ask Glide")
+        self.edit.setAccessibleName("Ask Milo")
         self.edit.returnPressed.connect(controller.submit)
         self.mic = button("", controller.microphone, "mic", "", 30, 30, "Talk")
         self.send = button("", controller.submit, "send", "round", 30, 30, "Run", color="#30212c")
@@ -640,7 +640,7 @@ class Bar(QWidget):
             if approve
             else "Needs attention"
             if error
-            else "Glide"
+            else "Milo"
         )
         self.caption.setObjectName("warning" if approve == "Approve" or error else "caption")
         self.caption.style().unpolish(self.caption)
