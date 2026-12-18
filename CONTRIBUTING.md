@@ -92,8 +92,9 @@ hdiutil verify Glide-macOS-arm64.dmg
 
 Use a fresh uv-managed Python for release builds. A local Homebrew Python can raise the minimum macOS version of the bundled interpreter.
 
-Mount the image, copy the app to a fresh directory, eject the disk image and launch the
-copy. Check Home, shortcuts and a local guide mark. Default builds are ad hoc signed.
+Open the image in Finder. Check that the arrow points from Glide on the left to
+Applications on the right. Drag Glide to a fresh directory, eject the disk image
+and launch the copy. Check Home, shortcuts and a local guide mark. Default builds are ad hoc signed.
 See [Mac signing](docs/guide.md#keep-mac-permissions-across-updates) for local development.
 Publish installers and matching checksums as release assets. Keep generated builds out of Git.
 

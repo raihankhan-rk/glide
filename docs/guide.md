@@ -209,6 +209,16 @@ Use **Settings > Model > Test speed** to see the time to the first command on yo
 
 ## Troubleshooting
 
+### Mac permissions
+
+Open the installed copy of Glide from **Applications**. In **System Settings → Privacy & Security**, open **Screen & System Audio Recording** (called **Screen Recording** on some versions). If Glide is missing, click **+** at the bottom, choose **Applications → Glide**, click **Open** and enable Glide. Repeat under **Accessibility** and, if macOS requests it for shortcuts, **Input Monitoring**.
+
+For **Microphone**, start **Voice → Test microphone** after downloading the voice pack. Choose **Allow** when macOS asks, or enable Glide in **Privacy & Security → Microphone** if you previously declined.
+
+Choose **Quit Glide** in the menu bar, reopen it from Applications and select **Check again** in Home. If a permission still fails after an update, remove the old Glide entry with **−** where available, then use **+** to add the installed copy again and relaunch.
+
+### Common issues
+
 | Symptom | What to try |
 | --- | --- |
 | The strip is missing | Reopen Glide Home from the menu bar or system tray. Check for **Resume** and quit any second copy. |
