@@ -68,18 +68,24 @@ def needs_mark(prompt):
 def asks_for_control(question):
     target = question["target"].strip().lower()
     verb = question["verb"].lower()
-    # A field can be where a keystroke is sent. Only selection verbs make it
-    # evidence that a keyboard shortcut itself is a visible choice.
-    if question["selector"] and verb in ("choose", "select", "pick"):
-        return True
-    if verb == "press":
-        return bool(re.search(r"\b(?:button|control|icon|link|menu|tab|toggle|switch)$", target))
+    selector = (question["selector"] or "").lower()
+    # A field can be where a keystroke is sent. In a list or menu, a tap
+    # on a shortcut selects the item, while pressing a shortcut invokes it.
+    choices = bool(selector) and not selector.endswith("field")
     # Match the keyboard term at the end, so "key combination setting" stays visual.
-    return verb == "click" or not re.search(
+    keyboard = re.search(
         r"\b(?:(?:hot)?keys?|keybindings?|keyboard|shortcuts?|"
         r"(?:keyboard|key|hotkey|shortcut)[ -](?:combination|combo|sequence|chord)s?)$",
         target,
     )
+    if verb == "press":
+        if keyboard:
+            return False
+        control = r"\b(?:button|control|icon|link|menu|tab|toggle|switch|option|item)$"
+        return choices or bool(re.search(control, target))
+    if verb == "tap" and keyboard:
+        return choices and keyboard.group() in ("shortcut", "shortcuts")
+    return verb == "click" or not keyboard or bool(selector)
 
 
 def guide_label(prompt, history):
