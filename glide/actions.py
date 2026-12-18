@@ -313,8 +313,9 @@ LAUNCH = r"(?:open(?: up)?|launch|start|go to|navigate to|visit)"
 BROWSER = "|".join(BROWSERS)
 
 
-def launch_command(cmd: str) -> Action | None:
+def launch_command(prompt: str) -> Action | None:
     """Only collapse a whole request for a known destination into one launch."""
+    cmd = " ".join(prompt.strip().lower().rstrip(".!").rstrip("?").split())
     cmd = re.sub(r"^(?:(?:can|could|would) you )?(?:please,? )?", "", cmd)
     cmd = re.sub(r",? (?:for me|please)$", "", cmd)
     cmd = cmd.replace("google chrome", "chrome").replace("system settings", "settings")
@@ -346,7 +347,7 @@ def reflex(prompt: str) -> Action | None:
     """Only exact user commands bypass inference. Do not parse model prose here."""
     raw = prompt.strip()
     cmd = raw.lower().rstrip(".!")
-    if action := launch_command(" ".join(cmd.rstrip("?").split())):
+    if action := launch_command(raw):
         return action
     if cmd in SHORTCUTS:
         return Action("key", f"{PRIMARY}+{SHORTCUTS[cmd]}")

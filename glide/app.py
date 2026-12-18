@@ -21,11 +21,11 @@ from PySide6.QtWidgets import (
 )
 
 from . import desktop, health, providers, voice
-from .actions import POINTER, Problem
+from .actions import POINTER, Problem, launch_command
 from .art import Orb, Overlay, Sky, brand, code, icon
 from .call import Call, tunnel_ready
 from .echo import DATA, load_library, save_library, write_local
-from .engine import Run, Settings
+from .engine import GUIDANCE, Run, Settings
 from .live import Session
 from .mcp import Job
 from .mic_test import MicTest
@@ -445,7 +445,6 @@ class Controller(QObject):
         # Collapse the editor before the first screen observation.
         self.bar.collapse_for_task()
         self.present_bar()
-        desktop.restore(self.target)
         task = Run(
             self.device,
             replace(self.settings, models=self.settings.models.copy()),
@@ -458,7 +457,14 @@ class Controller(QObject):
         )
         task.prompt = prompt
         task.spoken = spoken
+        # An exact app/site launch doesn't use the previous window. A compound
+        # request, Echo or agent script can still depend on that window.
         task.target = self.target
+        if not routine and not script:
+            if GUIDANCE.match(prompt.strip()):
+                task.settings.guide = True
+            elif launch_command(prompt):
+                task.target = None
         task.started = started
         self.task = task
         self.refresh()
@@ -467,16 +473,35 @@ class Controller(QObject):
         self.placeholder(prompt)
         # Always defer by at least one event-loop turn. serve() attaches the MCP/Live
         # job and its reference frame after start() returns.
-        QTimer.singleShot(0, partial(self.launch, task, routine, script))
+        self.restore_then(task, partial(self.launch, task, routine, script))
 
-    def launch(self, task, routine, script=None):
-        if self.task is not task:
-            return
-        front = desktop.foreground()
-        if task.target and not task.settings.guide and front != task.target:
-            if monotonic() - task.started < 0.12:
-                QTimer.singleShot(12, partial(self.launch, task, routine, script))
+    def restore_then(self, task, callback, *, delay=0):
+        """Allow asynchronous activation to settle without blocking the Qt thread."""
+        target = task.target
+        pending = self.pending
+        desktop.restore(target)
+        started = monotonic()
+
+        def check(retried=False):
+            if self.task is not task or self.pending is not pending:
                 return
+            if task.stop.is_set():
+                self.cancel()
+                return
+            front = desktop.foreground()
+            elapsed = monotonic() - started
+            if not target or task.settings.guide or front is not None or elapsed >= 1.2:
+                callback(front)
+                return
+            if not retried and elapsed >= 0.25:
+                desktop.restore(target)
+                retried = True
+            QTimer.singleShot(16, partial(check, retried))
+
+        QTimer.singleShot(delay, check)
+
+    def launch(self, task, routine, script, front):
+        if task.target and not task.settings.guide and front != task.target:
             self.finish(task, "Couldn’t focus the last app. Click it, then ask again.", True)
             return
         task.target = front
@@ -542,14 +567,15 @@ class Controller(QObject):
         self.bar.collapse_for_task()
         if self.task.spoken:
             self.bar.transcript(self.task.prompt)
-        if event.kind != "next":
-            desktop.restore(self.task.target)
-        QTimer.singleShot(85, partial(self.resume, self.task, event))
+        if event.kind == "next":
+            QTimer.singleShot(85, partial(self.resume, self.task, event, None))
+        else:
+            self.restore_then(self.task, partial(self.resume, self.task, event), delay=85)
 
-    def resume(self, task, event):
+    def resume(self, task, event, front):
         if self.task is not task or event is not self.pending:
             return
-        if event.kind != "next" and task.target and desktop.foreground() != task.target:
+        if event.kind != "next" and task.target and front != task.target:
             self.cancel()
             self.bar.say("The active app changed. Try again.", True)
             return

@@ -671,6 +671,89 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     qt.processEvents()
 
 
+@pytest.fixture
+def focus(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    from glide import actions, app
+
+    qt = QApplication.instance() or QApplication([])
+    state = SimpleNamespace(front="Browser", now=0, timers=[], restores=[], runs=[])
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    monkeypatch.setattr(desktop, "pin", lambda *a, **k: None)
+    monkeypatch.setattr(desktop, "permissions", lambda: (False, False))
+    monkeypatch.setattr(desktop, "foreground", lambda: state.front)
+    monkeypatch.setattr(desktop, "restore", lambda target: state.restores.append(target))
+    monkeypatch.setattr(app, "read_settings", Settings)
+    monkeypatch.setattr(app, "background", lambda fn, task, *args: state.runs.append(task))
+    c = app.Controller(served=True)
+    c.focus_timer.stop()
+    c.device = object()
+    state.controller = c
+    state.front = None  # Glide has the keyboard while the user submits the request.
+    monkeypatch.setattr(app, "monotonic", lambda: state.now)
+    timer = SimpleNamespace(singleShot=lambda ms, callback: state.timers.append(callback))
+    monkeypatch.setattr(app, "QTimer", timer)
+    yield state
+    c.cancel()
+    c.bar.hide()
+    if c.tray:
+        c.tray.hide()
+    qt.processEvents()
+
+
+def test_delayed_voice_focus_and_approval(focus):
+    from glide.engine import Notice
+
+    c = focus.controller
+    c.start("can you open dia browser and open pictet hackathon in it", spoken=True)
+    focus.now = 0.3
+    focus.timers.pop(0)()
+    assert focus.restores == ["Browser", "Browser"] and not focus.runs
+    focus.front = "Browser"
+    focus.timers.pop(0)()
+    assert focus.runs == [c.task] and c.task.target == "Browser"
+
+    event = Notice("approve", "Send", Action("click", "Send", 250, 300))
+    c.pending = event
+    focus.front = None
+    c.approve()
+    focus.now += 0.2
+    focus.timers.pop(0)()
+    assert not event.ready.is_set()
+    focus.front = "Mail"
+    focus.timers.pop(0)()
+    assert not event.ready.is_set() and not c.task
+
+
+def test_focus_timeout_and_replaced_task_never_dispatch(focus):
+    c = focus.controller
+    c.start("type first")
+    c.start("type second")
+    focus.now = 2
+    focus.timers.pop(0)()
+    assert c.task.prompt == "type second"
+    focus.timers.pop(0)()
+    assert not focus.runs and not c.task and "focus" in c.bar.text.text()
+    c.start("type third")
+    focus.front = "Mail"
+    focus.timers.pop(0)()
+    assert not focus.runs and not c.task
+
+
+def test_direct_launch_and_guidance_can_start_while_glide_has_focus(focus):
+    c = focus.controller
+    c.start("Can you open Dia?")
+    focus.timers.pop(0)()
+    assert focus.runs == [c.task] and c.task.target is None
+    c.start("Where is the Apply button?")
+    focus.timers.pop(0)()
+    assert len(focus.runs) == 2 and focus.runs[-1].settings.guide
+    assert not c.settings.guide
+    c.start("open dia", script=["click 20 40"])
+    focus.timers.pop(0)()
+    assert len(focus.runs) == 2 and c.task.target == "Browser"
+
+
 def test_profile_request_looks_again_after_launch(monkeypatch):
     from glide import actions
 

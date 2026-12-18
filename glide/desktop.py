@@ -91,7 +91,22 @@ def restore(target):
     if not target:
         return
     if sys.platform == "darwin":
-        from AppKit import NSApplicationActivateIgnoringOtherApps
+        from AppKit import (
+            NSApplication,
+            NSApplicationActivateIgnoringOtherApps,
+            NSRunningApplication,
+        )
+
+        # Only hand off focus from Glide. Never pull it away from a newly selected app.
+        if foreground() or target.isTerminated():
+            return
+        app = NSApplication.sharedApplication()
+        if hasattr(app, "yieldActivationToApplication_"):
+            app.yieldActivationToApplication_(target)
+            if target.activateFromApplication_options_(
+                NSRunningApplication.currentApplication(), 0
+            ):
+                return
 
         target.activateWithOptions_(NSApplicationActivateIgnoringOtherApps)
     elif sys.platform == "win32":
