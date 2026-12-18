@@ -1,0 +1,107 @@
+# Contributing to Glide
+
+Bug reports, improvements to speech and desktop control, platform fixes and documentation are welcome.
+For a large change, describe the user-visible problem in an issue first so others can help with the design.
+
+## Set up a checkout
+
+Install [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+Follow the [platform notes](README.md#run-from-source) for desktop libraries and permissions.
+Clone your fork if you contribute through a fork, or use the upstream URL below.
+
+```sh
+git clone https://github.com/raihankhan-rk/glide.git
+cd glide
+git switch -c fix/describe-the-change
+uv sync --locked
+uv run --locked python launch.py
+```
+
+uv selects Python 3.12 and installs the development dependencies. Quit any other running
+copy of Glide before testing shortcuts. Start with `circle here` on a sample page.
+The local test suite works without provider keys or a downloaded voice model.
+
+## Where to make changes
+
+| Area | Files |
+| --- | --- |
+| Task loop, retries, approvals and cancellation | [engine.py](glide/engine.py) |
+| Model requests, image coordinates and streaming replies | [providers.py](glide/providers.py) |
+| Command parsing, allowed inputs and risk labels | [actions.py](glide/actions.py) |
+| Capture, pointer input, shortcuts and macOS window handling | [desktop.py](glide/desktop.py) |
+| Application state, settings, strip and cursor | [app.py](glide/app.py), [widgets.py](glide/widgets.py), [art.py](glide/art.py) |
+| SwiftUI Home and the Qt bridge | [Home.swift](native/Home.swift), [native_home.py](glide/native_home.py) |
+| Offline speech, microphone comparison and Gemini Live | [voice.py](glide/voice.py), [mic_test.py](glide/mic_test.py), [live.py](glide/live.py) |
+| Phone and agent integrations | [call.py](glide/call.py), [call.html](glide/call.html), [mcp.py](glide/mcp.py) |
+
+## Test a change
+
+Run these commands from the repository root with a graphical session available.
+
+```sh
+uv lock --check
+uv run --locked ruff format --check .
+uv run --locked ruff check .
+uv run --locked python -m pytest -q -rs
+```
+
+On a headless Linux machine, run `QT_QPA_PLATFORM=offscreen uv run --locked python -m pytest -q -rs`.
+Use Xvfb for checks that need an X11 display. macOS-only tests skip on Linux.
+The macOS bundle test requires a built app in `dist/Glide.app`.
+
+- Add a focused regression test for a bug. For a planner change, use the synthetic screens and scripted replies in [test_core.py](tests/test_core.py). Include a case where the user cancels or the target changes.
+- Preserve the approval path for recognized risky actions. Use a disposable test window to check navigation, refusal and cancellation. Keep real messages, purchases and account changes out of fixtures.
+- For UI changes, check both a normal window and a full-screen app. Note the OS, display scale and which steps were simulated.
+- Keep credentials in the system keychain or the [documented environment variables](README.md#choose-a-model). Use synthetic text and images in logs, tests and screenshots. Remove pairing links and personal information from bug reports.
+
+## Benchmarks
+
+The [benchmark](bench/clicks.py) moves the real pointer. Run it in a dedicated desktop session, keep its target board in front and avoid moving the mouse during the run.
+
+```sh
+uv run --locked python bench/clicks.py reflex --seconds 15
+uv run --locked python bench/clicks.py burst --looks 12 --targets 10
+```
+
+`reflex` measures local targeting. `burst` uses a simulated streaming provider.
+Report hits, misses, timing, display size and mode alongside performance claims.
+For a breakdown of an interactive request, see [timings](docs/guide.md#why-it-is-fast).
+
+## Build a desktop app
+
+Build on the target OS. PyInstaller writes the native app to `dist/`.
+
+```sh
+uv run --locked --group package python build_app.py
+```
+
+On Linux, keep the whole `dist/Glide/` directory together and run `dist/Glide/Glide`.
+The experimental Windows target produces `dist\Glide\Glide.exe` with adjacent runtime files.
+
+On macOS, install the Xcode Command Line Tools. Run the following on an Apple Silicon Mac
+to build both Swift helpers, package the app, verify its signature and produce a compressed
+disk image with an Applications shortcut.
+
+```sh
+uv run --locked --group package python build_app.py --dmg
+uv run --locked --group package python -m pytest -q -rs
+cd dist
+shasum -a 256 -c Glide-macOS-arm64.dmg.sha256
+hdiutil verify Glide-macOS-arm64.dmg
+```
+
+Mount the image, copy the app to a fresh directory, eject the disk image and launch the
+copy. Check Home, shortcuts and a local guide mark. Default builds are ad hoc signed.
+See [Mac signing](docs/guide.md#keep-mac-permissions-across-updates) for local development.
+Publish installers and matching checksums as release assets. Keep generated builds out of Git.
+
+## Send a pull request
+
+Push your branch and open a pull request against `main`. Explain the problem, the behavior
+after the change and how you tested it. Include a screenshot for visual changes and list
+any platforms or devices still untested. Update the guide when controls or setup change.
+If dependencies change, update `pyproject.toml` and regenerate `uv.lock` with `uv lock`.
+
+For bug reports, include the Glide version, OS, provider and model, a minimal example,
+the expected result and the actual result. Report sensitive issues privately to the
+maintainer. Contributions use the project's [MIT license](LICENSE).
