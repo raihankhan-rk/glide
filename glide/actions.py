@@ -213,6 +213,9 @@ class Action:
         if kind in ("type", "done", "ask", "say"):
             if len(rest) > 1 and rest[0] == rest[-1] == '"':
                 rest = rest[1:-1].replace('\\"', '"')
+            if kind != "type":
+                # Commands are single lines, so models escape line breaks in replies.
+                rest = rest.replace("\\n", "\n")
             return cls(kind, rest)
         if kind in ("key", "open"):
             return cls(kind, rest.strip('"').lower())
@@ -231,8 +234,11 @@ class Action:
     def command(self):
         """The line form, sent back to the model as its own history."""
         verb = next(k for k, v in VERBS.items() if v == self.kind)
-        if self.kind in ("type", "done", "ask", "say"):
+        if self.kind == "type":
             return f'{verb} "{self.text}"'
+        if self.kind in ("done", "ask", "say"):
+            text = self.text.replace("\n", "\\n")
+            return f'{verb} "{text}"'
         if self.kind in ("key", "open"):
             return f"{verb} {self.text}"
         if self.kind == "scroll":

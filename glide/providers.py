@@ -666,10 +666,28 @@ def stream(frame, prompt, history, done, settings, stop, pointer=None):
     image = jpeg(view, settings.provider == "ollama")
     if os.environ.get("GLIDE_TIMINGS") == "1" and sys.stderr:
         print(f"glide encode {(perf_counter() - started) * 1000:.1f} ms", file=sys.stderr)
+    reply = None
     for item in _receive(settings, text, image, stop, reason):
         item = item.strip().strip("`")
-        if item:
+        if reply is not None:
+            # A reply that spans lines stays one command until its closing quote.
+            reply += item if item == '"' else "\\n" + item
+            if closed(item):
+                yield reply
+                reply = None
+        elif REPLY.match(item) and not closed(item[item.index('"') + 1 :]):
+            reply = item
+        elif item:
             yield normalize_coordinates(item, pixels) if pixels else item
+    if reply is not None:
+        yield reply + '"'
+
+
+REPLY = re.compile(r'(?:done|ask|say)\s+"', re.I)
+
+
+def closed(text):
+    return text.endswith('"') and not text.endswith('\\"')
 
 
 def chat(prompt, history, settings, stop):
