@@ -1861,6 +1861,25 @@ def test_inbox_stops_before_reading_a_different_display(monkeypatch):
         desktop.check_browser("safari", (-1440, 20, 1440, 900))
 
 
+def test_cold_browser_waits_for_both_focus_and_window(monkeypatch):
+    from glide import actions
+
+    task, _, _ = simulate(monkeypatch)
+    task.display_rect = (0, 0, 1600, 1000)
+    monkeypatch.setattr(desktop, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(desktop, "APPS", actions.MAC_APPS)
+    dia = SimpleNamespace(bundleIdentifier=lambda: actions.MAC_APPS["dia"])
+    focus = iter([None, dia, dia])
+    bounds = {"X": 20, "Y": 50, "Width": 1000, "Height": 700}
+    windows = iter([(None, None), (3, bounds)])
+    monkeypatch.setattr(desktop, "foreground", lambda: next(focus))
+    monkeypatch.setattr(desktop, "front_window_info", lambda _: next(windows))
+    waits = []
+    monkeypatch.setattr(task.stop, "wait", waits.append)
+    task.wait_for_browser("dia")
+    assert waits == [0.1, 0.1, 0.5]
+
+
 def test_secondary_display_selection_is_shared_by_capture_and_mouse(monkeypatch):
     monitor = {"left": -1440, "top": 20, "width": 1440, "height": 900}
     primary = {"left": 0, "top": 0, "width": 1600, "height": 1000}

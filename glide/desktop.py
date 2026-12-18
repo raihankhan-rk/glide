@@ -78,17 +78,25 @@ def open_in_browser(workspace, url, browser):
         raise Problem(f"Could not confirm the site opened in {browser.title()}.")
 
 
+class BrowserNotReady(Problem):
+    """Launch Services can finish before the browser presents a window."""
+
+
 def check_browser(browser, display_rect):
     """Keep the capture, click and approval overlay on the browser's display."""
     if sys.platform != "darwin" or browser is None:
         return
     front = foreground()
     if not front or (browser and front.bundleIdentifier() != APPS[browser]):
-        raise Problem(f"Bring {browser.title() or 'your browser'} to the front and try again.")
+        raise BrowserNotReady(
+            f"Bring {browser.title() or 'your browser'} to the front and try again."
+        )
     if display_rect:
         left, top, width, height = display_rect
         _, bounds = front_window_info(front)
-        if not bounds or not (
+        if not bounds:
+            raise BrowserNotReady("Wait for the browser window to appear and try again.")
+        if not (
             left <= bounds["X"] + bounds["Width"] / 2 < left + width
             and top <= bounds["Y"] + bounds["Height"] / 2 < top + height
         ):

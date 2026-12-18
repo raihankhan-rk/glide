@@ -341,6 +341,22 @@ class Run:
             self.stop.set()
             raise Problem("You moved the pointer, so I stopped.")
 
+    def wait_for_browser(self, browser):
+        """Allow a newly launched browser to present a window before reading its content."""
+        deadline = monotonic() + 3
+        while True:
+            self.check()
+            self.guard()
+            try:
+                desktop.check_browser(browser, self.display_rect)
+                break
+            except desktop.BrowserNotReady:
+                if monotonic() >= deadline:
+                    raise
+                self.stop.wait(0.1)
+        # Give the new page time to render even if the browser was already open.
+        self.stop.wait(0.5)
+
     def verify_target(self, frame, action, *, approved):
         current = self.see()
         start = monotonic()
@@ -601,7 +617,7 @@ class Run:
             if inbox:
                 self.operate(inbox, None)
                 done.append(inbox.command())
-                self.stop.wait(0.5)
+                self.wait_for_browser(inbox.text.partition(" in ")[2])
             elif request != prompt:
                 # Resume after a sign-in question without reopening the inbox.
                 inbox = inbox_launch(request.partition("\n")[0], spoken=True)
