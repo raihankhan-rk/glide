@@ -74,10 +74,14 @@ def asks_for_control(question):
     choices = bool(selector) and not selector.endswith("field")
     # Match the keyboard term at the end, so "key combination setting" stays visual.
     keyboard = re.search(
-        r"\b(?:(?:hot)?keys?|keybindings?|keyboard|shortcuts?|"
+        r"\b(?:(?:hot)?keys?|keybindings?|keyboard|shortcuts?|modifiers?|"
         r"(?:keyboard|key|hotkey|shortcut)[ -](?:combination|combo|sequence|chord)s?)$",
         target,
     )
+    if verb in ("press", "tap") and re.search(
+        r"\b(?:combination|combo|chord|keystroke)s?$", target
+    ):
+        return False
     if verb == "press":
         if keyboard:
             return False
