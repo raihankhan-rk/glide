@@ -37,6 +37,7 @@ if mac:
         dist, name="Glide.app", bundle_identifier="app.glide.desktop",
         icon="build/Glide.icns",
         info_plist={
+            "LSMinimumSystemVersion": "14.0",
             "NSMicrophoneUsageDescription": "Glide listens for voice requests on this Mac. Gemini Live sends audio to Google when enabled and in use.",
             "NSHighResolutionCapable": True,
             "CFBundleShortVersionString": "0.5.0",

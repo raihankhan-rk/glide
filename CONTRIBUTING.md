@@ -83,12 +83,14 @@ to build both Swift helpers, package the app, verify its signature and produce a
 disk image with an Applications shortcut.
 
 ```sh
-uv run --locked --group package python build_app.py --dmg
+uv run --isolated --managed-python --locked --group package python build_app.py --dmg
 uv run --locked --group package python -m pytest -q -rs
 cd dist
 shasum -a 256 -c Glide-macOS-arm64.dmg.sha256
 hdiutil verify Glide-macOS-arm64.dmg
 ```
+
+Use a fresh uv-managed Python for release builds. A local Homebrew Python can raise the minimum macOS version of the bundled interpreter.
 
 Mount the image, copy the app to a fresh directory, eject the disk image and launch the
 copy. Check Home, shortcuts and a local guide mark. Default builds are ad hoc signed.

@@ -23,7 +23,7 @@ Ask **“Where’s the Archive button?”** and Glide marks it on your screen. A
 
 ## Install on Mac
 
-**Apple Silicon** · [Download the DMG](https://github.com/raihankhan-rk/glide/releases/latest/download/Glide-macOS-arm64.dmg) · [Releases and SHA-256 checksums](https://github.com/raihankhan-rk/glide/releases/latest)
+**Apple Silicon · macOS 14 or later** · [Download the DMG](https://github.com/raihankhan-rk/glide/releases/latest/download/Glide-macOS-arm64.dmg) · [Releases and SHA-256 checksums](https://github.com/raihankhan-rk/glide/releases/latest)
 
 1. Open the disk image, drag **Glide** into **Applications**, then eject the disk image. The app includes Python and the native Home screen.
 2. Open **Glide** from Applications. This preview uses an ad hoc signature and has no Apple notarization. If macOS blocks the first launch, verify the download, then use **System Settings → Privacy & Security → Open Anyway** for Glide. [Apple’s instructions](https://support.apple.com/en-us/102445)
