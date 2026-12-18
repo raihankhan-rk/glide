@@ -484,6 +484,13 @@ def test_dia_message_review_continues_after_sign_in_without_typing(monkeypatch):
     launch = Action("open", "linkedin messaging in dia")
     assert reflex(prompt) is None
     assert actions.inbox_launch(prompt.replace("goof", "go")) == launch
+    assert actions.inbox_launch(prompt.removeprefix("open "), spoken=True) == launch
+    assert (
+        actions.inbox_launch(
+            "Open LinkedIn, then open the inbox in Google Chrome and draft replies"
+        ).text
+        == "linkedin messaging in chrome"
+    )
     single = "Open the LinkedIn inbox in Dia and draft a reply to the latest message"
     task, _, ran = simulate(monkeypatch, script=[['done "Suggested reply"']])
     monkeypatch.setattr(task.stop, "wait", lambda _: False)
@@ -522,6 +529,30 @@ def test_dia_message_review_continues_after_sign_in_without_typing(monkeypatch):
     assert task.execute("I'm signed in") == "Kim: Hi"
     assert ran == [Action("click", "Conversation with Kim", 105, 295)]
     assert "approve" not in notices
+
+
+def test_dia_onboarding_pauses_before_input_after_a_clipped_wake_phrase(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    monkeypatch.setattr(
+        desktop,
+        "foreground",
+        lambda: SimpleNamespace(bundleIdentifier=lambda: actions.MAC_APPS["dia"]),
+    )
+    monkeypatch.setattr(
+        desktop,
+        "visible_text",
+        lambda _: [("What's your email?", 300, 305), ("Work email", 300, 420)],
+    )
+    task, _, ran = simulate(monkeypatch)
+    task.spoken = True
+    monkeypatch.setattr(task.stop, "wait", lambda _: False)
+    result = task.execute(
+        "dia browser and then open my linkedin and goof through the first five messages and draft replies for them"
+    )
+    assert task.awaiting_reply and "finish Dia setup" in result
+    assert ran == [Action("open", "linkedin messaging in dia")]
 
 
 def test_inbox_duplicate_names_never_snap_to_a_neighbour(monkeypatch):

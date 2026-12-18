@@ -405,8 +405,16 @@ def launch_parts(prompt, spoken=False):
         target,
         re.I,
     )
-    if launch and browser_first:
+    # The recognizer can drop the first "open" while keeping the second.
+    if browser_first and (
+        launch
+        or (
+            spoken
+            and re.match(rf"(?:{BROWSER})[,.]? (?:and then |and |then )?{LAUNCH} ", target, re.I)
+        )
+    ):
         browser, target = browser_first.groups()
+        launch = True
     elif match := re.fullmatch(rf"(.+?) (?:in|inside|on|using) ({BROWSER})", target, re.I):
         target, browser = match.groups()
     return bool(launch), re.sub("^my ", "", target, flags=re.I), browser.casefold()
@@ -499,7 +507,10 @@ def inbox_launch(prompt, *, spoken=False):
     if re.search(r"\b(?:profile|account|incognito|private|instead|unless|if)\b", prompt, re.I):
         return None
     navigation = re.split(r"\b(?:draft|write|suggest|prepare)\b", prompt, maxsplit=1, flags=re.I)[0]
-    browsers = set(re.findall(rf"\b({BROWSER})\b", navigation.casefold()))
+    browsers = {
+        "chrome" if name == "google chrome" else name
+        for name in re.findall(rf"\b({BROWSER})\b", navigation.casefold())
+    }
     if len(browsers) > 1:
         return None
     # Parse the launch separately without consuming the instructions that follow it.

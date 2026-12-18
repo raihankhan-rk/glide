@@ -616,6 +616,13 @@ class Run:
             desktop.check_browser(self.inbox_browser, self.display_rect)
             front = desktop.foreground()
             frame = self.see()
+            if inbox and turn == 0 and self.inbox_browser == "dia":
+                labels = {text.strip().casefold() for text, _, _ in desktop.visible_text(frame)}
+                if "work email" in labels and any(
+                    "welcome to dia" in text or "your email" in text for text in labels
+                ):
+                    self.awaiting_reply = True
+                    return "Please finish Dia setup and open LinkedIn Messaging, then tell me when you're ready."
             pointer = None
             if self.settings.guide:
                 self.watch = None
@@ -859,6 +866,12 @@ class Run:
                         )
                         self.signal("status", "Replanning")
                         continue
+                    if inbox:
+                        self.awaiting_reply = True
+                        return (
+                            "I couldn't identify the conversations. Please check browser setup and "
+                            "sign-in, then tell me when LinkedIn Messaging is visible."
+                        )
                     if invalid:
                         if self.count:
                             raise Problem(
