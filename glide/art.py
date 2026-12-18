@@ -306,6 +306,79 @@ class Waveform(QWidget):
         p.end()
 
 
+class ActionCursor(QWidget):
+    """A small, input-transparent companion. Animation never delays the action."""
+
+    def __init__(self):
+        super().__init__(
+            None,
+            Qt.Tool
+            | Qt.FramelessWindowHint
+            | Qt.WindowStaysOnTopHint
+            | Qt.WindowTransparentForInput
+            | Qt.WindowDoesNotAcceptFocus,
+        )
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
+        self.setFixedSize(96, 96)
+        self.path = QPainterPath()
+        self.flight = QVariantAnimation(self, duration=480)
+        self.flight.setStartValue(0.0)
+        self.flight.setEndValue(1.0)
+        self.flight.valueChanged.connect(self.advance)
+        self.flight.finished.connect(self.hide)
+
+    def land(self, origin, target):
+        start = self.pos() + self.rect().center() if self.isVisible() else origin
+        self.flight.stop()
+        self.path = QPainterPath(QPointF(start))
+        mid = (QPointF(start) + QPointF(target)) / 2
+        self.path.quadTo(mid + QPointF(18, -32), QPointF(target))
+        self.advance(0)
+        self.show()
+        desktop.pin(self)
+        self.flight.start()
+
+    def advance(self, t):
+        # Reach the target in 144 ms, then leave a fading ripple.
+        point = self.path.pointAtPercent(1 - max(0, 1 - t / 0.30) ** 2)
+        self.move(point.toPoint() - self.rect().center())
+        self.update()
+
+    def paintEvent(self, event):
+        t = self.flight.currentValue()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.translate(self.rect().center())
+        fade = min(1.0, (1 - t) * 3)
+        if t >= 0.30:
+            p.setOpacity(fade * 0.9)
+            p.setPen(QPen(QColor("#ff997f"), 2))
+            radius = 5 + (t - 0.3) * 29
+            p.drawEllipse(QPointF(), radius, radius)
+        p.setOpacity(fade)
+        # A folded paper wing, with its bright tip exactly on the target.
+        wing = QPainterPath(QPointF())
+        wing.quadTo(8, -21, 28, -25)
+        wing.lineTo(22, -10)
+        wing.lineTo(30, -5)
+        wing.quadTo(15, 2, 0, 0)
+        fill = QLinearGradient(0, 0, 26, -19)
+        fill.setColorAt(0, QColor("#ff996c"))
+        fill.setColorAt(0.5, QColor("#ffe1c1"))
+        fill.setColorAt(1, QColor("#b9a0ff"))
+        p.setBrush(fill)
+        p.setPen(QPen(QColor("#372448"), 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.drawPath(wing)
+        p.drawLine(QPointF(4, -2), QPointF(22, -10))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#fcf3ff"))
+        for x, y, r in ((32, -30, 2.2), (38, -35, 1.2)):
+            p.drawEllipse(QPointF(x, y), r, r)
+        p.end()
+
+
 class Overlay(QWidget):
     def __init__(self):
         super().__init__(
@@ -376,7 +449,7 @@ class Overlay(QWidget):
         elif action.kind == "arrow":
             target = self.point(action.x2, action.y2)
         if desktop.permissions()[0]:
-            return desktop.MacAnchor(target.toTuple())
+            return desktop.MacAnchor(self.mapToGlobal(target).toTuple())
         return None
 
     def follow_controls(self):
@@ -393,8 +466,8 @@ class Overlay(QWidget):
         else:
             self.hide()
 
-    def mark(self, action, persistent=False, *, origin=None):
-        self.setGeometry(QApplication.primaryScreen().geometry())
+    def mark(self, action, persistent=False, *, origin=None, screen=None):
+        self.setGeometry((screen or QApplication.primaryScreen()).geometry())
         self.expiry.stop()
         self.stroke.stop()
         self.hover.stop()

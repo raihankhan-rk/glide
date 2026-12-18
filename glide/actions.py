@@ -13,6 +13,7 @@ SITES = {
     "github": "https://github.com/",
     "google": "https://www.google.com/",
     "gmail": "https://mail.google.com/",
+    "gmail compose": "https://mail.google.com/mail/?view=cm&fs=1",
     "wikipedia": "https://www.wikipedia.org/",
 }
 BROWSERS = ("safari", "chrome", "firefox", "dia")
@@ -181,6 +182,8 @@ class Action:
             return False
         if confirm == "all":
             return True
+        if self.kind == "key" and self.text in ("cmd+enter", "ctrl+enter"):
+            return True
         return self.kind in ("click", "double_click", "right_click") and bool(
             RISKY.search(self.text)
         )
@@ -341,6 +344,24 @@ def launch_command(prompt: str) -> Action | None:
     if not launch and not browser and site != "youtube":
         return None
     return Action("open", f"{site} in {browser}" if browser else site)
+
+
+def draft_launch(prompt):
+    """Only a blank draft. Profiles, recipients and instructions need the planner."""
+    command = " ".join(prompt.casefold().rstrip(".!? ").split())
+    command = re.sub(rf"\b({BROWSER}) browser\b", r"\1", command)
+    command = re.sub(rf"\b({BROWSER}) (?=open g ?mail\b)", r"\1 and ", command)
+    match = re.fullmatch(
+        r"(.+?)(?:,? (?:and then |and |then )?)(?:compose|draft|write) "
+        r"(?:(?:a|an) )?(?:new )?e-?mail",
+        command,
+    )
+    if not match:
+        return None
+    destination = launch_command(match[1])
+    if destination and destination.text.partition(" in ")[0] == "gmail":
+        return Action("open", destination.text.replace("gmail", "gmail compose", 1))
+    return None
 
 
 def reflex(prompt: str) -> Action | None:

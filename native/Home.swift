@@ -253,7 +253,7 @@ private struct Home: View {
                         .padding(.top, 3)
                 }
             } else {
-                Text("Hey, I’m ") + Text("Glide.").foregroundColor(.peach)
+                Text("Hey, I’m ") + Text("Milo.").foregroundColor(.peach)
             }
             HStack(spacing: 10) {
                 action(

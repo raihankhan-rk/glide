@@ -11,14 +11,14 @@ from time import monotonic
 import cv2
 
 from . import desktop, providers
-from .actions import Action, MARKS, POINTER, Problem, reflex
+from .actions import Action, MARKS, POINTER, Problem, draft_launch, reflex
 from .echo import Step, canvas, patch
 
 # A steered run must wait for an interrupted drag or chord to release its inputs.
 _input_lock = Lock()
 QUIET = ("status", "acted", "say")
 GUIDANCE = re.compile(
-    r"^(?:(?:hey )?glide[, ]+)?(?:please[, ]+)?(?:(?:can|could|would|will) you )?(?:please[, ]+)?"
+    r"^(?:(?:hey )?(?:glide|milo)[, ]+)?(?:please[, ]+)?(?:(?:can|could|would|will) you )?(?:please[, ]+)?"
     r"(?:what|where|which|how (?:do I|can I|should I|to|does|would I)|"
     r"show me|tell me|explain|help me (?:understand|find|with|locate)|"
     r"point (?:at|to|out)|guide me|circle|"
@@ -68,6 +68,17 @@ FOLLOW_UP = re.compile(
     r"(?:(?:mark|circle|show me|point to)(?: it| that)?|where(?: is|['’]s) (?:it|that))",
     re.I,
 )
+OPEN_ITEM = re.compile(
+    r"\bopen\b.*(?:\b(?:file|document|folder|spreadsheet|presentation|pdf|attachment|"
+    r"image|photo|report|resum[eé]|e-?mail|message)\b|\.\w{2,5}\b)",
+    re.I,
+)
+MAIL_TARGET = re.compile(
+    r"(?:(?:can|could|would) you )?(?:please )?(?:show me|mark|point to|where is) "
+    r"(?:(?:a|an|the|my) )?(?:(.{1,40}?) (?:e-?mail|message)|(?:e-?mail|message) from (.{1,40}?))"
+    r"(?: on (?:my|the) screen)?[.?!]*",
+    re.I,
+)
 
 
 def needs_mark(prompt):
@@ -101,6 +112,9 @@ def asks_for_control(question):
 
 def guide_label(prompt, history):
     """Only reuse a name. Its location must be found again on the current screen."""
+    mail = MAIL_TARGET.fullmatch(prompt)
+    if mail:
+        return mail[1] or mail[2]
     target = LOCATION.match(prompt)
     if not target and history and FOLLOW_UP.fullmatch(prompt.rstrip("!?. ")):
         last = history[-1]
@@ -326,8 +340,30 @@ class Run:
         self.check()
         if self.teach:
             self.steps.append(Step.learn(action, frame))
-        self.signal("acted", action.describe())
+        self.signal("acted", action.describe(), action)
         return None
+
+    def blank_draft(self, launch):
+        self.signal("status", "Opening Gmail")
+        self.operate(launch, None)
+        self.signal("status", "Checking draft")
+        for delay in (0.35, 0.35, 0.5, 0.7, 1, 1.5, 2):
+            if self.stop.wait(delay):
+                self.check()
+            self.guard()
+            labels = {
+                text.strip().casefold(): (x, y) for text, x, y in desktop.visible_text(self.see())
+            }
+            if (
+                "subject" in labels
+                and "send" in labels
+                and labels.keys() & {"to", "recipients", "new message"}
+            ):
+                self.signal("mark", "Subject", Action("point", "Subject", *labels["subject"]))
+                return "Gmail draft open. Who’s it for, and what should it say?"
+        raise Problem(
+            "I opened Gmail’s compose link but couldn’t verify a draft. Is the right account signed in?"
+        )
 
     def execute(self, prompt, routine=None, script=None):
         self.watch = self.device.mouse.position
@@ -355,9 +391,12 @@ class Run:
             return "Walkthrough finished" if self.settings.guide else "Echo finished"
         if GUIDANCE.match(prompt.strip()):
             self.settings = replace(self.settings, guide=True)
+        if not self.settings.guide and (draft := draft_launch(prompt)):
+            return self.blank_draft(draft)
         location = guide_label(prompt.strip(), self.history) if self.settings.guide else ""
         hovered = HOVER.fullmatch(prompt.strip())
         visual = self.settings.guide and needs_mark(prompt)
+        mark_after_open = not self.settings.guide and OPEN_ITEM.search(prompt)
         command = prompt.lower().rstrip(".!")
         drawing = command.strip().rstrip("?")
         if not self.history and re.fullmatch(
@@ -412,7 +451,16 @@ class Run:
             if not turn:
                 start = monotonic()
                 label = f"point to {location}" if location else prompt
-                action = desktop.color_command(frame, prompt) or desktop.label_command(frame, label)
+                try:
+                    action = desktop.color_command(frame, prompt) or desktop.label_command(
+                        frame, label
+                    )
+                except Problem:
+                    # Several senders can have the same name. Let the planner use the subject
+                    # and prior conversation to disambiguate, or ask the user.
+                    if not self.settings.guide or not location:
+                        raise
+                    action = None
                 self.timing("local_match", start)
                 if action:
                     return self.operate(action, frame) or action.describe()
@@ -444,8 +492,10 @@ class Run:
                                     invalid = str(terminal_error)
                         # Prose or a malformed line ends this look; nothing after it is trusted.
                         done.append(
-                            f"(Command rejected: {invalid} Use a supported command, one per "
-                            "line, or ask for clarification. Do not repeat the rejected step.)"
+                            f"(Command rejected: {invalid} Nothing following it ran. "
+                            "Check the new screenshot. Resume at the first unfinished step. "
+                            "Return ONE valid command only, no prose, numbering, JSON or fences. "
+                            'Use ask "question" if blocked.)'
                         )
                         break
                     if (
@@ -466,6 +516,18 @@ class Run:
                             action = replace(action, x=pointer.x, y=pointer.y)
                         else:
                             action = align_mark(frame, action)
+                    if mark_after_open and action.kind == "done" and self.count and not self.marked:
+                        # The opening click's coordinates belong to the previous view.
+                        # Locate the document on a fresh screen, with input disabled.
+                        self.settings = replace(self.settings, guide=True)
+                        mark_after_open = False
+                        visual = retry_mark = True
+                        done.append(
+                            "(The opening step finished. Locate the opened item in the current "
+                            "view. Mark its title or contents, or ask if it isn't visible.)"
+                        )
+                        self.signal("status", "Locating")
+                        break
                     if self.settings.guide and action.kind == "done" and not last_mark:
                         if pointer and hovered:
                             self.operate(replace(pointer, text="Here"), None)
@@ -493,6 +555,7 @@ class Run:
                         len(batch) >= 60
                         or line.lower().startswith("seek ")
                         or action.kind in ("wait", "open")
+                        or (action.kind == "click" and re.search(r"\bcompose\b", action.text, re.I))
                     ):
                         break
             except ScreenChanged as change:
@@ -516,7 +579,19 @@ class Run:
             if not batch:
                 strikes += 1
                 if strikes > 1:
+                    if self.count and invalid and strikes == 2:
+                        done.append(
+                            "(Recovery: choose one visible control using click X Y name, "
+                            'or ask "question". Never repeat earlier input.)'
+                        )
+                        self.signal("status", "Replanning")
+                        continue
                     if invalid:
+                        if self.count:
+                            raise Problem(
+                                f"I completed {self.count} actions but couldn’t plan the next one. "
+                                "Tell me what to do from this screen."
+                            )
                         raise Problem(f"The model sent an invalid command. {invalid}")
                     raise Problem(
                         "The model returned an empty response twice. Check Model → Test speed."

@@ -249,6 +249,11 @@ def test_sign_in_uses_pkce_and_rejects_a_forged_callback(monkeypatch):
 
 def test_wake_phrase():
     assert voice.wake("hey glide scroll down") == "scroll down"
+    assert voice.wake("Hey, Milo! Open Gmail") == "Open Gmail"
+    assert voice.wake("Milo") == ""
+    assert voice.wake("hey mylo open Dia") == "open Dia"
+    assert voice.wake("ask Milo to open Dia") is None
+    assert voice.wake("we glide past") is None
     assert voice.wake("hey glide") == ""
     assert voice.wake("okay glide, new tab") == "new tab"
     assert voice.wake("we should glide over this") is None
@@ -778,6 +783,54 @@ def test_profile_request_looks_again_after_launch(monkeypatch):
     assert ran == [Action("open", "dia")]
 
 
+def test_blank_gmail_draft_uses_named_browser_and_checks_for_editor(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    prompt = "Open Dia browser, open Gmail in it, and compose an email."
+    task, notices, ran = simulate(monkeypatch)
+    monkeypatch.setattr(task.stop, "wait", lambda seconds: False)
+    views = iter([[], [("To", 20, 50), ("Subject", 25, 80), ("Send", 25, 900)]])
+    monkeypatch.setattr(desktop, "visible_text", lambda frame: iter(next(views, [])))
+    assert "draft open" in task.execute(prompt)
+    assert ran == [Action("open", "gmail compose in dia")]
+    assert "mark" in notices
+    assert actions.draft_launch(prompt.replace(",", "")) == ran[0]
+    assert actions.draft_launch("Open Gmail in Dia and compose an email to Sam") is None
+    assert (
+        actions.draft_launch("Open Dia with profile Work, open Gmail and compose an email") is None
+    )
+    with pytest.raises(Problem, match="verify a draft"):
+        task.execute(prompt)
+    task, _, ran = simulate(monkeypatch, guide=True, script=[['done "Use Compose"']])
+    task.execute(prompt)
+    assert not ran
+
+
+def test_replan_mid_task_and_verify_compose_before_input(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    task, _, ran = simulate(
+        monkeypatch,
+        script=[
+            ["open dia"],
+            ["open gmail in dia"],
+            ["compose", "click 20 50 Send"],
+            ["Gmail.compose()"],
+            ["click 35 170 Compose", "key enter"],
+            ['ask "Who is it for?"'],
+        ],
+    )
+    monkeypatch.setattr(task.stop, "wait", lambda seconds: False)
+    assert (
+        task.execute("Open Dia, go to Gmail and draft a note about the launch") == "Who is it for?"
+    )
+    assert [a.text for a in ran] == ["dia", "gmail in dia", "Compose"]
+    assert Action("key", "cmd+enter").review()
+    assert Action("key", "ctrl+enter").review()
+
+
 def test_empty_and_invalid_responses_recover_or_explain(monkeypatch):
     task, _, ran = simulate(monkeypatch, script=[[], ['done "ready"']])
     assert task.execute("Check the page") == "ready"
@@ -1080,6 +1133,48 @@ def test_mark_at_pointer_and_find_named_followup_locally(monkeypatch):
         monkeypatch.setattr(desktop, "label_command", find)
         assert task.execute(prompt) == "Apply"
         assert "mark" in notices and not actions
+
+
+def test_local_sender_and_post_open_mark(monkeypatch):
+    task, notices, actions = simulate(monkeypatch)
+
+    def label(frame, command):
+        assert command == "point to Figma"
+        return Action("circle", "Figma", 230, 310)
+
+    monkeypatch.setattr(desktop, "label_command", label)
+    task.execute("Show me the Figma email on the screen")
+    assert "mark" in notices and not actions
+
+    task, notices, actions = simulate(
+        monkeypatch,
+        script=[
+            ["double 250 450 Report.pdf", 'done "Opened"'],
+            ["point 590 110 Report.pdf", 'done "Here is the report."'],
+        ],
+    )
+    assert task.execute("Open the Report.pdf file") == "Here is the report."
+    assert [a.kind for a in actions] == ["double_click"]
+    assert notices.index("acted") < notices.index("mark")
+    assert task.settings.guide
+
+
+def test_action_cursor_lands_then_disappears():
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import QPoint, Qt
+    from glide.art import ActionCursor
+
+    qt = QApplication.instance() or QApplication([])
+    cursor = ActionCursor()
+    target = QPoint(330, 200)
+    cursor.land(QPoint(400, 20), target)
+    cursor.flight.setCurrentTime(180)
+    qt.processEvents()
+    assert cursor.pos() + cursor.rect().center() == target
+    assert cursor.windowFlags() & Qt.WindowTransparentForInput
+    assert not cursor.grab().isNull()
+    cursor.flight.setCurrentTime(cursor.flight.duration())
+    assert not cursor.isVisible()
 
 
 def test_guide_marks_follow_scroll_and_never_mix_with_approval(monkeypatch):

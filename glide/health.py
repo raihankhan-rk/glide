@@ -88,7 +88,7 @@ def survey(settings, shortcuts, calling, probe=True):
     device = microphone()
     checks.append(Check("Microphone", "good" if device else "bad", device or "No microphone found"))
     if voice.available():
-        heard = "Listening for “Hey Glide”" if settings.wake else "Installed"
+        heard = "Listening for “Hey Milo”" if settings.wake else "Installed"
         checks.append(Check("Voice pack", "good", f"{heard}   ·   speech stays on this computer"))
     else:
         checks.append(Check("Voice pack", "off", "Not downloaded", "Download", "voice"))

@@ -104,9 +104,10 @@ def install(progress, stop, parakeet=False):
                 temp.unlink(missing_ok=True)
 
 
-# The recogniser hears "hey" as hay, haig and worse, but gets "glide" right. So the phrase is
-# "glide" as the first or second word of an utterance, whatever the word before it was.
-WAKE = re.compile(r"^(?:o k |\w+,? )?(?:glide|glyde)\b[ ,.!?]*")
+# Accept a standalone name or an explicit greeting. A name in ordinary conversation
+# ("ask Milo", "we glide") must not turn the rest of the sentence into a command.
+WAKE = re.compile(r"^\s*(?:(?:hey|hay|hi|okay|ok|o k)[,.! ]+)?(?:milo|mylo|glide|glyde)\b[ ,.!?]*")
+STOP_WORDS = ("stop", "cancel", "stop glide", "stop milo")
 
 
 def wake(text):
@@ -207,7 +208,7 @@ class Decoder:
         # Compare the selected recognizer's own words before any command shortcuts.
         if isinstance(self.turn, TestTurn):
             return self.transcribe(samples)
-        if text in ("stop", "cancel", "stop glide"):
+        if text in STOP_WORDS:
             return text
         words = self.transcribe(samples).lower().rstrip(".!?")
         if not words or words.startswith(("[", "(")):

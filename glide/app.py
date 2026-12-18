@@ -9,8 +9,8 @@ from threading import Event, Thread
 from time import monotonic, perf_counter
 
 import numpy as np
-from PySide6.QtCore import QMetaObject, QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QIcon, QFont
+from PySide6.QtCore import QMetaObject, QObject, QPoint, Qt, QTimer, Signal
+from PySide6.QtGui import QCursor, QIcon, QFont
 from PySide6.QtWidgets import (
     QApplication,
     QLabel,
@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from . import desktop, health, providers, voice
 from .actions import POINTER, Problem, launch_command
-from .art import Orb, Overlay, Sky, brand, code, icon
+from .art import ActionCursor, Orb, Overlay, Sky, brand, code, icon
 from .call import Call, tunnel_ready
 from .echo import DATA, load_library, save_library, write_local
 from .engine import Run, Settings
@@ -32,6 +32,7 @@ from .mic_test import MicTest
 from .providers import PROVIDERS
 from .widgets import (
     Bar,
+    StatusCopy,
     Window,
     STYLE,
     TALK_KEYS,
@@ -49,7 +50,7 @@ from .widgets import (
 )
 
 CONFIG = DATA / "preferences.json"
-STOP_WORDS = ("stop", "cancel", "stop glide")
+STOP_WORDS = voice.STOP_WORDS
 QUIET = 45  # seconds a live voice session stays open with nobody talking
 
 
@@ -139,7 +140,10 @@ class Controller(QObject):
         self.step = 0
         self.target = desktop.foreground()
         self.device = None
+        self.display = QApplication.primaryScreen()
+        self.copies = []
         self.overlay = Overlay()
+        self.action_cursor = ActionCursor()
         self.bar = Bar(self)
         self.window = Window(self)
         self.survey_id = 0
@@ -174,6 +178,9 @@ class Controller(QObject):
             self.tray.show()
         self.present_bar()
         QApplication.instance().primaryScreenChanged.connect(self.display_changed)
+        if QApplication.platformName() == "cocoa":
+            QApplication.instance().screenRemoved.connect(self.display_changed)
+            desktop.watch_spaces(self.space_changed)
         # Call Glide captures guide marks and approval targets with the desktop.
         desktop.pin(self.overlay, hide_from_capture=False)
         # Settings shows the pairing code, which a phone already on a call must not read.
@@ -201,19 +208,61 @@ class Controller(QObject):
         self.bar.show()
         self.bar.place()
         desktop.pin(self.bar)
+        self.sync_displays(repin=True)
+
+    def choose_display(self, *, primary=False):
+        if QApplication.platformName() != "cocoa":
+            return
+        screen = QApplication.primaryScreen()
+        if not primary and not (self.on_call or self.stream):
+            screen = QApplication.screenAt(QCursor.pos()) or screen
+        if self.display != screen:
+            self.display = screen
+            self.overlay.hide()
+            self.present_bar()
+
+    def sync_displays(self, repin=False):
+        if QApplication.platformName() != "cocoa":
+            return
+        others = [s for s in QApplication.screens() if s != self.display and not self.paused]
+        while len(self.copies) > len(others):
+            copy = self.copies.pop()
+            copy.hide()
+            copy.deleteLater()
+        for index, screen in enumerate(others):
+            if index == len(self.copies):
+                self.copies.append(StatusCopy())
+            copy = self.copies[index]
+            copy.sync(self.bar, screen.availableGeometry())
+            if repin or not copy.isVisible():
+                copy.show()
+                desktop.pin(copy)
+
+    def space_changed(self):
+        if self.paused:
+            return
+        self.present_bar()
+        # macOS may finish ordering full-screen windows after the Space notification.
+        QTimer.singleShot(350, self.present_bar)
 
     def display_changed(self, screen):
         if screen:
+            self.display = QApplication.primaryScreen()
+            if self.task:
+                self.cancel()
             self.overlay.hide()
             self.present_bar()
 
     def track(self):
         front = desktop.foreground()
+        if not self.paused and not self.task and not self.bar.open and not self.overlay.isVisible():
+            self.choose_display()
+        self.sync_displays()
         if front and front != self.target:
             if not self.task:
                 self.overlay.hide()
                 # Keep the answer and any draft available when the user reopens the pill.
-                if not self.pending:
+                if not self.pending and self.bar.text.objectName() != "error":
                     self.bar.expand(False)
             self.present_bar()
         self.target = front or self.target
@@ -270,6 +319,8 @@ class Controller(QObject):
     def summon(self):
         if self.paused:
             self.unpause()
+        if not self.task:
+            self.choose_display()
         self.target = desktop.foreground() or self.target
         self.bar.expand()
         self.bar.show()
@@ -280,6 +331,7 @@ class Controller(QObject):
         background(providers.warm, replace(self.settings))
 
     def cancel(self):
+        self.action_cursor.hide()
         self.overlay.hide()
         if self.task:
             self.task.stop.set()
@@ -333,6 +385,7 @@ class Controller(QObject):
         self.stop()
         self.end_voice()
         self.bar.hide()
+        self.sync_displays()
         self.rebuild()
 
     def unpause(self):
@@ -407,13 +460,13 @@ class Controller(QObject):
         """A coding agent or the live model asked for something. Runs on the main thread."""
         self.window.hide()
         before = self.task
-        self.start(job.prompt, script=job.script)
+        self.start(job.prompt, script=job.script, primary=True)
         if self.task and self.task is not before:
             self.task.job = job
         else:
             job.settle(self.bar.text.text() or "Could not start.", True)
 
-    def start(self, prompt, routine=None, script=None, *, spoken=False):
+    def start(self, prompt, routine=None, script=None, *, spoken=False, primary=False):
         started = monotonic()
         if prompt.casefold() in STOP_WORDS:
             self.cancel()
@@ -435,6 +488,7 @@ class Controller(QObject):
             )
         self.cancel()
         self.bar.say()
+        self.choose_display(primary=primary)
         self.target = desktop.foreground() or self.target
         if self.device is None:
             try:
@@ -456,6 +510,9 @@ class Controller(QObject):
             self.recording is not None,
         )
         task.prompt = prompt
+        task.display_rect = (
+            self.display.geometry().getRect() if QApplication.platformName() == "cocoa" else None
+        )
         task.spoken = spoken
         # An exact app/site launch doesn't use the previous window. A compound
         # request, Echo or agent script can still depend on that window.
@@ -506,6 +563,8 @@ class Controller(QObject):
 
     def run(self, task, routine, script=None):
         try:
+            if task.display_rect:
+                desktop.select_display(*task.display_rect)
             reply = task.execute(task.prompt, routine, script)
             self.done.emit(task, reply, False)
         except Problem as exc:
@@ -525,12 +584,23 @@ class Controller(QObject):
             if self.bar.uncover(event.action):
                 event.value = "moved"
         elif event.kind == "mark":
+            self.action_cursor.hide()
             self.bar.uncover(event.action)
             origin = self.bar.orb.mapToGlobal(self.bar.orb.rect().center())
-            self.overlay.mark(event.action, origin=origin)
+            self.overlay.mark(event.action, origin=origin, screen=self.display)
             self.bar.task_status("Pointing")
             self.bar.raise_()
         elif event.kind in ("status", "acted"):
+            action = event.action
+            if action and action.kind in POINTER:
+                x, y = (action.x2, action.y2) if action.kind == "drag" else (action.x, action.y)
+                screen = self.display.geometry()
+                target = screen.topLeft()
+                target += QPoint(
+                    round(x * (screen.width() - 1) / 1000), round(y * (screen.height() - 1) / 1000)
+                )
+                origin = self.bar.orb.mapToGlobal(self.bar.orb.rect().center())
+                self.action_cursor.land(origin, target)
             self.bar.task_status(event.message if event.kind == "status" else "Working")
             self.placeholder(event.message + "…" if event.kind == "status" else event.message)
         elif event.kind == "say":
@@ -543,7 +613,8 @@ class Controller(QObject):
             return
         else:
             if event.kind == "approve" and event.action.kind in POINTER:
-                self.overlay.mark(event.action, True)
+                self.action_cursor.hide()
+                self.overlay.mark(event.action, True, screen=self.display)
                 self.bar.raise_()
             self.pending = event
             self.step += 1
@@ -586,6 +657,7 @@ class Controller(QObject):
         if task.job:
             task.job.settle(message, error)
         if error:
+            self.action_cursor.hide()
             self.overlay.hide()
         elif self.recording is not None:
             self.recording.extend(task.steps)
@@ -933,7 +1005,7 @@ class Controller(QObject):
             if self.paused
             else "I’m listening."
             if listening
-            else "Hey, I’m Glide."
+            else "Hey, I’m Milo."
         )
         text.addLayout(row(None, label(title, "section"), None))
         if self.stream:
@@ -1223,7 +1295,7 @@ class Controller(QObject):
         test = button("Test microphone", self.test_mic, role="soft", width=0, height=30)
         test.setEnabled(installed and not self.paused)
         layout.addLayout(row(label("On this computer", "heading"), None, test))
-        wake = Switch("Listen for “Hey Glide”")
+        wake = Switch("Listen for “Hey Milo”")
         wake.setChecked(self.settings.wake)
         wake.setEnabled(installed)
         wake.toggled.connect(self.wake)
@@ -1289,7 +1361,7 @@ class Controller(QObject):
         option = "Option" if sys.platform == "darwin" else "Alt"
         layout.addWidget(
             label(
-                f"Tap right {option} to start or stop listening. With “Hey Glide” on, the mic stays open locally for the wake phrase.",
+                f"Tap right {option} to start or stop listening. Wake mode listens locally for “Milo”, “Hey Milo” or “Hey Glide”.",
                 "hint",
                 True,
             )

@@ -177,13 +177,10 @@ def color_command(frame, prompt):
     return None
 
 
-def label_command(frame, prompt):
-    """Skip the vision LM for one exact, unambiguous text line on macOS."""
-    match = re.fullmatch(
-        r"(click|double click|right click|circle|show me|point to) (.{1,60})", prompt, re.I
-    )
-    if sys.platform != "darwin" or not match:
-        return None
+def visible_text(frame):
+    """Recognize text locally, in the same coordinate space as the planner."""
+    if sys.platform != "darwin":
+        return
     import Vision
     from Foundation import NSData
 
@@ -196,14 +193,25 @@ def label_command(frame, prompt):
     success, _ = handler.performRequests_error_([request], None)
     if not success:
         return None
-    targets = []
     for item in request.results():
         candidates = item.topCandidates_(1)
-        if candidates and candidates[0].string().casefold() == match[2].casefold():
+        if candidates:
             box = item.boundingBox()
             x = round(1000 * (box.origin.x + box.size.width / 2))
             y = round(1000 * (1 - box.origin.y - box.size.height / 2))
-            targets.append((x, y))
+            yield str(candidates[0].string()), x, y
+
+
+def label_command(frame, prompt):
+    """Skip the vision LM for one exact, unambiguous text line on macOS."""
+    match = re.fullmatch(
+        r"(click|double click|right click|circle|show me|point to) (.{1,60})", prompt, re.I
+    )
+    if not match:
+        return None
+    targets = [
+        (x, y) for text, x, y in visible_text(frame) if text.casefold() == match[2].casefold()
+    ]
     if len(targets) == 1:
         kind = match[1].lower().replace(" ", "_")
         if kind in ("point_to", "show_me"):
@@ -219,6 +227,21 @@ def primary(source):
 
 
 _local = threading.local()
+
+
+def select_display(left, top, width, height):
+    """Bind the worker's captures and pointer coordinates to the same Mac display."""
+    source, _ = screen()
+    for monitor in source.monitors[1:]:
+        if tuple(monitor[k] for k in ("left", "top", "width", "height")) == (
+            left,
+            top,
+            width,
+            height,
+        ):
+            _local.monitor = monitor
+            return
+    raise Problem("Display layout changed. Move the pointer to the target screen and retry.")
 
 
 def screen():
@@ -324,6 +347,26 @@ def pin(widget, hide_from_capture=True):
         unseen(widget)
     if widget.isVisible():
         window.orderFrontRegardless()
+
+
+def watch_spaces(callback):
+    """Full-screen transitions can switch Spaces without changing the foreground app."""
+    if sys.platform != "darwin":
+        return
+    from AppKit import NSWorkspace, NSWorkspaceActiveSpaceDidChangeNotification
+    from Foundation import NSOperationQueue
+    from PySide6.QtWidgets import QApplication
+
+    if QApplication.platformName() != "cocoa":
+        return
+    center = NSWorkspace.sharedWorkspace().notificationCenter()
+    token = center.addObserverForName_object_queue_usingBlock_(
+        NSWorkspaceActiveSpaceDidChangeNotification,
+        None,
+        NSOperationQueue.mainQueue(),
+        lambda notification: callback(),
+    )
+    QApplication.instance().aboutToQuit.connect(lambda: center.removeObserver_(token))
 
 
 class MacAnchor:

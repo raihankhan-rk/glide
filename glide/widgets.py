@@ -15,7 +15,6 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QPainter, QRegion
 from PySide6.QtWidgets import (
-    QApplication,
     QCheckBox,
     QComboBox,
     QPushButton,
@@ -242,6 +241,47 @@ def line_vertical():
     divider = QFrame(objectName="line")
     divider.setFixedSize(1, 18)
     return divider
+
+
+class StatusCopy(QWidget):
+    """A read-only status indicator on each additional Mac display."""
+
+    def __init__(self):
+        super().__init__(
+            None,
+            Qt.Tool
+            | Qt.FramelessWindowHint
+            | Qt.WindowStaysOnTopHint
+            | Qt.WindowTransparentForInput
+            | Qt.WindowDoesNotAcceptFocus,
+        )
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.orb = Orb(28)
+        self.status = label("", "caption")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(8, 4, 12, 4)
+        layout.addWidget(self.orb)
+        layout.addWidget(self.status)
+
+    def sync(self, bar, area):
+        text = bar.progress.text() if bar.orb.busy else bar.voice_label.text()
+        if bar.actions_shown or bar.bubble.isVisible():
+            text = bar.caption.text() if bar.actions_shown else bar.text.text()
+        text = self.status.fontMetrics().elidedText(" ".join(text.split()), Qt.ElideRight, 315)
+        self.status.setText(text or "Glide")
+        self.orb.animate(bar.orb.busy, bar.orb.voice)
+        self.adjustSize()
+        self.move(area.center().x() - self.width() // 2, area.top() + 6)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setBrush(QColor("#272033"))
+        painter.setPen(QColor("#58436b"))
+        painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 18, 18)
+        painter.end()
 
 
 class Bar(QWidget):
@@ -538,7 +578,7 @@ class Bar(QWidget):
         return self.side if self.task_side is None else self.task_side
 
     def uncover(self, action):
-        screen = QApplication.primaryScreen().geometry()
+        screen = self.controller.display.geometry()
         points = [(action.x, action.y)]
         if action.kind == "drag":
             points.append((action.x2, action.y2))
@@ -554,7 +594,7 @@ class Bar(QWidget):
         return False
 
     def place(self):
-        area = QApplication.primaryScreen().availableGeometry()
+        area = self.controller.display.availableGeometry()
         side = self.position_side()
         x = (
             area.left() + 4
@@ -674,7 +714,7 @@ class Bar(QWidget):
 
     def mouseMoveEvent(self, event):
         if self.drag and abs(event.globalPosition().x() - self.drag[0]) > 60:
-            area = QApplication.primaryScreen().availableGeometry()
+            area = self.controller.display.availableGeometry()
             third = (event.globalPosition().x() - area.left()) / area.width()
             side = -1 if third < 0.33 else 1 if third > 0.67 else 0
             self.drag = (self.drag[0], True)
