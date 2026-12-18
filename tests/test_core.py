@@ -318,6 +318,9 @@ def test_mac_launches_skip_vision_for_exact_requests(monkeypatch):
     assert reflex("You do it") is None
     assert reflex("open safari and click the first link") is None
     assert reflex("open https://example.org") == Action("open", "https://example.org")
+    for name in ("README.md", "report.pages", "slides.key", "demo.mov", "data.json"):
+        assert reflex("Open " + name) is None
+    assert reflex("Open https://readme.md").text == "https://readme.md"
 
 
 def test_browser_and_site_are_one_local_operation(monkeypatch):

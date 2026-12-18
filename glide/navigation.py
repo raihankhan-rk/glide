@@ -6,6 +6,11 @@ import sys
 
 import httpx
 
+DOCUMENT = re.compile(
+    r"\.(?:md|markdown|rst|pdf|docx?|xlsx?|txt|rtf|png|jpe?g|gif|svg|webp|heic|csv|pptx?|"
+    r"pages|numbers|key|dmg|html?|json|ya?ml|py|js|css|toml|log|mp[34]|mov|wav)$"
+)
+
 
 def web_url(text):
     """Turn a complete web address into an HTTP(S) URL. Keep path and query case."""
@@ -32,7 +37,7 @@ def web_url(text):
         # Leave local filenames and incomplete spoken addresses for the planner.
         if "." not in host or (host.startswith("www.") and host.count(".") < 2):
             return None
-        if re.search(r"\.(pdf|docx?|xlsx?|txt|png|jpe?g|csv|pptx?|dmg)$", host):
+        if not url.path.strip("/") and DOCUMENT.search(host):
             return None
     if ":" not in host:
         for label in host.removesuffix(".").split("."):
