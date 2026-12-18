@@ -328,7 +328,8 @@ def body(settings, text, image, reason=False):
             {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + image}},
         ]
     if settings.provider == "gemini":
-        data["reasoning_effort"] = "low" if reason else "none"
+        # Gemini 3.8 Flash rejects both "none" and "minimal" with INVALID_ARGUMENT.
+        data["reasoning_effort"] = "low" if reason or model == "gemini-3.8-flash" else "none"
     if settings.provider == "openrouter":
         data["reasoning"] = {"effort": "low" if reason else "none"}
         if settings.hosts.strip():

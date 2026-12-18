@@ -1234,6 +1234,9 @@ def test_reasoning_on_complex_requests_and_stalled_navigation(monkeypatch):
     assert not providers.needs_reasoning("Click Settings", [], [], settings)
     assert not providers.needs_reasoning(prompt, [], ["click 420 500 Reports"], settings)
     assert providers.body(settings, prompt, "img", True)[1]["reasoning_effort"] == "low"
+    assert providers.body(settings, "Click", "img")[1]["reasoning_effort"] == "none"
+    settings.models["gemini"] = "gemini-3.8-flash"
+    assert providers.body(settings, "Click", "img")[1]["reasoning_effort"] == "low"
     claude = Settings(provider="anthropic")
     assert providers.body(claude, prompt, "img", True)[1]["output_config"]["effort"] == "medium"
     assert (
