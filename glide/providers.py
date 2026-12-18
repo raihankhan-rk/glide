@@ -471,14 +471,18 @@ def context(prompt, history, done, settings, pointer=None, pixels=None):
             "and point at the opened item's title before done."
         )
     mail_request = r"\b(?:g?mail|e-?mail|compose|draft)\b"
-    previous = history[-1] if history else {}
-    continuing_draft = previous.get("reply", "").endswith("?") and re.search(
-        mail_request, previous.get("request", ""), re.I
-    )
-    if not settings.guide and (continuing_draft or re.search(mail_request, prompt, re.I)):
+    # A recipient, subject and body can arrive in separate answers. Stop at
+    # a completed turn so an unrelated request doesn't inherit an old draft.
+    mail_task = re.search(mail_request, prompt, re.I)
+    for previous in reversed(history):
+        if mail_task or not previous.get("reply", "").rstrip().endswith("?"):
+            break
+        mail_task = re.search(mail_request, previous.get("request", ""), re.I)
+    if not settings.guide and mail_task:
         state["mail"] = (
-            "For a mail task or a reply to a draft question, continue in the visible editor. "
-            "Compose is a visible button, not a command. Click it once if no editor is open. "
+            "Only start a new draft if the user asked to write a new message. "
+            "For a draft follow-up, continue in the visible editor. "
+            "To start a new draft with no editor open, click the visible Compose button once. "
             "Stop after this click. Verify To, Subject and the message body on the next view. "
             'Use click X Y field name followed by type "text" for each supplied field. '
             "Leave drafts unsent. Ask for missing recipient or content. Never use Send or "

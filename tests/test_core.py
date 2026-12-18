@@ -836,14 +836,16 @@ def test_replan_mid_task_and_verify_compose_before_input(monkeypatch):
     assert Action("key", "ctrl+enter").review()
 
 
-def test_draft_follow_up_does_not_retype_after_invalid_line(monkeypatch):
+@pytest.mark.parametrize("replay_click", [False, True])
+def test_draft_follow_up_does_not_retype_after_invalid_line(monkeypatch, replay_click):
     history = [{"request": "Open Gmail and compose an email", "reply": "Who is it for?"}]
     prompt = "Sam at sam@example.com. Tell them the review is ready."
     task, notices, ran = simulate(
         monkeypatch,
         script=[
             ["click 200 300 To", 'type "sam@example.com"', "prose"],
-            ['type "sam@example.com"', "click 900 900 Send"],
+            (["click 200 300 To"] if replay_click else [])
+            + ['type "sam@example.com"', "click 900 900 Send"],
             ["click 200 450 Body", 'type "The review is ready."', 'done "Draft ready"'],
         ],
     )
@@ -852,6 +854,16 @@ def test_draft_follow_up_does_not_retype_after_invalid_line(monkeypatch):
     assert task.execute(prompt) == "Draft ready"
     assert [a.text for a in ran] == ["To", "sam@example.com", "Body", "The review is ready."]
     assert "approve" not in notices
+
+
+def test_draft_instructions_follow_consecutive_questions_only():
+    history = [
+        {"request": "Open Gmail and compose an email", "reply": "Who is it for?"},
+        {"request": "Sam at sam@example.com", "reply": "What should it say?"},
+    ]
+    assert "Leave drafts unsent" in providers.context("See you soon.", history, [], Settings())
+    history.append({"request": "See you soon.", "reply": "Draft ready."})
+    assert "Leave drafts unsent" not in providers.context("Open Finder", history, [], Settings())
 
 
 @pytest.mark.parametrize(

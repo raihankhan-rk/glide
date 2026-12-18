@@ -435,7 +435,7 @@ class Run:
             reply = self.operate(action, None, direct=not self.job)
             return reply or action.kind.replace("_", " ").capitalize() + " complete"
         done, previous, strikes = [], [], 0
-        last_input = None
+        completed_inputs = set()
         recovering = False
         repeated = False
         unmarked_answer = ""
@@ -509,11 +509,7 @@ class Run:
                             'Use ask "question" if blocked.)'
                         )
                         break
-                    if (
-                        recovering
-                        and action.kind in ("open", "type", "click", "double_click")
-                        and action == last_input
-                    ):
+                    if recovering and action in completed_inputs:
                         invalid = "That step already ran."
                         done.append(
                             "(Command rejected: that step already ran. Verify its effect on "
@@ -572,8 +568,9 @@ class Run:
                             retry_mark = True
                             break
                     reply = self.operate(action, None if batch else frame)
+                    if action.kind in ("open", "type", "click", "double_click"):
+                        completed_inputs.add(action)
                     if action.kind not in (*MARKS, "wait", "say", "ask", "done"):
-                        last_input = action
                         recovering = False
                     if action.kind in MARKS:
                         # Keep reading the same stream for the explanation and other marks.
