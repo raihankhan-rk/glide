@@ -839,6 +839,17 @@ def test_local_commands_after_chat(prompt):
     assert text_only("Ask: " + prompt, history)
 
 
+def test_site_question_after_chat(monkeypatch):
+    from glide import actions
+    from glide.conversation import text_only
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    history = [{"chat": True}]
+    assert text_only("YouTube?", history)
+    assert not text_only("YouTube", history)
+    assert not text_only("Can you open YouTube?", history)
+
+
 def test_history_budget_and_custom_endpoint_isolation():
     from glide.conversation import Turn, history_for
 

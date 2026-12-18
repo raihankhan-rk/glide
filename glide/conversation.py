@@ -90,6 +90,10 @@ def text_only(prompt, history):
     if re.match(r"^(?:where|which one|what should i do)\b", words):
         return False
     if previous.get("chat"):
+        # The local launcher strips question marks even on bare site names.
+        # Explicit launch requests have already matched DESKTOP above.
+        if words.rstrip(".!").endswith("?"):
+            return True
         try:
             return reflex(prompt) is None
         except Problem:
