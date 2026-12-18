@@ -413,6 +413,9 @@ def inbox_launch(prompt, *, spoken=False):
         return None
     if re.search(r"\b(?:profile|account|incognito|private|instead|unless|if)\b", prompt, re.I):
         return None
+    browsers = set(re.findall(rf"\b({BROWSER})\b", prompt.casefold()))
+    if len(browsers) > 1:
+        return None
     # Parse the launch separately without consuming the instructions that follow it.
     for boundary in re.finditer(r", | (?:and|then|to) ", prompt, re.I):
         prefix = prompt[: boundary.start()]
@@ -420,9 +423,19 @@ def inbox_launch(prompt, *, spoken=False):
             continue
         launch = launch_command(prefix, spoken=spoken)
         if launch:
-            site, separator, browser = launch.text.partition(" in ")
+            site, _, browser = launch.text.partition(" in ")
             if site in ("linkedin", "linkedin messaging"):
-                return Action("open", "linkedin messaging" + separator + browser)
+                if not browser and browsers:
+                    # The browser can qualify a later clause: "then open the inbox in Dia".
+                    suffix = prompt[boundary.end() :]
+                    if not re.search(
+                        r"\b(?:in|on|using|inside) (?:the |my )?(?:google )?" + rf"(?:{BROWSER})\b",
+                        suffix,
+                        re.I,
+                    ):
+                        return None
+                    browser = browsers.pop()
+                return Action("open", "linkedin messaging" + (f" in {browser}" if browser else ""))
     return None
 
 

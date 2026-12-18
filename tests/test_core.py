@@ -413,6 +413,14 @@ def test_dia_message_review_continues_after_sign_in_without_typing(monkeypatch):
     launch = Action("open", "linkedin messaging in dia")
     assert reflex(prompt) is None
     assert actions.inbox_launch(prompt.replace("goof", "go")) == launch
+    assert (
+        actions.inbox_launch("Open LinkedIn, then open the inbox in Dia and draft replies")
+        == launch
+    )
+    assert (
+        actions.inbox_launch("Open LinkedIn in Chrome or Dia and draft replies to my messages")
+        is None
+    )
     assert actions.inbox_launch(prompt.replace("dia browser", "Dia with Work profile")) is None
     task, _, ran = simulate(monkeypatch, script=[['ask "Please sign in."']])
     monkeypatch.setattr(task.stop, "wait", lambda _: False)
