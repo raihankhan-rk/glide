@@ -219,6 +219,18 @@ def stable(before, after, action):
     return True
 
 
+def same_target(first, second):
+    if first == second:
+        return True
+    clicks = ("click", "double_click")
+    return (
+        first.kind in clicks
+        and second.kind in clicks
+        and abs(first.x - second.x) <= 6
+        and abs(first.y - second.y) <= 6
+    )
+
+
 class Run:
     def __init__(self, device, settings, notify, history=None, teach=False):
         self.device = device
@@ -237,6 +249,7 @@ class Run:
         self.cursor_pending = False
         self.count = 0
         self.job = None
+        self.coupon = False
         self.trace = os.environ.get("GLIDE_TIMINGS") == "1"
 
     def timing(self, stage, start):
@@ -311,7 +324,7 @@ class Run:
                 return None
             return action.describe() if self.settings.guide else None
         scroll_origin = self.device.mouse.position if action.kind == "scroll" else None
-        review = action.review(self.settings.confirm, direct)
+        review = action.review(self.settings.confirm, direct) or self.coupon_submission(action)
         if action.kind in POINTER and (
             action.y <= 160 or (action.kind == "drag" and action.y2 <= 160)
         ):
@@ -367,6 +380,16 @@ class Run:
         self.signal("acted", action.describe())
         return None
 
+    def coupon_submission(self, action):
+        if not self.coupon:
+            return False
+        if action.kind == "key":
+            return action.text in ("enter", "space")
+        return action.kind in ("click", "double_click", "right_click") and (
+            not action.text
+            or re.search(r"\b(create|save|apply|activate|finish|done)\b", action.text, re.I)
+        )
+
     def blank_draft(self, launch):
         self.signal("status", "Opening Gmail")
         self.operate(launch, None)
@@ -393,6 +416,7 @@ class Run:
 
     def execute(self, prompt, routine=None, script=None):
         self.watch = self.device.mouse.position
+        self.coupon = providers.stripe_coupon(providers.ongoing_request(prompt, self.history))
         if script:
             # Commands from a coding agent: reviewed like a model's, never like the user's own.
             # The first is checked against the screenshot the agent planned on, when it has one.
@@ -460,6 +484,10 @@ class Run:
         unmarked_answer = ""
         waits = 0
         refreshed = False
+        previous_view = None
+        last_navigation = None
+        blocked = []
+        complex_task = providers.needs_reasoning(prompt, self.history, [], self.settings)
         for turn in range(30):
             self.guard()
             front = desktop.foreground()
@@ -476,7 +504,22 @@ class Run:
                         ) from None
             else:
                 self.watch = self.device.mouse.position
-            self.signal("status", "Looking" if not turn else "Checking")
+            if not self.settings.guide and (last_navigation or blocked):
+                # Compare the page, not just the clicked tab, which can stay in place.
+                view = cv2.resize(frame, (160, 100), interpolation=cv2.INTER_AREA)
+                if cv2.absdiff(previous_view, view).mean() > 2:
+                    blocked.clear()
+                elif last_navigation:
+                    blocked.append(last_navigation)
+                    done.append(
+                        "(Recovery: the last navigation left the page unchanged. "
+                        "Check for loading, try another route or ask for missing information. "
+                        "Do not repeat the same action.)"
+                    )
+            if providers.needs_reasoning(prompt, self.history, done, self.settings):
+                self.signal("status", "Replanning" if turn else "Planning")
+            else:
+                self.signal("status", "Looking" if not turn else "Checking")
             if not turn:
                 start = monotonic()
                 label = f"point to {location}" if location else prompt
@@ -500,6 +543,7 @@ class Run:
             )
             last_mark = None
             retry_mark = False
+            last_navigation = None
             try:
                 for line in lines:
                     if not batch:
@@ -526,6 +570,12 @@ class Run:
                             "Check the new screenshot. Resume at the first unfinished step. "
                             "Return ONE valid command only, no prose, numbering, JSON or fences. "
                             'Use ask "question" if blocked.)'
+                        )
+                        break
+                    if any(same_target(action, prior) for prior in blocked):
+                        invalid = "The same target is unchanged."
+                        done.append(
+                            "(Command rejected: repeated navigation on the unchanged screen. Try a different control.)"
                         )
                         break
                     if recovering and action in completed_inputs:
@@ -586,6 +636,13 @@ class Run:
                             self.signal("status", "Locating")
                             retry_mark = True
                             break
+                    if (
+                        self.coupon
+                        and batch
+                        and (self.coupon_submission(action) or action.kind == "done")
+                    ):
+                        # Inspect the completed form before approving a submit or claiming success.
+                        break
                     reply = self.operate(action, None if batch else frame)
                     if action.kind in ("open", "type", "click", "double_click"):
                         completed_inputs.add(action)
@@ -599,11 +656,30 @@ class Run:
                         return reply
                     batch.append(action.command())
                     done.append(batch[-1])
+                    click = action.kind in ("click", "double_click")
+                    navigation = action.kind == "open" or (
+                        click
+                        and (
+                            re.search(r"\bcompose\b", action.text, re.I)
+                            or (
+                                self.coupon
+                                and re.search(
+                                    r"\b(catalog|products|coupons|new)\b", action.text, re.I
+                                )
+                            )
+                        )
+                    )
+                    if navigation or (complex_task and click):
+                        last_navigation = action
+                        previous_view = cv2.resize(frame, (160, 100), interpolation=cv2.INTER_AREA)
+                    elif action.kind not in ("say", "wait"):
+                        last_navigation = None
                     if (
                         len(batch) >= 60
                         or line.lower().startswith("seek ")
-                        or action.kind in ("wait", "open")
-                        or (action.kind == "click" and re.search(r"\bcompose\b", action.text, re.I))
+                        or action.kind == "wait"
+                        or navigation
+                        or self.coupon_submission(action)
                     ):
                         break
             except ScreenChanged as change:

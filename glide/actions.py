@@ -14,6 +14,7 @@ SITES = {
     "google": "https://www.google.com/",
     "gmail": "https://mail.google.com/",
     "gmail compose": "https://mail.google.com/mail/?view=cm&fs=1",
+    "stripe": "https://dashboard.stripe.com/",
     "wikipedia": "https://www.wikipedia.org/",
 }
 BROWSERS = ("safari", "chrome", "firefox", "dia")
@@ -264,6 +265,7 @@ VERBS = {
     "done": "done",
 }
 RISKY = re.compile(
+    r"\b(?:create|save|add|activate|apply) (?:a )?(?:coupon|promo(?:tion)? code)\b|"
     r"send|post|buy|pay|order|delete|remove|trash|erase|confirm|publish|upload|share|"
     r"allow|accept|submit|install|agree|sign|transfer|purchase|approve|subscribe|"
     r"password|checkout|discard|replace|empty|format|reset|unsubscribe|log ?out",
@@ -300,6 +302,8 @@ SITE_NAMES = {
     "git hub": "github",
     "g mail": "gmail",
     "gmail.com": "gmail",
+    "stripe dashboard": "stripe",
+    "the stripe dashboard": "stripe",
 }
 # Match complete addresses separately from spoken names. An explicit hostname
 # such as https://github/ may refer to an entirely different server.

@@ -845,6 +845,87 @@ def test_blank_gmail_draft_uses_named_browser_and_checks_for_editor(monkeypatch)
     assert not ran
 
 
+def test_stripe_form_and_follow_up_review(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    prompt = "Open the Stripe dashboard and create a coupon code named Milo"
+    assert reflex("Open the Stripe dashboard") == Action("open", "stripe")
+    assert reflex(prompt) is None
+    task, notices, ran = simulate(
+        monkeypatch,
+        script=[
+            ["click 90 510 Product catalog", "click 400 200 Wrong screen"],
+            ["click 350 120 Coupons tab"],
+            ["click 900 220 + New", 'type "Milo"'],
+            ["click 350 325 Name", 'type "Milo"', 'ask "What discount and duration?"'],
+        ],
+    )
+    monkeypatch.setattr(task.stop, "wait", lambda _: False)
+    reply = task.execute(prompt)
+    assert reply.endswith("?") and "approve" not in notices
+    assert [a.text for a in ran] == ["Product catalog", "Coupons tab", "+ New", "Name", "Milo"]
+    history = [{"request": prompt, "reply": reply}]
+    follow_up = "15% off once"
+    assert "Product catalog" in providers.context(follow_up, history, [], Settings())
+
+    def reject(event):
+        if event.kind == "approve":
+            task.stop.set()
+
+    task, notices, ran = simulate(
+        monkeypatch,
+        respond=reject,
+        script=[
+            ["click 330 335 Percentage", 'type "15"', "click 340 455 Once", "click 530 831 Create"],
+            ["click 530 831 Create"],
+        ],
+    )
+    monkeypatch.setattr(task.stop, "wait", lambda _: False)
+    task.history = history
+    with pytest.raises(Problem, match="Stopped"):
+        task.execute(follow_up)
+    assert [a.text for a in ran] == ["Percentage", "15", "Once"]
+    assert notices.count("approve") == 1
+    assert Action("click", "Create promotion code", 517, 834).review()
+    assert task.coupon_submission(Action("key", "enter"))
+
+
+def test_reasoning_on_complex_requests_and_stalled_navigation(monkeypatch):
+    prompt = "Configure the account and export the report"
+    settings = Settings(provider="gemini")
+    assert providers.needs_reasoning(prompt, [], [], settings)
+    assert not providers.needs_reasoning("Click Settings", [], [], settings)
+    assert not providers.needs_reasoning(prompt, [], ["click 420 500 Reports"], settings)
+    assert providers.body(settings, prompt, "img", True)[1]["reasoning_effort"] == "low"
+    claude = Settings(provider="anthropic")
+    assert providers.body(claude, prompt, "img", True)[1]["output_config"]["effort"] == "medium"
+    assert (
+        providers.normalize_coordinates("click 1279 810 Settings", (1280, 811))
+        == "click 1000 1000 Settings"
+    )
+    task, _, ran = simulate(monkeypatch)
+    monkeypatch.setattr(task.stop, "wait", lambda _: False)
+    attempts = iter(
+        [
+            "click 100 200 Reports",
+            "click 102 203 Reports tab",
+            "click 603 314 Export",
+            'done "Exported"',
+        ]
+    )
+    decisions = []
+
+    def stream(frame, prompt, history, done, settings, stop, pointer):
+        decisions.append(providers.needs_reasoning(prompt, history, done, settings))
+        yield next(attempts)
+
+    monkeypatch.setattr(providers, "stream", stream)
+    assert task.execute(prompt) == "Exported"
+    assert decisions == [True, True, True, True]
+    assert [a.text for a in ran] == ["Reports", "Export"]
+
+
 def test_replan_mid_task_and_verify_compose_before_input(monkeypatch):
     from glide import actions
 
@@ -1149,11 +1230,13 @@ def test_claude_guide_uses_the_actual_image_pixel_grid(monkeypatch):
     frame = np.zeros((1520, 2400, 3), np.uint8)
     size = providers.image_size(frame)
     assert size == (1280, 811)
-    assert providers.normalize_mark("box 0 0 1279 810 Apply", size) == "box 0 0 1000 1000 Apply"
+    assert (
+        providers.normalize_coordinates("box 0 0 1279 810 Apply", size) == "box 0 0 1000 1000 Apply"
+    )
     with pytest.raises(Problem):
-        Action.line(providers.normalize_mark("point 1280 811 Unknown", size))
+        Action.line(providers.normalize_coordinates("point 1280 811 Unknown", size))
 
-    def pump(settings, text, image, out, quit):
+    def pump(settings, text, image, out, quit, reason):
         assert '"user pointer X Y (pixels)": [991, 600]' in text
         out.put("point 991 600 Apply here")
         out.put('done "Start registration."')
