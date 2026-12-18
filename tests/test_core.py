@@ -796,6 +796,11 @@ def test_blank_gmail_draft_uses_named_browser_and_checks_for_editor(monkeypatch)
     assert ran == [Action("open", "gmail compose in dia")]
     assert "mark" in notices
     assert actions.draft_launch(prompt.replace(",", "")) == ran[0]
+    for heard in ("dial browser", "diabrowser", "diobrowser"):
+        transcript = prompt.replace("Dia browser", heard)
+        assert actions.draft_launch(transcript, spoken=True) == ran[0]
+        assert actions.draft_launch(transcript) is None
+        assert actions.draft_launch(transcript.replace("Gmail", "email"), spoken=True) is None
     assert actions.draft_launch("Open Gmail in Dia and compose an email to Sam") is None
     assert (
         actions.draft_launch("Open Dia with profile Work, open Gmail and compose an email") is None

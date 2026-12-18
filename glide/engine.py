@@ -399,7 +399,7 @@ class Run:
         show_and_open = SHOW_AND_OPEN.fullmatch(prompt.strip())
         if GUIDANCE.match(prompt.strip()) and not show_and_open:
             self.settings = replace(self.settings, guide=True)
-        if not self.settings.guide and (draft := draft_launch(prompt)):
+        if not self.settings.guide and (draft := draft_launch(prompt, spoken=self.spoken)):
             return self.blank_draft(draft)
         location = guide_label(prompt.strip(), self.history) if self.settings.guide else ""
         hovered = HOVER.fullmatch(prompt.strip())

@@ -346,9 +346,18 @@ def launch_command(prompt: str) -> Action | None:
     return Action("open", f"{site} in {browser}" if browser else site)
 
 
-def draft_launch(prompt):
+def draft_launch(prompt, *, spoken=False):
     """Only a blank draft. Profiles, recipients and instructions need the planner."""
     command = " ".join(prompt.casefold().rstrip(".!? ").split())
+    if spoken:
+        # Parakeet sometimes merges the app name with "browser". Only repair the
+        # launch prefix, and still require an explicit Gmail destination below.
+        command = re.sub(
+            r"^((?:(?:can|could|would) you )?(?:please )?(?:open|launch|start) )"
+            r"(?:dia|dial|dio) ?browser\b",
+            r"\1dia browser",
+            command,
+        )
     command = re.sub(rf"\b({BROWSER}) browser\b", r"\1", command)
     command = re.sub(rf"\b({BROWSER}) (?=open g ?mail\b)", r"\1 and ", command)
     match = re.fullmatch(
