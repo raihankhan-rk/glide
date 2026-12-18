@@ -2458,3 +2458,20 @@ def test_reply_backslashes():
     ):
         assert Action.line(line).text == shown
         assert Action.line(Action.line(line).command()).text == shown
+
+
+def test_reply_keeps_layout(monkeypatch):
+    import threading
+
+    import numpy as np
+
+    from glide import providers
+    from glide.engine import Settings
+
+    lines = ['done "List:', "  - a", "    - `b`", '"']
+    monkeypatch.setattr(providers, "_receive", lambda *a: iter(lines))
+    settings = Settings()
+    settings.provider = "gemini"
+    frame = np.full((90, 160, 3), 240, np.uint8)
+    got = list(providers.stream(frame, "list", [], [], settings, threading.Event()))
+    assert Action.line(got[0]).text == "List:\n  - a\n    - `b`"

@@ -667,11 +667,11 @@ def stream(frame, prompt, history, done, settings, stop, pointer=None):
     if os.environ.get("GLIDE_TIMINGS") == "1" and sys.stderr:
         print(f"glide encode {(perf_counter() - started) * 1000:.1f} ms", file=sys.stderr)
     reply = None
-    for item in _receive(settings, text, image, stop, reason):
-        item = item.strip().strip("`")
+    for line in _receive(settings, text, image, stop, reason):
+        item = line.strip().strip("`")
         if reply is not None:
             # A reply that spans lines stays one command until its closing quote.
-            reply += item if item == '"' else "\\n" + item
+            reply += item if item == '"' else "\\n" + line.rstrip()
             if closed(item):
                 yield reply
                 reply = None
