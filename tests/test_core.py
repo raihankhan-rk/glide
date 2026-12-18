@@ -317,7 +317,7 @@ def test_mac_launches_skip_vision_for_exact_requests(monkeypatch):
     assert [a.text for a in ran] == ["safari"] * 3 + ["youtube"] * 2
     assert reflex("You do it") is None
     assert reflex("open safari and click the first link") is None
-    assert reflex("open https://example.org") is None
+    assert reflex("open https://example.org") == Action("open", "https://example.org")
 
 
 def test_browser_and_site_are_one_local_operation(monkeypatch):
@@ -353,7 +353,6 @@ def test_browser_and_site_are_one_local_operation(monkeypatch):
         "Open Safari and go to YouTube and play music",
         "Open Safari and delete history",
         "Open YouTube in Terminal",
-        "Open youtube.com.example.org in Safari",
         "Open https://github/ in Safari",
         "Open https://github in Chrome",
         "Open www.google",
@@ -396,8 +395,57 @@ def test_dia_linkedin_never_uses_focused_field_or_planner(monkeypatch):
     assert Action.line("open LinkedIn Messages in Dia").text == "linkedin messaging in dia"
     assert reflex("Open LinkedIn on Dia and read my messages") is None
     assert reflex("Open LinkedIn in Dia or Safari") is None
-    with pytest.raises(Problem):
-        Action.line("open linkedin.com.example.org in Dia")
+    other = Action.line("open linkedin.com.example.org in Dia")
+    assert other.text == "https://linkedin.com.example.org in dia"
+    assert other.review()
+
+
+def test_any_web_address_or_installed_app_can_launch(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    monkeypatch.setattr(actions, "installed_app", lambda name: name == "Paper Studio")
+    task, notices, ran = simulate(monkeypatch)
+    monkeypatch.setattr(desktop, "capture", lambda: pytest.fail("unexpected screenshot"))
+    url = "https://docs.example.org/Help/FAQ?lang=En#Next"
+    task.execute(f"Open {url} in Dia")
+    assert ran == [Action("open", url + " in dia")]
+    assert "approve" not in notices
+    assert Action.line(ran[0].command()) == ran[0]
+    assert ran[0].review()
+    assert (
+        reflex("Open Dia browser and visit example dot org on it", spoken=True).text
+        == "https://example.org in dia"
+    )
+    assert reflex("Open example.org in Dia and check the price") is None
+    task.execute("Open Paper Studio")
+    assert ran[-1] == Action.line("open app Paper Studio")
+    assert "approve" in notices
+    for invalid in (
+        "file:///etc/test",
+        "data:text/html,hi",
+        "javascript:alert(1)",
+        "https://user@example.org",
+        "https://example.org:99999",
+    ):
+        with pytest.raises(Problem):
+            Action.line("open " + invalid)
+    assert reflex("Press command shift p").review()
+    assert Action.line("key f12").review()
+
+
+def test_named_website_asks_for_review_without_using_the_focused_page(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    task, notices, ran = simulate(monkeypatch)
+    monkeypatch.setattr(providers, "chat", lambda *_: iter(["https://example.org/"]))
+    task.execute("Open Example in Dia")
+    assert ran == [Action("open", "https://example.org/ in dia")]
+    assert notices.count("approve") == 1
+    monkeypatch.setattr(providers, "chat", lambda *_: iter(["UNKNOWN"]))
+    assert "web address" in task.execute("Open the Example website")
+    assert task.awaiting_reply and len(ran) == 1
 
 
 def test_dia_message_review_continues_after_sign_in_without_typing(monkeypatch):
@@ -1033,6 +1081,28 @@ def test_multipage_form_rechecks_navigation_and_stops_at_submission(monkeypatch)
         task.execute("Fill out the registration form using Sam and Wren")
     assert [a.text for a in ran] == ["Sam", "Next", "Wren", "Continue"]
     assert notices.count("approve") == 1
+
+
+def test_local_voice_approval_is_bound_to_a_single_fresh_step(focus, monkeypatch):
+    c = focus.controller
+    focus.front = "Browser"
+    monkeypatch.setattr(desktop, "front_window", lambda _: 42)
+    c.mic = Event()
+    c.start("Send this message", spoken=True)
+    focus.timers.pop(0)()
+    previous = c.voice_turn
+    event = Notice("approve", "Click Send", Action("click", "Send", 250, 300))
+    c.handle(c.task, event)
+    assert len(event.voice_code) == 4
+    phrase = "Milo approve " + " ".join(event.voice_code)
+    c.speech(c.mic, previous, phrase, True)
+    c.speech(c.mic, c.voice_turn, phrase, False)
+    c.speech(c.mic, c.voice_turn, "Milo approve 0000", True)
+    assert not focus.timers and not event.ready.is_set()
+    c.speech(c.mic, c.voice_turn, phrase, True)
+    focus.timers.pop(0)()
+    assert event.ready.is_set() and not event.voice_code
+    assert voice.approval_code("approve two three four five") == "2345"
 
 
 def test_approval_waits_for_original_window_and_fresh_consent(focus, monkeypatch):

@@ -4,6 +4,8 @@ from dataclasses import asdict, dataclass
 import re
 import sys
 
+from .navigation import browser_ids, installed_app, web_url
+
 POINTER = ("click", "double_click", "right_click", "move", "drag", "chase")
 MARKS = ("circle", "arrow", "box", "label", "point", "highlight", "underline")
 PAIRS = ("drag", "arrow", "box", "highlight", "underline")
@@ -19,8 +21,10 @@ SITES = {
     "stripe": "https://dashboard.stripe.com/",
     "wikipedia": "https://www.wikipedia.org/",
 }
-BROWSERS = ("safari", "chrome", "firefox", "dia")
+REGISTERED = browser_ids()
+BROWSERS = {"safari", "chrome", "firefox", "dia", *REGISTERED}
 MAC_APPS = {
+    **REGISTERED,
     **SITES,
     "safari": "com.apple.Safari",
     "finder": "com.apple.finder",
@@ -103,6 +107,22 @@ for modifier in ("cmd", "ctrl"):
         KEYS.add(f"{modifier}+{key}")
 
 
+def valid_key(chord):
+    if chord in KEYS:
+        return True
+    *modifiers, key = chord.split("+")
+    if not set(modifiers) <= {"cmd", "ctrl", "alt", "shift"} or len(set(modifiers)) != len(
+        modifiers
+    ):
+        return False
+    if key == "delete" and {"ctrl", "alt"} <= set(modifiers):
+        return False
+    return bool(
+        re.fullmatch(r"f(?:[1-9]|1[0-9]|20)", key)
+        or (modifiers and (key in KEYS or re.fullmatch(r"[a-z0-9.,/;'\[\]\\=\x60-]", key)))
+    )
+
+
 class Problem(Exception):
     """A message that is safe to display verbatim."""
 
@@ -137,12 +157,20 @@ class Action:
                 coords += (self.x2, self.y2)
             if any(type(n) is not int or not 0 <= n <= 1000 for n in coords):
                 raise Problem("Target outside the screen.")
-        if self.kind == "key" and self.text not in KEYS:
+        if self.kind == "key" and not valid_key(self.text):
             raise Problem("Unsupported keyboard shortcut.")
         if self.kind == "open":
-            name, separator, browser = self.text.lower().partition(" in ")
-            if name not in APPS or (separator and (name not in SITES or browser not in BROWSERS)):
+            name, separator, browser = self.text.partition(" in ")
+            address = name.startswith(("https://", "http://")) and web_url(name) == name
+            app = name.startswith("app ") and installed_app(name[4:])
+            if not (address or app or name.lower() in APPS):
                 raise Problem("Use the desktop to open that app.")
+            if separator and (
+                not (address or name.lower() in SITES)
+                or browser not in BROWSERS
+                or browser not in APPS
+            ):
+                raise Problem("Choose a browser installed on this computer.")
         if self.kind == "type" and (not self.text or "\n" in self.text):
             raise Problem("Type a single line at a time.")
         if self.kind == "scroll" and (
@@ -181,8 +209,16 @@ class Action:
 
     def review(self, confirm="risky", direct=False):
         """Keep send shortcuts and named risky targets behind review even for direct input."""
-        if self.kind == "key" and self.text in ("cmd+enter", "ctrl+enter"):
+        if self.kind == "key" and (
+            self.text in ("cmd+enter", "ctrl+enter") or self.text not in KEYS
+        ):
             return True
+        if self.kind == "open":
+            target = self.text.partition(" in ")[0]
+            if target.startswith(("app ", "http://")) or (
+                target.startswith("https://") and not direct
+            ):
+                return True
         if self.kind in ("click", "double_click", "right_click") and RISKY.search(self.text):
             return True
         return (
@@ -222,10 +258,8 @@ class Action:
                 rest = ESCAPE.sub(lambda m: "\n" if m[1] == "n" else m[1], rest)
             return cls(kind, rest)
         if kind == "open":
-            # Models sometimes spell out the browser or use the site's full URL.
-            # Resolve only complete, known destinations through the same allowlist.
-            target = rest.strip('"').lower()
-            return launch_command("open " + target) or cls(kind, target)
+            target = rest.strip('"')
+            return launch_command("open " + target, model=True) or cls(kind, target)
         if kind == "key":
             return cls(kind, rest.strip('"').lower())
         if kind == "wait":
@@ -339,28 +373,30 @@ SITE_ADDRESSES = {
     )
 }
 LAUNCH = r"(?:open(?: up)?|launch|start|go to|navigate to|visit)"
-BROWSER = "|".join(BROWSERS)
+BROWSER = "|".join(map(re.escape, sorted(BROWSERS, key=len, reverse=True)))
 
 
-def launch_command(prompt: str, *, spoken=False) -> Action | None:
-    """Only collapse a whole request for a known destination into one launch."""
-    cmd = " ".join(prompt.strip().lower().rstrip(".!").rstrip("?").split())
-    cmd = re.sub(r"^(?:(?:can|could|would|will) you )?(?:please,? )?", "", cmd)
-    cmd = re.sub(r",? (?:for me|please)$", "", cmd)
-    cmd = cmd.replace("google chrome", "chrome").replace("system settings", "settings")
+def launch_parts(prompt, spoken=False):
+    """Parse both browser-first and destination-first requests, preserving URL case."""
+    cmd = " ".join(prompt.strip().split())
+    if not re.search(r"\S+[/?#]\S+$", cmd):
+        cmd = cmd.rstrip(".!?")
+    cmd = re.sub(r"^(?:(?:can|could|would|will) you )?(?:please,? )?", "", cmd, flags=re.I)
+    cmd = re.sub(r",? (?:for me|please)$", "", cmd, flags=re.I)
+    cmd = re.sub(r"\bgoogle chrome\b", "chrome", cmd, flags=re.I)
+    cmd = re.sub(r"\bsystem settings\b", "settings", cmd, flags=re.I)
     if spoken:
-        # Only repair a misheard app name next to "browser".
-        cmd = re.sub(r"\b(?:dia|dial|dio|dear) ?browser\b", "dia browser", cmd)
+        cmd = re.sub(r"\b(?:dia|dial|dio|dear) ?browser\b", "dia browser", cmd, flags=re.I)
+        cmd = re.sub(r"(?<=\w) dot (?=\w)", ".", cmd, flags=re.I)
     cmd = re.sub(
         rf"\b(?:(?:the|my) )?(?:already open )?({BROWSER})(?: browser)?"
         r"(?: that (?:is|was) (?:already )?open$)?\b",
         r"\1",
         cmd,
+        flags=re.I,
     )
-    launch = re.fullmatch(rf"{LAUNCH} (.+)", cmd)
+    launch = re.fullmatch(rf"{LAUNCH} (.+)", cmd, re.I)
     target = launch[1] if launch else cmd
-    if launch and target in APPS:
-        return Action("open", target)
 
     # A named browser must win over the system default, in either word order.
     browser = ""
@@ -368,17 +404,42 @@ def launch_command(prompt: str, *, spoken=False) -> Action | None:
         rf"({BROWSER})(?:[,.]? (?:and then|and|then) |[,.] | on (?=.+ in it$)| (?={LAUNCH} ))"
         rf"(?:{LAUNCH} )?(.+?)(?: (?:in it|on it|there))?",
         target,
+        re.I,
     )
     if launch and browser_first:
         browser, target = browser_first.groups()
-    elif match := re.fullmatch(rf"(.+?) (?:in|inside|on|using) ({BROWSER})", target):
+    elif match := re.fullmatch(rf"(.+?) (?:in|inside|on|using) ({BROWSER})", target, re.I):
         target, browser = match.groups()
-    target = target.removeprefix("my ")
-    site = SITE_ADDRESSES.get(target.removesuffix("/")) or SITE_NAMES.get(target, target)
-    if site not in SITES or site not in APPS:
+    return bool(launch), re.sub("^my ", "", target, flags=re.I), browser.casefold()
+
+
+def launch_command(prompt: str, *, spoken=False, model=False) -> Action | None:
+    """Resolve exact requests locally. Site aliases are shortcuts, not a registry."""
+    launch, target, browser = launch_parts(prompt, spoken)
+    name = target.casefold()
+    if launch and not browser and name in APPS:
+        return Action("open", name)
+    if browser and browser not in APPS:
         return None
+    # Preserve path case even if a named shortcut has a similar URL.
+    host, slash, path = target.removeprefix("https://").partition("/")
+    site = SITE_ADDRESSES.get((host.casefold() + slash + path).removesuffix("/")) or SITE_NAMES.get(
+        name, name
+    )
     if not launch and not browser and site != "youtube":
         return None
+    if site not in SITES or site not in APPS:
+        site = web_url(target)
+        if not site:
+            app = target.removeprefix("app ")
+            if (
+                launch
+                and not browser
+                and (not model or target.startswith("app "))
+                and installed_app(app)
+            ):
+                return Action("open", "app " + app)
+            return None
     return Action("open", f"{site} in {browser}" if browser else site)
 
 
@@ -398,6 +459,22 @@ def draft_launch(prompt, *, spoken=False):
     return None
 
 
+def named_website(prompt, spoken=False):
+    """Only an unambiguous web launch can skip the visual planner."""
+    launch, target, browser = launch_parts(prompt, spoken)
+    if not launch or (
+        not browser and not re.search(r"\b(?:website|homepage|site)\b", target, re.I)
+    ):
+        return None
+    if not re.fullmatch(r"[\w '&-]{1,70}", target) or re.search(
+        r"\b(?:and|then|or|profile|account|tab|window|instead|this|that|it|search|find|from|after|before|if|unless|with|click|type|send|draft|read|check)\b",
+        target,
+        re.I,
+    ):
+        return None
+    return target, browser
+
+
 def linkedin_drafts(prompt):
     return (
         re.search(r"\blinked ?in\b", prompt, re.I)
@@ -414,7 +491,8 @@ def inbox_launch(prompt, *, spoken=False):
         return None
     if re.search(r"\b(?:profile|account|incognito|private|instead|unless|if)\b", prompt, re.I):
         return None
-    browsers = set(re.findall(rf"\b({BROWSER})\b", prompt.casefold()))
+    navigation = re.split(r"\b(?:draft|write|suggest|prepare)\b", prompt, maxsplit=1, flags=re.I)[0]
+    browsers = set(re.findall(rf"\b({BROWSER})\b", navigation.casefold()))
     if len(browsers) > 1:
         return None
     # Parse the launch separately without consuming the instructions that follow it.
@@ -428,7 +506,7 @@ def inbox_launch(prompt, *, spoken=False):
             if site in ("linkedin", "linkedin messaging"):
                 if not browser and browsers:
                     # The browser can qualify a later clause: "then open the inbox in Dia".
-                    suffix = prompt[boundary.end() :]
+                    suffix = navigation[boundary.end() :]
                     if not re.search(
                         r"\b(?:in|on|using|inside) (?:the |my )?(?:google )?" + rf"(?:{BROWSER})\b",
                         suffix,
@@ -460,7 +538,7 @@ def reflex(prompt: str, *, spoken=False) -> Action | None:
             cmd[6:].replace("command", "cmd").replace("control", "ctrl").replace("return", "enter")
         )
         key = re.sub(r"\s*\+\s*|\s+", "+", key)
-        if key in KEYS:
+        if valid_key(key):
             return Action("key", key)
     if cmd.startswith("type "):
         return Action("type", raw[5:])

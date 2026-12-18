@@ -33,13 +33,29 @@ an approval, return to the original window to review the marked step.
 
 ## Apps, drafts and video
 
-On Mac, “Open YouTube in Safari” and “Open Safari and go to YouTube” send one
-request directly to macOS without a screenshot or a model call. This also works
-with Chrome, Firefox and Dia, and with GitHub, Google, Gmail, Stripe and Wikipedia. “Open
-YouTube” uses your default browser. A request with more work, such as “Open
-Safari and find a cooking video on YouTube”, goes to the desktop model.
+Give Milo a web address, for example “Open docs.python.org in Dia” or “Open
+example dot org in Safari.” Glide opens the address directly without a model call.
+Omit the browser to use your default. macOS supplies the registered browsers.
+Common sites have local shortcuts. For other sites, try “Open the Notion website”
+or “Open Figma in Dia.” Milo can suggest an address and ask you to check it first.
+Keep the domain handy if the name is ambiguous.
+
+On Mac, use the name of an installed app, such as “Open Keynote.” Glide asks
+before launching an app outside its shortcuts or using an unfamiliar key combination.
+A request with more work, such as “Open Safari and find a cooking video on YouTube”,
+goes to the desktop model.
 For a named browser profile, Glide asks the model to check the active profile
 before navigating in that window.
+
+Try “Open LinkedIn in Dia and draft replies to the first five messages.”
+Milo opens Messaging and shows suggested replies in Glide. Reading a thread can
+mark it as read. Check the highlighted target when Milo asks about a name it
+cannot match locally. Review drafts for accuracy before using them.
+
+For a spoken task with the local microphone, the review strip can show a phrase
+like “Milo, approve 4 2 7 6.” Check the action and say the displayed phrase or
+“Milo, stop.” Each review has its own digits. People or audio near the mic can
+speak that phrase too. Phone and live sessions use their existing approval controls.
 
 “Open Dia browser, open Gmail in it and compose an email” opens Gmail's compose link
 in Dia. Glide checks for the English draft fields with Apple Vision and points to Subject.

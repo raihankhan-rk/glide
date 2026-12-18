@@ -14,27 +14,41 @@ import mss
 import numpy as np
 
 from .actions import Action, APPS, POINTER, Problem
+from .navigation import installed_app, web_url
 
 
 def open_app(name):
-    app, _, browser = name.lower().partition(" in ")
-    target = APPS[app]
+    app, _, browser = name.partition(" in ")
+    target = APPS.get(app.lower()) or web_url(app)
+    if not target and not app.startswith("app "):
+        raise Problem("The selected app is unavailable.")
     if sys.platform == "darwin":
         from AppKit import NSWorkspace
 
         workspace = NSWorkspace.sharedWorkspace()
-        if target.startswith("https://"):
+        if app.startswith("app "):
+            path = installed_app(app[4:])
+        elif target.startswith(("https://", "http://")):
             from Foundation import NSURL
 
             url = NSURL.URLWithString_(target)
+            if url is None:
+                raise Problem("Check the web address.")
             if browser:
                 open_in_browser(workspace, url, browser)
             elif not workspace.openURL_(url):
                 raise Problem("Could not open the site in your browser.")
             return
-        path = workspace.absolutePathForAppBundleWithIdentifier_(target)
+        else:
+            path = workspace.absolutePathForAppBundleWithIdentifier_(target)
         if not path or not workspace.launchApplication_(path):
             raise Problem("The selected app is unavailable.")
+    elif target and target.startswith(("https://", "http://")):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        if not QDesktopServices.openUrl(QUrl(target)):
+            raise Problem("Could not open the site in your browser.")
     elif sys.platform == "win32":
         import subprocess
         from pathlib import Path

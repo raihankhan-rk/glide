@@ -110,6 +110,14 @@ WAKE = re.compile(r"^\s*(?:(?:hey|hay|hi|okay|ok|o k)[,.! ]+)?(?:milo|mylo|glide
 STOP_WORDS = ("stop", "cancel", "stop glide", "stop milo")
 
 
+def approval_code(command):
+    words = re.findall(r"\w+", command)
+    if not words or words[0] != "approve":
+        return ""
+    digits = dict(zip("one two three four five six seven eight nine".split(), "123456789"))
+    return "".join(digits.get(word, word) for word in words[1:])
+
+
 def wake(text):
     """Return the command that follows the wake phrase, or None when it was not said."""
     match = WAKE.search(text.lower())
