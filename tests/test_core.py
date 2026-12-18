@@ -736,6 +736,7 @@ def test_chat_stream_is_plain_text_and_needs_no_desktop(focus, monkeypatch):
     controller.device = None
     controller.settings.provider = "custom"
     controller.settings.base = "http://localhost:1234/v1"
+    controller.settings.models["custom"] = "mock"
     monkeypatch.setattr(desktop, "Desktop", lambda: pytest.fail("opened input device"))
     monkeypatch.setattr(desktop, "capture", lambda: pytest.fail("took a screenshot"))
     monkeypatch.setattr(providers, "headers", lambda settings: {})
@@ -858,7 +859,10 @@ def test_multipage_form_rechecks_navigation_and_stops_at_submission(monkeypatch)
 
     def page():
         page_number = sum(action.kind == "click" for action in ran)
-        return screen() - 20 * page_number
+        image = screen()
+        title = ["Contact information", "Project name", "Review details"][page_number]
+        cv2.putText(image, title, (80, 75), 0, 0.95, (15, 15, 15), 2, cv2.LINE_AA)
+        return image
 
     monkeypatch.setattr(desktop, "capture", page)
     with pytest.raises(Problem, match="Stopped"):

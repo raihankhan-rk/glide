@@ -555,7 +555,10 @@ class Run:
             if not self.settings.guide and (last_navigation or blocked):
                 # Compare the page, not just the clicked tab, which can stay in place.
                 view = cv2.resize(frame, (160, 100), interpolation=cv2.INTER_AREA)
-                if cv2.absdiff(previous_view, view).mean() > 2:
+                change = cv2.absdiff(previous_view, view)
+                # Wizard pages can keep the whole layout and change only a heading
+                # and field labels. Count high-contrast changes on sparse forms.
+                if change.mean() > 2 or (self.form and (change > 20).mean() > 0.004):
                     blocked.clear()
                 elif last_navigation:
                     blocked.append(last_navigation)
