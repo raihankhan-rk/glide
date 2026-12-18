@@ -153,7 +153,7 @@ class Server:
                 result = {
                     "protocolVersion": asked if asked in VERSIONS else VERSIONS[0],
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "glide", "version": "0.5.0"},
+                    "serverInfo": {"name": "glide", "version": "0.6.0"},
                 }
             elif method == "ping":
                 result = {}
