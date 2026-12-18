@@ -671,7 +671,7 @@ class Controller(QObject):
         ):
             self.voice_turn = object()
             event.voice_code = "".join(secrets.choice("123456789") for _ in range(4))
-            message += f'\nSay “Milo, approve {" ".join(event.voice_code)}” or “Milo, stop”.'
+            message += f"\nSay “Milo, approve {' '.join(event.voice_code)}” or “Milo, stop”."
         if event.kind == "approve" and event.action.kind in POINTER:
             self.overlay.mark(event.action, True, screen=self.display)
             self.bar.raise_()
