@@ -476,32 +476,39 @@ def partial_handler(call):
             sequence = 0
             if path not in ("/state", "/frame", "/ask", "/approve", "/stop", "/audio", "/leave"):
                 return self.reply(404)
-            with call.cond:
-                phone = call.phone
-                if not call.active(phone):
+            phone = call.phone
+            if not call.active(phone):
+                return self.reply(401)
+            if call.anywhere:
+                # Bind the encrypted payload to its destination and reject repeats.
+                # Independent counters let long polls and voice travel concurrently.
+                sequence = int(self.headers.get("X-Sequence", "0"))
+                if sequence <= 0:
                     return self.reply(401)
-                if call.anywhere:
-                    # Bind the encrypted payload to its destination and reject repeats.
-                    # Independent counters let long polls and voice travel concurrently.
-                    sequence = int(self.headers.get("X-Sequence", "0"))
-                    if sequence <= 0:
-                        return self.reply(401)
-                    context = f"{sequence} {self.path}".encode()
-                    request_iv = data[:12]
-                    try:
-                        data = unseal(phone.cipher, data, context)
-                    except InvalidTag:
-                        return self.reply(401)
-                    if sequence <= phone.sequence.get(path, 0):
-                        return self.reply(409)
-                    phone.sequence[path] = sequence
+                context = f"{sequence} {self.path}".encode()
+                request_iv = data[:12]
+                try:
+                    data = unseal(phone.cipher, data, context)
+                except InvalidTag:
+                    return self.reply(401)
+            else:
+                scheme, _, key = self.headers.get("Authorization", "").partition(" ")
+                if scheme != "Bearer" or not compare_digest(digest(key), phone.key_hash):
+                    return self.reply(401)
+                if (self.command == "GET") != (path in ("/state", "/frame")):
+                    return self.reply(405)
+            # Commit the sequence atomically, keeping socket writes outside the lock.
+            with call.cond:
+                if not call.active(phone):
+                    error = 401
+                elif call.anywhere and sequence <= phone.sequence.get(path, 0):
+                    error = 409
                 else:
-                    scheme, _, key = self.headers.get("Authorization", "").partition(" ")
-                    if scheme != "Bearer" or not compare_digest(digest(key), phone.key_hash):
-                        return self.reply(401)
-                    if (self.command == "GET") != (path in ("/state", "/frame")):
-                        return self.reply(405)
-                phone.seen = monotonic()
+                    error = None
+                    phone.sequence[path] = sequence
+                    phone.seen = monotonic()
+            if error:
+                return self.reply(error)
 
             query = parse_qs(url.query)
             if path in ("/state", "/frame"):
