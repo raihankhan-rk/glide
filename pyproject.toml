@@ -1,6 +1,6 @@
 [project]
 name = "glide"
-version = "0.5.0"
+version = "0.6.0"
 description = "A fast desktop assistant you steer by voice or text, with hosted or local vision models"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
