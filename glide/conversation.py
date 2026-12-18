@@ -1,0 +1,94 @@
+"""Session context and local routing for Milo's text and desktop turns."""
+
+from dataclasses import dataclass
+import re
+
+
+@dataclass(frozen=True)
+class Turn:
+    request: str
+    reply: str
+    source: tuple[str, str]
+    awaiting_reply: bool = False
+    chat: bool = False
+
+
+def history_for(session, source):
+    """Keep recent details and compact older turns before sending them on every look."""
+    history = []
+    remaining = 12000
+    pending = True
+    for turn in reversed(session):
+        if turn.source != source:
+            continue
+        pending = pending and turn.awaiting_reply
+        # Keep the entire current clarification chain. Older finished turns share
+        # a character budget so long answers don't crowd out the current screen.
+        if not pending and remaining < 128:
+            break
+        request, reply = turn.request, turn.reply
+        if not pending:
+            limit = remaining if len(history) < 3 else min(remaining, 600)
+            if len(request) + len(reply) > limit:
+                request = excerpt(request, limit // 2)
+                reply = excerpt(reply, limit - len(request))
+        remaining -= len(request) + len(reply)
+        history.append(
+            dict(request=request, reply=reply, awaiting_reply=turn.awaiting_reply, chat=turn.chat)
+        )
+    return history[::-1]
+
+
+def excerpt(text, limit):
+    if len(text) <= limit:
+        return text
+    tail = limit // 3
+    return text[: limit - tail - 3] + " … " + text[-tail:]
+
+
+CHAT_PREFIX = re.compile(r"^(?:ask|chat)\s*:\s*", re.I)
+POLITE = re.compile(r"^(?:please )?(?:(?:can|could|would|will) you )?(?:please )?", re.I)
+SCREEN = re.compile(
+    r"\b(?:screen|visible|here|this|these|hovering|cursor|pointer|selected|selection|"
+    r"page|window|clipboard|dashboard|inbox|button|menu|shortcut|key|hotkey|dropdown|"
+    r"form|tab|document|spreadsheet|website|widget|icon|checkbox|dialog|screenshot|"
+    r"on my|my (?:mac|computer|desktop|files?|email|browser)|in (?:gmail|safari|dia|chrome))\b"
+)
+DESKTOP = re.compile(
+    r"\b(?:click|tap|press|type|paste|copy|open|launch|visit|navigate|go to|bring up|"
+    r"search|look up|find|locate|select|choose|scroll|drag|move|mark|point to|show me|"
+    r"send|post|publish|delete|remove|save|close|switch|fill|submit|install|download|"
+    r"upload|export|attach|update|schedule|set up|sign in|put|insert|add to|compose|"
+    r"create|book|order|buy|pay|change|enable|disable|configure|play|run|draft|"
+    r"circle|highlight|underline|point|guide me|draw|drag|check|launch|print|start|"
+    r"enter|make a copy|rename|edit|apply|turn (?:on|off)|zoom|undo|redo|refresh)\b"
+)
+QUESTION = re.compile(
+    r"^(?:what|who|when|why|how|which|explain|tell me|define|teach me|calculate|solve|"
+    r"compare|brainstorm|translate|rewrite|rephrase|summari[sz]e|give me|recommend|"
+    r"write|plan|think of|remember|do you remember|do you know|hi|hello|thanks|"
+    r"is|are|does|do i|should i|can i|could i|would|will|help me understand)\b"
+)
+
+
+def text_only(prompt, history):
+    """An explicit Ask always wins. Leave screen references and task answers to the planner."""
+    if CHAT_PREFIX.match(prompt):
+        return True
+    previous = history[-1] if history else {}
+    if previous.get("awaiting_reply"):
+        return False
+    words = POLITE.sub("", prompt.strip().casefold(), count=1)
+    if re.match(
+        r"^(?:what (?:did i ask|did you (?:just )?do)|do you remember|remind me what)\b", words
+    ):
+        return True
+    if SCREEN.search(words) or DESKTOP.search(words):
+        return False
+    if re.match(r"^(?:where|which one|what should i do)\b", words):
+        return False
+    if previous.get("chat"):
+        return True
+    if re.search(r"\b(?:it|those|the main points)\b|^what(?: is|['’]s) that\b", words):
+        return False
+    return bool(QUESTION.match(words) or re.fullmatch(r"[\d +*/%().^-]+[=?]?", words))

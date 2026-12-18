@@ -12,11 +12,18 @@ import cv2
 
 from . import desktop, providers
 from .actions import Action, MARKS, POINTER, Problem, draft_launch, reflex
+from .conversation import CHAT_PREFIX
 from .echo import Step, canvas, patch
 
 # A steered run must wait for an interrupted drag or chord to release its inputs.
 _input_lock = Lock()
-QUIET = ("status", "acted", "say")
+TYPE_REFERENCE = re.compile(
+    r"^type (?:it|that|this|(?:your|the) (?:last |previous )?(?:answer|response|reply)|"
+    r"(?:the )?(?:first|second|third|last) (?:one|option|suggestion))\b",
+    re.I,
+)
+FORM_NAVIGATION = re.compile(r"\b(?:next|continue|back|previous|review|proceed)\b", re.I)
+QUIET = ("status", "acted", "say", "answer")
 GUIDANCE = re.compile(
     r"^(?:(?:hey )?(?:glide|milo)[, ]+)?(?:please[, ]+)?(?:(?:can|could|would|will) you )?(?:please[, ]+)?"
     r"(?:what|where|which|how (?:do I|can I|should I|to|does|would I)|"
@@ -248,11 +255,13 @@ class Run:
         self.target = None
         self.prompt = ""
         self.spoken = False
+        self.chat = False
         self.marked = False
         self.cursor_pending = False
         self.count = 0
         self.job = None
         self.coupon = False
+        self.form = False
         self.awaiting_reply = False
         self.trace = os.environ.get("GLIDE_TIMINGS") == "1"
 
@@ -333,7 +342,7 @@ class Run:
                 return None
             return action.describe() if self.settings.guide else None
         scroll_origin = self.device.mouse.position if action.kind == "scroll" else None
-        review = action.review(self.settings.confirm, direct) or self.coupon_submission(action)
+        review = action.review(self.settings.confirm, direct) or self.form_submission(action)
         if action.kind in POINTER and (
             action.y <= 160 or (action.kind == "drag" and action.y2 <= 160)
         ):
@@ -389,15 +398,15 @@ class Run:
         self.signal("acted", action.describe())
         return None
 
-    def coupon_submission(self, action):
-        if not self.coupon:
+    def form_submission(self, action):
+        if not self.form:
             return False
         if action.kind == "key":
             return action.text in ("enter", "space", "cmd+s", "ctrl+s", "cmd+enter", "ctrl+enter")
         return action.kind in ("click", "double_click", "right_click") and (
             not action.text
             or re.search(
-                r"\b(create|save|apply|activate|finish|done|confirm|submit|publish|enable)\b",
+                r"\b(create|save|apply|activate|finish|done|confirm|submit|publish|enable|complete|register)\b",
                 action.text,
                 re.I,
             )
@@ -428,9 +437,31 @@ class Run:
             "I opened Gmail’s compose link but couldn’t verify a draft. Is the right account signed in?"
         )
 
+    def answer(self, prompt):
+        question = CHAT_PREFIX.sub("", prompt).strip()
+        if not question:
+            raise Problem("What would you like to ask?")
+        self.signal("status", "Thinking")
+        answer = ""
+        next_update = 0
+        for chunk in providers.chat(question, self.history, self.settings, self.stop):
+            self.check()
+            answer += chunk
+            if monotonic() >= next_update:
+                self.signal("answer", answer)
+                next_update = monotonic() + 0.08
+        self.check()
+        if not answer.strip():
+            raise Problem("The model returned an empty answer. Try again.")
+        return answer.strip()
+
     def execute(self, prompt, routine=None, script=None):
+        if self.chat:
+            return self.answer(prompt)
         self.watch = self.device.mouse.position
-        self.coupon = providers.stripe_coupon(providers.ongoing_request(prompt, self.history))
+        request = providers.ongoing_request(prompt, self.history)
+        self.coupon = providers.stripe_coupon(request)
+        self.form = self.coupon or bool(providers.FORM.search(request))
         if script:
             # Commands from a coding agent: reviewed like a model's, never like the user's own.
             # The first is checked against the screenshot the agent planned on, when it has one.
@@ -485,6 +516,9 @@ class Run:
         ):
             self.watch = None
             action = self.device.here(command.removesuffix(" here").replace(" ", "_"))
+        elif self.history and TYPE_REFERENCE.match(prompt.strip()):
+            # Resolve references against prior answers and check the destination first.
+            action = None
         else:
             action = reflex(prompt)
         if action:
@@ -653,12 +687,10 @@ class Run:
                             retry_mark = True
                             break
                     if (
-                        self.coupon
+                        self.form
                         and batch
                         and (
-                            self.coupon_submission(action)
-                            or action.review()
-                            or action.kind == "done"
+                            self.form_submission(action) or action.review() or action.kind == "done"
                         )
                     ):
                         # Inspect the completed form before approving a submit or claiming success.
@@ -681,6 +713,7 @@ class Run:
                         click
                         and (
                             re.search(r"\bcompose\b", action.text, re.I)
+                            or (self.form and FORM_NAVIGATION.search(action.text))
                             or (
                                 self.coupon
                                 and re.search(
@@ -699,7 +732,7 @@ class Run:
                         or line.lower().startswith("seek ")
                         or action.kind == "wait"
                         or navigation
-                        or self.coupon_submission(action)
+                        or self.form_submission(action)
                     ):
                         break
             except ScreenChanged as change:

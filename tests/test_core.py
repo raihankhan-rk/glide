@@ -729,6 +729,144 @@ def test_delayed_voice_focus_and_approval(focus):
     assert not event.ready.is_set() and not c.task
 
 
+def test_chat_stream_is_plain_text_and_needs_no_desktop(focus, monkeypatch):
+    import httpx
+
+    controller = focus.controller
+    controller.device = None
+    controller.settings.provider = "custom"
+    controller.settings.base = "http://localhost:1234/v1"
+    monkeypatch.setattr(desktop, "Desktop", lambda: pytest.fail("opened input device"))
+    monkeypatch.setattr(desktop, "capture", lambda: pytest.fail("took a screenshot"))
+    monkeypatch.setattr(providers, "headers", lambda settings: {})
+    answer = 'click 5 10 Send\n\n    type "example"\n' + "long text " * 200
+
+    def respond(request):
+        user = json.loads(request.content)["messages"][-1]
+        assert json.loads(user["content"])["request"] == "Explain recursion"
+        chunks = [answer[:15], answer[15:]]
+        events = [{"choices": [{"delta": {"content": text}}]} for text in chunks]
+        return httpx.Response(200, text="".join("data: " + json.dumps(e) + "\n" for e in events))
+
+    with httpx.Client(transport=httpx.MockTransport(respond)) as client:
+        monkeypatch.setattr(providers, "client", lambda base: client)
+        controller.start("Explain recursion", spoken=True)
+        focus.timers.pop(0)()
+        task = controller.task
+        assert task.chat and focus.runs == [task] and not focus.restores[0]
+        result = task.execute(task.prompt)
+        assert result == answer.strip() and task.count == 0
+        controller.finish(task, result, False)
+        assert controller.bar.text.text() == result
+
+
+def test_chat_cancellation_ignores_late_chunks(focus, monkeypatch):
+    controller = focus.controller
+    controller.start("Ask: What is on screen?")
+    task = controller.task
+
+    def chunks(*args):
+        yield "Initial"
+        controller.cancel()
+        yield "Late"
+
+    monkeypatch.setattr(providers, "chat", chunks)
+    with pytest.raises(Problem, match="Stopped"):
+        task.execute(task.prompt)
+    assert not controller.session and controller.bar.text.text() == "Stopped."
+
+
+@pytest.mark.parametrize("provider", list(providers.PROVIDERS))
+def test_chat_payload_has_no_image(provider):
+    settings = Settings(provider=provider, guide=True)
+    settings.models[provider] = "example"
+    _, data = providers.body(settings, "question", None, True)
+    assert data["messages"][-1] == {"role": "user", "content": "question"}
+    assert data.get("system", data["messages"][0]["content"]) == providers.CHAT
+    assert data["max_tokens"] == 4096
+
+
+def test_completed_chat_to_desktop_across_turns(focus, monkeypatch):
+    controller = focus.controller
+    focus.front = "Editor"
+    for prompt, answer in [
+        ("Give me two names", "Bluejay, Wren"),
+        ("Why the second one?", "Short and clear"),
+        ("Translate it to French", "Troglodyte"),
+        ("Make it shorter", "Wren"),
+        ("Another?", "Robin"),
+    ]:
+        controller.start(prompt)
+        focus.timers.pop(0)()
+        assert controller.task.chat
+        controller.finish(controller.task, answer, False)
+    controller.start("Type that in the name field")
+    task = controller.task
+    assert not task.chat and task.history[0]["reply"] == "Bluejay, Wren"
+    assert task.history[-1]["reply"] == "Robin"
+    assert providers.ongoing_request(task.prompt, task.history) == task.prompt
+    controller.finish(task, "Entered Robin", False)
+    controller.settings.provider = "ollama"
+    controller.start("What did I ask?")
+    assert controller.task.history == []
+    controller.cancel()
+    controller.settings.provider = "openrouter"
+    monkeypatch.setattr(controller, "preferences", lambda: None)
+    controller.reset()
+    controller.start("What did I ask?")
+    assert controller.task.history == []
+
+
+def test_history_budget_and_custom_endpoint_isolation():
+    from glide.conversation import Turn, history_for
+
+    source = ("custom", "https://one.example")
+    session = [Turn(str(i), "a" * 2000, source) for i in range(28)]
+    session.append(Turn("private", "private", ("custom", "https://two.example")))
+    session.append(Turn("Last", "b" * 3000, source))
+    history = history_for(session, source)
+    assert sum(len(t["request"] + t["reply"]) for t in history) <= 12000
+    assert history[-1]["reply"] == "b" * 3000
+    assert "private" not in str(history)
+
+
+def test_type_reference_uses_planner_and_reviews(monkeypatch):
+    task, notices, ran = simulate(
+        monkeypatch, confirm="all", script=[['type "Wren"', 'done "Typed"']]
+    )
+    task.history = [{"request": "Suggest a name", "reply": "Wren", "chat": True}]
+    assert task.execute("type that") == "Typed"
+    assert ran == [Action("type", "Wren")] and "approve" in notices
+    assert task.execute("type literal words") == "Type complete"
+    assert ran[-1].text == "literal words" and notices.count("approve") == 1
+
+
+def test_multipage_form_rechecks_navigation_and_stops_at_submission(monkeypatch):
+    def stop_at_review(event):
+        if event.kind == "approve":
+            task.stop.set()
+
+    task, notices, ran = simulate(
+        monkeypatch,
+        respond=stop_at_review,
+        script=[
+            ['type "Sam"', "click 450 800 Next", 'type "stale"'],
+            ['type "Wren"', "click 450 800 Continue", "click 450 800 Finish"],
+            ["click 450 800 Finish"],
+        ],
+    )
+
+    def page():
+        page_number = sum(action.kind == "click" for action in ran)
+        return screen() - 20 * page_number
+
+    monkeypatch.setattr(desktop, "capture", page)
+    with pytest.raises(Problem, match="Stopped"):
+        task.execute("Fill out the registration form using Sam and Wren")
+    assert [a.text for a in ran] == ["Sam", "Next", "Wren", "Continue"]
+    assert notices.count("approve") == 1
+
+
 def test_approval_waits_for_original_window_and_fresh_consent(focus, monkeypatch):
     c = focus.controller
     focus.front = "Browser"
@@ -890,8 +1028,8 @@ def test_stripe_form_and_follow_up_review(monkeypatch):
     assert [a.text for a in ran] == ["Percentage", "15", "Once"]
     assert notices.count("approve") == 1
     assert Action("click", "Create promotion code", 517, 834).review()
-    assert task.coupon_submission(Action("key", "enter"))
-    assert task.coupon_submission(Action("key", "cmd+s"))
+    assert task.form_submission(Action("key", "enter"))
+    assert task.form_submission(Action("key", "cmd+s"))
 
 
 def test_stripe_follow_up_uses_ask_command_across_sign_in_and_terms(focus):
