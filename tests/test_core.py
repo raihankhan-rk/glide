@@ -453,6 +453,14 @@ def test_dia_message_review_continues_after_sign_in_without_typing(monkeypatch):
     assert "approve" not in notices
 
 
+def test_inbox_duplicate_names_never_snap_to_a_neighbour(monkeypatch):
+    from glide.engine import conversation_target
+
+    labels = [("Messaging", 200, 130), ("Kim", 100, 200), ("Kim", 100, 275)]
+    monkeypatch.setattr(desktop, "visible_text", lambda _: labels)
+    assert conversation_target(screen(), Action("click", "Conversation with Kim", 100, 250)) is None
+
+
 def test_unverified_inbox_click_needs_review(monkeypatch):
     from glide import actions
 

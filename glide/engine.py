@@ -244,18 +244,11 @@ def conversation_target(frame, action):
     labels = list(desktop.visible_text(frame))
     if not any(text.casefold() == "messaging" for text, _, _ in labels):
         return None
-    matches = [
-        (x, y)
-        for text, x, y in labels
-        if text.casefold() == name
-        and x < 500
-        and y > 120
-        and abs(x - action.x) <= 100
-        and abs(y - action.y) <= 40
-    ]
+    matches = [(x, y) for text, x, y in labels if text.casefold() == name and x < 500 and y > 120]
     if len(matches) == 1:
         x, y = matches[0]
-        return replace(action, x=x, y=y)
+        if abs(x - action.x) <= 100 and abs(y - action.y) <= 40:
+            return replace(action, x=x, y=y)
     return None
 
 
