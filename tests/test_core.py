@@ -790,9 +790,16 @@ def test_blank_gmail_draft_uses_named_browser_and_checks_for_editor(monkeypatch)
     prompt = "Open Dia browser, open Gmail in it, and compose an email."
     task, notices, ran = simulate(monkeypatch)
     monkeypatch.setattr(task.stop, "wait", lambda seconds: False)
-    views = iter([[], [("To", 20, 50), ("Subject", 25, 80), ("Send", 25, 900)]])
-    monkeypatch.setattr(desktop, "visible_text", lambda frame: iter(next(views, [])))
+    widths = []
+
+    def read_fields(frame):
+        widths.append(frame.shape[1])
+        send = "$8nd" if frame.shape[1] == 800 else "Send"
+        return [("To", 20, 50), ("Subject", 25, 80), (send, 25, 900)]
+
+    monkeypatch.setattr(desktop, "visible_text", read_fields)
     assert "draft open" in task.execute(prompt)
+    assert widths == [800, 2400]
     assert ran == [Action("open", "gmail compose in dia")]
     assert "mark" in notices
     assert actions.draft_launch(prompt.replace(",", "")) == ran[0]
@@ -805,6 +812,7 @@ def test_blank_gmail_draft_uses_named_browser_and_checks_for_editor(monkeypatch)
     assert (
         actions.draft_launch("Open Dia with profile Work, open Gmail and compose an email") is None
     )
+    monkeypatch.setattr(desktop, "visible_text", lambda frame: [])
     with pytest.raises(Problem, match="verify a draft"):
         task.execute(prompt)
     task, _, ran = simulate(monkeypatch, guide=True, script=[['done "Use Compose"']])

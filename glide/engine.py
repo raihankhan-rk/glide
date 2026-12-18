@@ -150,6 +150,16 @@ def align_mark(frame, action):
     return replace(action, x=target.x, y=target.y)
 
 
+def draft_views(frame):
+    """Try normal text first. Enlarge small labels on 1x displays only on a miss."""
+    yield frame
+    # Limit the temporary image to the size of a 3x pass over a 1600x1200 display.
+    height, width = frame.shape[:2]
+    scale = min(3, (4800 * 3600 / (width * height)) ** 0.5)
+    if scale > 1:
+        yield cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+
+
 class ScreenChanged(Problem):
     """The intended target moved before the first action could run."""
 
@@ -363,16 +373,18 @@ class Run:
             if self.stop.wait(delay):
                 self.check()
             self.guard()
-            labels = {
-                text.strip().casefold(): (x, y) for text, x, y in desktop.visible_text(self.see())
-            }
-            if (
-                "subject" in labels
-                and "send" in labels
-                and labels.keys() & {"to", "recipients", "new message"}
-            ):
-                self.signal("mark", "Subject", Action("point", "Subject", *labels["subject"]))
-                return "Gmail draft open. Who’s it for, and what should it say?"
+            for view in draft_views(self.see()):
+                self.check()
+                labels = {
+                    text.strip().casefold(): (x, y) for text, x, y in desktop.visible_text(view)
+                }
+                if (
+                    "subject" in labels
+                    and "send" in labels
+                    and labels.keys() & {"to", "recipients", "new message"}
+                ):
+                    self.signal("mark", "Subject", Action("point", "Subject", *labels["subject"]))
+                    return "Gmail draft open. Who’s it for, and what should it say?"
         raise Problem(
             "I opened Gmail’s compose link but couldn’t verify a draft. Is the right account signed in?"
         )
