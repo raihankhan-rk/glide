@@ -75,6 +75,7 @@ footer:focus-within {border-color:#7658a7}
 button svg {width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #halt,#leave {background:#ffede9;color:#a62e39}
 .controls {justify-content:center;gap:12px;padding:10px 0 0}
+.controls:has(#voice[hidden] + #speaker[hidden]) {display:none}
 #voice {color:white;background:#352944;padding:0 22px;min-height:52px;border-radius:30px;box-shadow:0 5px 15px #46325e22}
 #voice.live {background:#643f9c}
 #speaker {color:#514169;background:#ffffffbd}
@@ -150,7 +151,7 @@ button svg {width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;
 <div id="feedback" role="alert"></div>
 <div id="hint"></div>
 <div class="controls" hidden>
-  <button id="voice" aria-pressed="false">
+  <button id="voice" aria-pressed="false" hidden>
     <svg id="mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
     <span id="meter" hidden><i></i><i></i><i></i><i></i><i></i></span>
     <span id="voiceLabel">Talk to Milo</span>
@@ -283,7 +284,8 @@ function show(state) {
     $("choice").scrollIntoView({block:"nearest"});
   }
   allowVoice = tunnel && state.voice && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia;
-  controls.hidden = !allowVoice || !!state.approve;
+  $("voice").hidden = !allowVoice;
+  controls.hidden = !!state.approve;
   if (!allowVoice) stopMic(false);
   $("hint").textContent = !tunnel ? "For voice, choose From anywhere in Glide Home → Call." :
     !state.voice ? "Download the English voice pack in Glide Home → Voice to talk." :
