@@ -235,6 +235,10 @@ async function pair(code) {
 async function call(path, payload, timeout = payload === undefined ? 30000 : 10000) {
   const session = key;
   if (!session) throw new Error("Disconnected");
+  // Forget the local key immediately. Revocation wakes the pending screen and
+  // state polls with 401, often before the disconnect acknowledgement arrives.
+  const leaving = path === "/leave";
+  if (leaving) gate("Disconnecting…", "");
   let options;
   if (tunnel) {
     const counter = String(++sequence);
@@ -246,7 +250,7 @@ async function call(path, payload, timeout = payload === undefined ? 30000 : 100
     options = {method:payload === undefined ? "GET" : "POST", body:payload, headers:{Authorization:"Bearer " + session}};
   }
   const response = await request(path, options, timeout);
-  if (!key) throw new Error("Disconnected");
+  if (!key && !leaving) throw new Error("Disconnected");
   if (response.status === 401) {
     gate("Call ended", "Open Call on your computer and scan a fresh code to reconnect.");
     throw new Error("Unpaired");
