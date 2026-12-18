@@ -340,6 +340,8 @@ class ActionCursor(QWidget):
         self.advance(0)
         self.show()
         desktop.pin(self)
+        # macOS places a newly shown window below the menu bar. Put it back.
+        self.advance(0)
         self.flight.start()
 
     def advance(self, t):
