@@ -1,0 +1,243 @@
+# Using Glide
+
+[Installation and first run](../README.md) · [Voice](#offline-voice) · [Call Glide](#call-glide) · [MCP](#drive-glide-from-claude-code-codex-or-cursor) · [Measurements](#measurements)
+
+## Ask about the pointer
+
+Hold your pointer over an item, press **Control + Option + Space**
+and ask “What does this do?” or “What should I do here?” Keep pointing until Glide
+starts looking. With the typing shortcut, press Return to submit while pointing.
+Glide marks the pointer in a copy of the screenshot for the selected vision model.
+It can draw several click-through marks and explain the next step in the same response.
+“Point here” and “Circle this” also work offline.
+
+Try “Where is the Apply button?” followed by “Can you mark?” or “Where is it?”
+Glide looks for the target again on the current screen. On Mac it can find a unique
+label with Apple Vision. The glider flies from the top strip to the target, draws
+the mark and hovers. If the target is unclear, Glide can ask you to identify it.
+On Mac, the interactive strip follows the pointer's display and stays there during a task.
+Other displays get a compact status copy. Call Glide, Gemini Live and coding agents use
+the main display. Under **Cursor** in Glide Home, preview Scout, Orbit or Wing, select
+a color and choose Float, Pulse or Still. The cursor stays visible while Glide works
+and steps aside for guidance, approvals and user input.
+
+Try “Show me the Figma email” with your inbox visible. Glide looks for a unique sender
+label locally on Mac. If you ask to open a document, the desktop model can operate Finder,
+then switch to guidance to mark the opened item on a fresh view.
+
+Glide treats common English help questions as guide requests. Turn on **Control → Guide me**
+to prevent clicks and typing for every request. Marks last 12 seconds. On macOS,
+Glide tries to follow small controls that expose their position through Accessibility
+when you scroll. Unsupported marks clear on scroll. If you switch Spaces during
+an approval, return to the original window to review the marked step.
+
+## Apps, drafts and video
+
+On Mac, “Open YouTube in Safari” and “Open Safari and go to YouTube” send one
+request directly to macOS without a screenshot or a model call. This also works
+with Chrome, Firefox and Dia, and with GitHub, Google, Gmail, Stripe and Wikipedia. “Open
+YouTube” uses your default browser. A request with more work, such as “Open
+Safari and find a cooking video on YouTube”, goes to the desktop model.
+For a named browser profile, Glide asks the model to check the active profile
+before navigating in that window.
+
+“Open Dia browser, open Gmail in it and compose an email” opens Gmail's compose link
+in Dia. Glide checks for the English draft fields with Apple Vision and points to Subject.
+Give the recipient and message as a follow-up. For longer requests the planner uses the
+current view and completed commands to recover from malformed replies.
+
+For a named video section, Glide asks the model to look for a chapter or transcript
+timestamp. For a known time, try “Skip to 2:30 in this video.” When the model can
+see the duration and progress bar, Glide calculates the click position and asks
+the model to verify playback on the next screen.
+
+## Offline voice
+
+The English pack (179 MB) uses Zipformer for early stop commands, Silero for speech boundaries
+and Whisper Tiny English for the final words. **Upgrade** adds about 106 MB to the
+original pack. Glide verifies the downloads and runs the models on your computer.
+The green dot and waveform show microphone activity. The strip displays the final
+request during a spoken task and for ten seconds afterward. Hover over shortened
+text to read the full request.
+
+In **Voice**, use **Test microphone** to read your transcript without running commands.
+On macOS 26 or later, the upgraded pack also lets you compare **Apple Speech** on
+the same phrase. Pick an installed English variant or choose **Off**. The dialog
+keeps only the latest clip in memory and discards it when you close the test.
+This comparison uses the on-device SpeechTranscriber and requires a native build
+with Xcode 26 or newer (`python build_app.py --home-only` for source runs).
+
+For longer requests, try **Parakeet v3 → Download and use** (672 MB). Compare the
+same phrase with both models under **Desktop speech**. This selection applies to
+the desktop microphone. Phone calls use the English pack and Gemini Live uses its
+own transcription. The optional download uses NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
+in the [sherpa-onnx int8 conversion](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+## Live voice
+
+In **Glide Home → Voice**, add a [Gemini API key](https://aistudio.google.com/apikey)
+and enable **Use Gemini Live when I talk**. Tap right Option on Mac or right Alt on
+other platforms. Wake detection also works if enabled.
+
+During a session, Google receives microphone audio and changing screen images through
+the [Live API](https://ai.google.dev/gemini-api/docs/live-api). Interrupt by speaking
+over Milo, or type in the top strip to join the conversation. Tap the key again or
+press Esc twice to end the session. It also ends after 45 seconds of quiet.
+
+Your selected desktop model handles actions from a fresh screenshot when available.
+Otherwise, the live model can supply commands directly. Both use the same approval controls.
+
+## Call Glide
+
+In **Glide Home → Call**, turn calls on and scan the code with your phone's camera.
+The page lets you request tasks, watch the screen, zoom, review approvals and stop work.
+The computer's offline voice pack transcribes spoken requests.
+
+| Mode | How it connects | Notes |
+| --- | --- | --- |
+| From anywhere | An encrypted [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/). Install `cloudflared` first (`brew install cloudflared` on Mac). | Voice and text. The address changes each time calls are turned on. |
+| On this network | Plain HTTP to the computer's local address | Text only. Use a trusted network or a VPN such as Tailscale. |
+
+Each code pairs one phone and then changes. The phone holds its own key and Glide
+stores its hash. **Forget** unpairs every phone. Keep the computer awake and unlocked.
+Calls end when Glide quits.
+
+## Drive Glide from Claude Code, Codex or Cursor
+
+Glide can act as a [Model Context Protocol](https://modelcontextprotocol.io) server
+over standard input and output. Quit any running copy of Glide. For Claude Code or Cursor,
+use this configuration in `.mcp.json` or `.cursor/mcp.json`. Replace `/path/to/glide`
+with the absolute path to your checkout.
+
+```json
+{
+  "mcpServers": {
+    "glide": {
+      "command": "uv",
+      "args": ["run", "--locked", "--no-dev", "--directory", "/path/to/glide", "python", "launch.py", "mcp"]
+    }
+  }
+}
+```
+
+With the built app, use `/Applications/Glide.app/Contents/MacOS/Glide` with `["mcp"]` instead.
+
+For Codex, add the following to `~/.codex/config.toml` for the installed Mac app.
+
+```toml
+[mcp_servers.glide]
+command = "/Applications/Glide.app/Contents/MacOS/Glide"
+args = ["mcp"]
+```
+
+| Tool | Does |
+| --- | --- |
+| `glide_see` | Screenshot of the main display |
+| `glide_act` | Runs a batch of Glide commands (click, type, key, scroll, drag, open, marks) and returns a fresh screenshot |
+| `glide_do` | Hands a whole task to the model chosen in Glide's Settings |
+| `glide_stop` | Stops the run and releases the mouse and keyboard |
+
+Use `glide_see` before `glide_act`. Only `glide_do` needs a vision model configured
+in Glide. Recognized risky clicks wait for approval on the strip. Moving the mouse
+stops the run. The agent has no approval tool.
+
+## Why it is fast
+
+Glide uses three shortcuts to keep latency low.
+
+1. **Commands stream.** The model writes one short command per line (`click 412 288 Compose`)
+   and each runs the instant its line ends, while the rest of the reply is still arriving.
+2. **Many actions per look.** Glide can work through several visible targets together.
+   When navigation changes the page, Glide looks again.
+3. **Reflexes need no model.** Exact commands ("new tab", "scroll down", "click here"), coloured
+   targets, and `chase` (keep clicking a moving target) run locally in milliseconds.
+
+Glide opens a connection while you type. Direct Claude voice requests also warm the
+connection when you start the mic. Under **Model → Claude**, Haiku 5.5 streams
+commands at low effort for routine steps. On complex requests and retries, Glide
+requests medium effort from direct Haiku 5.5 and low reasoning effort from Gemini
+and OpenRouter. OpenRouter Haiku uses latency-based routing within your **Hosts** limit.
+
+For example, try “Open the Stripe dashboard and create a coupon code named Milo.”
+Glide can navigate through Product catalog and Coupons, then ask about missing terms
+such as discount and duration. Tell it whether you want a customer-facing promotion
+code. Review the account, mode and terms before approving creation.
+
+To see where a request spends time, run `GLIDE_TIMINGS=1 uv run python launch.py` on
+macOS or Linux. Glide writes stage names and milliseconds to stderr. `stream_to_line`
+includes the image encode and the wait for the first complete command. `approve`
+includes the time you spend reviewing a step. Timings omit prompts and screen content.
+
+## Measurements
+
+These are development measurements. The Linux VM had eight CPU cores, no GPU and a 1440×900 virtual display. The test window counts
+its own hits and misses. See [benchmark commands](../CONTRIBUTING.md#benchmarks) for the setup.
+
+| Test | Result | What it measures |
+| --- | --- | --- |
+| `reflex`: one square lights up at a time, 15 s | **2,011 clicks/min**, 0 misses, 30 ms per click | The local chase reflex. No model in the loop. |
+| `burst`: 10 targets per look, 12 looks | **474 clicks/min**, 0 misses | Glide's streaming loop against a stand-in model server with 0.6 s to first token and 150 tokens/s. Not a real provider. |
+| `reflex` on a macOS arm64 VM, 1600×1200 | **1,657 clicks/min**, 0 misses, 36 ms per click | Same test on macOS. |
+| `burst` on the same macOS VM | **429 clicks/min**, 0 misses | Same test on macOS. |
+| `model` with Ollama `qwen3-vl:2b-instruct` on CPU | 1 of 3 targets, 22 s | A real but very small local model. Commands parsed and ran; accuracy and speed were poor. |
+
+For hosted Gemini measurements see [Status](#status).
+Use **Settings > Model > Test speed** to see the time to the first command on your connection.
+
+## Status
+
+| Area | State |
+| --- | --- |
+| Engine, providers, benchmark | Run on Linux and a macOS arm64 VM |
+| Live voice | Run against Google's service on Linux with a recorded voice: the spoken reply started 0.6 to 0.8 s after speech ended; a request reached Glide's hands 0.34 s after it was typed, and the first click landed at 2.0 s with `gemini-3.5-flash` (40 clicks, 0 misses in 12 s). Also run on macOS against a local stand-in. Not run with a real microphone or speaker. |
+| Gemini as the model | Run against Google's service: first command 2.1 to 2.5 s after the request, 8 of 8 targets. |
+| Glide Home | Qt on Linux and macOS, SwiftUI on macOS. Screen Recording and Accessibility were already granted on the Mac VM. |
+| Pill, replies, settings, drawing layer | Run on Linux and macOS under virtual displays |
+| OpenRouter sign-in | Flow tested against a local stand-in, not against openrouter.ai |
+| Claude and OpenRouter requests | Direct Haiku 5.5 tested with synthetic screenshots on macOS. OpenRouter request format tested offline. |
+| macOS: pill across Spaces, hiding from capture, permissions, shortcuts, pointer, Keychain, `Glide.app` build | Run on a macOS arm64 VM against a local stand-in model |
+| macOS full-screen Safari | Verified the strip, error and approval prompts, wing and guidance across Spaces with a local inbox fixture. Opened a PDF from Finder and marked the title in Preview. |
+| Gmail drafts | Tested Dia routing and the editor at normal zoom with a replica in Safari. Live Dia and signed-in Gmail remain untested. |
+| Stripe coupons | Gemini on a simulated dashboard resumed after sign-in, recovered through search when navigation stalled and waited for approval. No live coupon was created. |
+| macOS hardware | Physical microphone, Retina and multiple physical displays remain untested. |
+| Call Glide: pairing, live screen, text, voice, approvals | Run on Linux and on macOS with a phone-sized Chrome, on the local address and through a real Cloudflare tunnel; voice with Chrome's fake microphone. Not run on a real phone. |
+| MCP server | Run on Linux with a scripted client: 8 clicks plus the follow-up screenshot in 225 ms. Not run with a real coding agent or on macOS. |
+| Windows x64 | Dependency resolution checked for Python 3.12. Runtime unverified. |
+| Wake phrase | Parakeet v3 detected “Milo” in 12 of 12 synthetic Mac voices, “Hey Milo” in 11 and “Hey Glide” in 8. The original streaming-only pack detected “Milo” in 2. These counts measure the wake phrase alone. |
+| Action cursor | The companion follows actions and ignores clicks. Desktop input still uses the system pointer. Guide marks leave your pointer free. |
+
+## Troubleshooting
+
+| Symptom | What to try |
+| --- | --- |
+| The strip is missing | Reopen Glide Home from the menu bar or system tray. Check for **Resume** and quit any second copy. |
+| A Mac shortcut does nothing | Use the waveform on the strip. Check **Home → Shortcuts** and grant Accessibility to the copy you launched. Quit and reopen it. |
+| Glide can’t see or control a Mac window | Confirm Screen Recording and Accessibility, then reopen Glide and choose **Check again**. Return to the original window for a pending approval. |
+| **Check mic** appears | Check the system input source, mute switch and microphone permission, then use **Voice → Test microphone**. |
+| **Test speed** fails | Check the model ID, vision support, API credits and access. For Ollama, check that the server is running and the selected model appears in `ollama list`. |
+| Qt cannot load `xcb` on Linux | Start in an X11 desktop session with the [desktop libraries](../README.md#linux) installed. |
+| Changes to SwiftUI Home are missing | Rebuild with `uv run --locked --no-dev python build_app.py --home-only` and restart the source launcher. |
+
+## Keep Mac permissions across updates
+
+For frequent changes, keep a single checkout and double-click `Start Glide.command`
+after quitting Glide. Keep using the same terminal app and Python installation.
+macOS may attribute these permissions to Terminal or Python, which gives that
+host access beyond Glide. For permissions scoped to Glide, use a signed Finder app.
+
+By default PyInstaller signs ad hoc. macOS can treat each rebuilt executable as a
+different app even at the same path. For a stable identity, create an **Apple
+Development** certificate in **Xcode → Settings → Accounts → Manage Certificates**
+and use the same signing identity for each build. To list identities and build with
+the certificate's 40-character fingerprint, run the following in the project folder.
+
+```sh
+security find-identity -v -p codesigning
+GLIDE_SIGNING_IDENTITY="<fingerprint>" uv run --locked --group package python build_app.py
+codesign --verify --deep --strict dist/Glide.app
+```
+
+Quit Glide, replace the copy in Applications, and launch it there. Approve the
+signed copy once, then quit and reopen it to start shortcuts. macOS controls
+when permissions need renewing. Keep the signing key in your login Keychain.
