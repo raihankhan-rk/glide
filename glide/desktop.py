@@ -14,27 +14,41 @@ import mss
 import numpy as np
 
 from .actions import Action, APPS, POINTER, Problem
+from .navigation import installed_app, web_url
 
 
 def open_app(name):
-    app, _, browser = name.lower().partition(" in ")
-    target = APPS[app]
+    app, _, browser = name.partition(" in ")
+    target = APPS.get(app.lower()) or web_url(app)
+    if not target and not app.startswith("app "):
+        raise Problem("The selected app is unavailable.")
     if sys.platform == "darwin":
         from AppKit import NSWorkspace
 
         workspace = NSWorkspace.sharedWorkspace()
-        if target.startswith("https://"):
+        if app.startswith("app "):
+            path = installed_app(app[4:])
+        elif target.startswith(("https://", "http://")):
             from Foundation import NSURL
 
             url = NSURL.URLWithString_(target)
+            if url is None:
+                raise Problem("Check the web address.")
             if browser:
                 open_in_browser(workspace, url, browser)
             elif not workspace.openURL_(url):
                 raise Problem("Could not open the site in your browser.")
             return
-        path = workspace.absolutePathForAppBundleWithIdentifier_(target)
+        else:
+            path = workspace.absolutePathForAppBundleWithIdentifier_(target)
         if not path or not workspace.launchApplication_(path):
             raise Problem("The selected app is unavailable.")
+    elif target and target.startswith(("https://", "http://")):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+
+        if not QDesktopServices.openUrl(QUrl(target)):
+            raise Problem("Could not open the site in your browser.")
     elif sys.platform == "win32":
         import subprocess
         from pathlib import Path
@@ -64,6 +78,38 @@ def open_in_browser(workspace, url, browser):
         raise Problem(f"Could not confirm the site opened in {browser.title()}.")
 
 
+class BrowserNotReady(Problem):
+    """Launch Services can finish before the browser presents a window."""
+
+
+def check_browser(browser, display_rect):
+    """Keep the capture, click and approval overlay on the browser's display."""
+    if sys.platform != "darwin" or browser is None:
+        return
+    front = foreground()
+    if not front or (browser and front.bundleIdentifier() != APPS[browser]):
+        raise BrowserNotReady(
+            f"Bring {browser.title() or 'your browser'} to the front and try again."
+        )
+    if display_rect:
+        left, top, width, height = display_rect
+        _, bounds = front_window_info(front)
+        if not bounds:
+            raise BrowserNotReady("Wait for the browser window to appear and try again.")
+        if not (
+            left <= bounds["X"] + bounds["Width"] / 2 < left + width
+            and top <= bounds["Y"] + bounds["Height"] / 2 < top + height
+        ):
+            raise Problem("Move the pointer to the display with the inbox and try again.")
+        # Normalized screen coordinates, shared by Vision and the planner.
+        return (
+            (bounds["X"] - left) * 1000 / width,
+            (bounds["Y"] - top) * 1000 / height,
+            (bounds["X"] + bounds["Width"] - left) * 1000 / width,
+            (bounds["Y"] + bounds["Height"] - top) * 1000 / height,
+        )
+
+
 def foreground():
     if sys.platform == "darwin":
         from AppKit import NSWorkspace
@@ -89,16 +135,20 @@ def foreground():
 
 def front_window(target):
     """Identify the visible window under review, even across two Spaces of one app."""
+    return front_window_info(target)[0]
+
+
+def front_window_info(target):
     if sys.platform != "darwin" or not target:
-        return None
+        return None, None
     import Quartz as q
 
     pid = target.processIdentifier()
     windows = q.CGWindowListCopyWindowInfo(q.kCGWindowListOptionOnScreenOnly, 0)
     for window in windows or ():
         if window[q.kCGWindowLayer] == 0 and window[q.kCGWindowOwnerPID] == pid:
-            return window[q.kCGWindowNumber]
-    return None
+            return window[q.kCGWindowNumber], window[q.kCGWindowBounds]
+    return None, None
 
 
 def restore(target):

@@ -4,6 +4,7 @@ from dataclasses import asdict, replace
 from functools import partial
 import json
 import os
+import secrets
 import sys
 from threading import Event, Thread
 from time import monotonic, perf_counter
@@ -544,7 +545,7 @@ class Controller(QObject):
         task.spoken = spoken
         # An exact app/site launch doesn't use the previous window. A compound
         # request, Echo or agent script can still depend on that window.
-        if not chat and (routine or script or not launch_command(prompt)):
+        if not chat and (routine or script or not launch_command(prompt, spoken=spoken)):
             task.target = self.target
         task.started = started
         self.task = task
@@ -658,11 +659,25 @@ class Controller(QObject):
 
     def show_review(self, event):
         self.step += 1
+        message = event.message + ("?" if event.kind == "approve" else "")
+        event.voice_code = ""
+        if (
+            event.kind == "approve"
+            and self.task.spoken
+            and not getattr(self.task, "phone", None)
+            and self.mic
+            and not self.task.job
+            and not self.stream
+            and not self.on_call
+        ):
+            self.voice_turn = object()
+            event.voice_code = "".join(secrets.choice("123456789") for _ in range(4))
+            message += f"\nSay “Milo, approve {' '.join(event.voice_code)}” or “Milo, stop”."
         if event.kind == "approve" and event.action.kind in POINTER:
             self.overlay.mark(event.action, True, screen=self.display)
             self.bar.raise_()
         self.bar.say(
-            event.message + ("?" if event.kind == "approve" else ""),
+            message,
             approve="Next step" if event.kind == "next" else "Approve",
         )
 
@@ -707,6 +722,7 @@ class Controller(QObject):
         if not self.pending or not self.task or not self.check_review_window():
             return
         event = self.pending
+        event.voice_code = ""
         self.overlay.hide()
         self.bar.say()
         self.bar.collapse_for_task()
@@ -1884,12 +1900,25 @@ class Controller(QObject):
             if final:
                 self.mic_test.result_for_clip(text, None)
             return
+        # Only a fresh local microphone turn can approve the displayed step.
+        # Never interpret a late or misheard approval as another desktop request.
+        command = voice.wake(text)
+        if command is not None and command.startswith("approve"):
+            if (
+                final
+                and turn is self.voice_turn
+                and self.pending
+                and self.pending.voice_code
+                and not self.on_call
+                and voice.approval_code(command) == self.pending.voice_code
+            ):
+                self.approve()
+            return
+        if command in STOP_WORDS and self.task:
+            self.stop()
+            return
         if not (self.awake or self.once):
             # Wake mode: ignore everything that does not start with the phrase.
-            command = voice.wake(text)
-            if command in STOP_WORDS and self.task:
-                self.stop()
-                return
             if not final:
                 if command is not None and not self.task:
                     self.wake_preview_until = monotonic() + 2.2

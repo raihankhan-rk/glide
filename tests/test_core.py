@@ -317,7 +317,10 @@ def test_mac_launches_skip_vision_for_exact_requests(monkeypatch):
     assert [a.text for a in ran] == ["safari"] * 3 + ["youtube"] * 2
     assert reflex("You do it") is None
     assert reflex("open safari and click the first link") is None
-    assert reflex("open https://example.org") is None
+    assert reflex("open https://example.org") == Action("open", "https://example.org")
+    for name in ("README.md", "report.pages", "slides.key", "demo.mov", "data.json"):
+        assert reflex("Open " + name) is None
+    assert reflex("Open https://readme.md").text == "https://readme.md"
 
 
 def test_browser_and_site_are_one_local_operation(monkeypatch):
@@ -353,7 +356,6 @@ def test_browser_and_site_are_one_local_operation(monkeypatch):
         "Open Safari and go to YouTube and play music",
         "Open Safari and delete history",
         "Open YouTube in Terminal",
-        "Open youtube.com.example.org in Safari",
         "Open https://github/ in Safari",
         "Open https://github in Chrome",
         "Open www.google",
@@ -366,6 +368,264 @@ def test_browser_and_site_are_one_local_operation(monkeypatch):
     for name in ("youtube in terminal", "notes in safari", "youtube in safari in chrome"):
         with pytest.raises(Problem):
             Action("open", name)
+
+
+def test_chrome_channels_keep_the_registered_name(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "BROWSER", "google chrome beta|" + actions.BROWSER)
+    monkeypatch.setattr(actions, "BROWSERS", actions.BROWSERS | {"google chrome beta"})
+    monkeypatch.setattr(actions, "APPS", {**actions.MAC_APPS, "google chrome beta": "beta"})
+    for prompt in (
+        "Open example.org in Google Chrome Beta",
+        "Open Google Chrome Beta and visit example.org",
+    ):
+        assert reflex(prompt).text == "https://example.org in google chrome beta"
+    assert reflex("Open example.org in Google Chrome").text == "https://example.org in chrome"
+
+
+def test_dia_linkedin_never_uses_focused_field_or_planner(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    task, _, ran = simulate(monkeypatch)
+    monkeypatch.setattr(desktop, "capture", lambda: pytest.fail("unexpected screenshot"))
+    expected = Action("open", "linkedin in dia")
+    for prompt in (
+        "open dia browser and then open linkedin on it",
+        "Open LinkedIn on the Dia browser",
+        "Open LinkedIn on the Dia browser that was open",
+        "Open LinkedIn in my already open Dia browser",
+        "Open my LinkedIn in Dia",
+        "Open Dia browser, then visit LinkedIn.com.",
+        "Open Dia browser open Linked In in it",
+        "Please open https://www.linkedin.com/ in Dia",
+    ):
+        task.execute(prompt)
+        assert ran == [expected]
+        ran.clear()
+    for heard in ("dear browser", "dial browser", "diabrowser"):
+        prompt = f"Open {heard} and then open LinkedIn on it"
+        assert reflex(prompt) is None
+        assert reflex(prompt, spoken=True) == expected
+    assert Action.line("open https://www.linkedin.com/ in Dia browser") == expected
+    assert Action.line("open LinkedIn Messages in Dia").text == "linkedin messaging in dia"
+    assert reflex("Open LinkedIn on Dia and read my messages") is None
+    assert reflex("Open LinkedIn in Dia or Safari") is None
+    other = Action.line("open linkedin.com.example.org in Dia")
+    assert other.text == "https://linkedin.com.example.org in dia"
+    assert other.review()
+
+
+def test_any_web_address_or_installed_app_can_launch(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    monkeypatch.setattr(actions, "installed_app", lambda name: name == "Paper Studio")
+    task, notices, ran = simulate(monkeypatch)
+    monkeypatch.setattr(desktop, "capture", lambda: pytest.fail("unexpected screenshot"))
+    url = "https://docs.example.org/Help/FAQ?lang=En#Next"
+    task.execute(f"Open {url} in Dia")
+    assert ran == [Action("open", url + " in dia")]
+    assert "approve" not in notices
+    assert Action.line(ran[0].command()) == ran[0]
+    assert ran[0].review()
+    assert (
+        reflex("Open Dia browser and visit example dot org on it", spoken=True).text
+        == "https://example.org in dia"
+    )
+    assert reflex("Open example.org in Dia and check the price") is None
+    task.execute("Open Paper Studio")
+    assert ran[-1] == Action.line("open app Paper Studio")
+    assert "approve" in notices
+    for invalid in (
+        "file:///etc/test",
+        "data:text/html,hi",
+        "javascript:alert(1)",
+        "https://user@example.org",
+        "https://example.org:99999",
+    ):
+        with pytest.raises(Problem):
+            Action.line("open " + invalid)
+    assert reflex("Press command shift p").review()
+    assert Action.line("key f12").review()
+
+
+def test_named_website_asks_for_review_without_using_the_focused_page(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    for control in ("bookmarks", "history", "the reading list", "extensions", "a new tab"):
+        assert actions.named_website(f"Open {control} in Safari") is None
+    assert actions.named_website("Open Site Settings in Chrome") is None
+    for name in ("How-To Geek", "This Old House", "Better Homes and Gardens"):
+        assert actions.named_website(f"Open the {name} website") == (f"the {name} website", "")
+    assert actions.named_website("Open the website for Figma to show me the pricing page") is None
+    assert actions.named_website("Open the website for the Rust Foundation") == (
+        "the website for the Rust Foundation",
+        "",
+    )
+    assert actions.named_website("Open the History Channel website in Safari") == (
+        "the History Channel website",
+        "safari",
+    )
+    task, notices, ran = simulate(monkeypatch)
+    monkeypatch.setattr(providers, "chat", lambda *_: iter(["https://example.org/"]))
+    task.execute("Open Example in Dia")
+    assert ran == [Action("open", "https://example.org/ in dia")]
+    assert notices.count("approve") == 1
+    monkeypatch.setattr(providers, "chat", lambda *_: iter(["UNKNOWN"]))
+    assert "web address" in task.execute("Open the Example website")
+    assert task.awaiting_reply and len(ran) == 1
+
+    task, _, ran = simulate(monkeypatch, script=[['done "Plans compared"']])
+    monkeypatch.setattr(providers, "chat", lambda *_: iter(["TASK"]))
+    assert task.execute("Open the Figma pricing page in Dia") == "Plans compared"
+    assert not ran
+
+
+def test_site_reference_uses_prior_answer(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    task, notices, ran = simulate(monkeypatch)
+    task.history = [dict(request="Recommend a site", reply="https://example.org/")]
+
+    def lookup(question, history, *_):
+        assert "that website" in question
+        yield history[-1]["reply"]
+
+    monkeypatch.setattr(providers, "chat", lookup)
+    task.execute("Open that website in Safari")
+    assert ran == [Action("open", "https://example.org/ in safari")]
+    assert notices.count("approve") == 1
+
+
+def test_dia_message_review_continues_after_sign_in_without_typing(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    monkeypatch.setattr(
+        desktop,
+        "foreground",
+        lambda: SimpleNamespace(bundleIdentifier=lambda: actions.MAC_APPS["dia"]),
+    )
+    prompt = "open dia browser and then open my linkedin and goof through the first five messages and draft replies for them"
+    launch = Action("open", "linkedin messaging in dia")
+    assert reflex(prompt) is None
+    assert actions.inbox_launch(prompt.replace("goof", "go")) == launch
+    assert actions.inbox_launch(prompt.removeprefix("open "), spoken=True) == launch
+    assert (
+        actions.inbox_launch(
+            "Open LinkedIn, then open the inbox in Google Chrome and draft replies"
+        ).text
+        == "linkedin messaging in chrome"
+    )
+    single = "Open the LinkedIn inbox in Dia and draft a reply to the latest message"
+    task, _, ran = simulate(monkeypatch, script=[['done "Suggested reply"']])
+    monkeypatch.setattr(task.stop, "wait", lambda _: False)
+    assert task.execute(single) == "Suggested reply"
+    assert ran == [launch] and not task.settings.guide
+    assert (
+        actions.inbox_launch("Open LinkedIn, then open the inbox in Dia and draft replies")
+        == launch
+    )
+    assert (
+        actions.inbox_launch("Open LinkedIn in Chrome or Dia and draft replies to my messages")
+        is None
+    )
+    assert actions.inbox_launch(prompt.replace("dia browser", "Dia with Work profile")) is None
+    task, _, ran = simulate(monkeypatch, script=[['ask "Please sign in."']])
+    monkeypatch.setattr(task.stop, "wait", lambda _: False)
+    answer = task.execute(prompt)
+    assert ran == [launch] and task.awaiting_reply
+    task, notices, ran = simulate(
+        monkeypatch,
+        script=[
+            ["click 110 120 Extensions", "key enter"],
+            ["click 100 300 Conversation with Kim", "click 500 800 Send"],
+            ['type "Hi"', "key enter"],
+            ["key enter"],
+            ['done "Kim: Hi"'],
+        ],
+    )
+    monkeypatch.setattr(task.stop, "wait", lambda _: False)
+    task.history = [dict(request=prompt, reply=answer, awaiting_reply=True)]
+    monkeypatch.setattr(
+        desktop, "visible_text", lambda _: [("Messaging", 200, 130), ("Kim", 105, 295)]
+    )
+    state = providers.context("I'm signed in", task.history, [], task.settings)
+    assert "LinkedIn Messaging" in state and "Compose button" not in state
+    assert task.execute("I'm signed in") == "Kim: Hi"
+    assert ran == [Action("click", "Conversation with Kim", 105, 295)]
+    assert "approve" not in notices
+
+
+def test_dia_onboarding_pauses_before_input_after_a_clipped_wake_phrase(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    monkeypatch.setattr(
+        desktop,
+        "foreground",
+        lambda: SimpleNamespace(bundleIdentifier=lambda: actions.MAC_APPS["dia"]),
+    )
+    monkeypatch.setattr(
+        desktop,
+        "visible_text",
+        lambda _: [("What's your email?", 300, 305), ("Work email", 300, 420)],
+    )
+    task, _, ran = simulate(monkeypatch)
+    task.spoken = True
+    monkeypatch.setattr(task.stop, "wait", lambda _: False)
+    result = task.execute(
+        "dia browser and then open my linkedin and goof through the first five messages and draft replies for them"
+    )
+    assert task.awaiting_reply and "finish Dia setup" in result
+    assert ran == [Action("open", "linkedin messaging in dia")]
+    monkeypatch.setattr(desktop, "check_browser", lambda *_: (500, 0, 1000, 1000))
+    task, _, _ = simulate(monkeypatch, script=[['done "Draft ready"']])
+    monkeypatch.setattr(task.stop, "wait", lambda _: False)
+    assert task.execute("Open LinkedIn in Dia and draft replies to my messages") == "Draft ready"
+
+
+def test_inbox_duplicate_names_never_snap_to_a_neighbour(monkeypatch):
+    from glide.engine import conversation_target
+
+    labels = [("Messaging", 200, 130), ("Kim", 100, 200), ("Kim", 100, 275)]
+    monkeypatch.setattr(desktop, "visible_text", lambda _: labels)
+    assert conversation_target(screen(), Action("click", "Conversation with Kim", 100, 250)) is None
+
+
+def test_unverified_inbox_click_needs_review(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    monkeypatch.setattr(
+        desktop,
+        "foreground",
+        lambda: SimpleNamespace(bundleIdentifier=lambda: actions.MAC_APPS["dia"]),
+    )
+    monkeypatch.setattr(
+        desktop,
+        "visible_text",
+        lambda _: [("Messaging", 200, 130), ("Kim", 105, 295), ("Send", 850, 810)],
+    )
+
+    def decline(event):
+        if event.kind == "approve":
+            task.stop.set()
+
+    task, notices, ran = simulate(
+        monkeypatch,
+        respond=decline,
+        script=[['say "Draft ready"', "click 850 810 Conversation with Kim"]],
+    )
+    monkeypatch.setattr(task.stop, "wait", lambda _: False)
+    with pytest.raises(Problem, match="Stopped"):
+        task.execute("Open LinkedIn in Dia and draft replies to my messages")
+    assert notices.count("approve") == 1
+    assert ran == [Action("open", "linkedin messaging in dia")]
 
 
 def test_changed_target_discards_old_batch_and_replans_once(monkeypatch):
@@ -911,6 +1171,28 @@ def test_multipage_form_rechecks_navigation_and_stops_at_submission(monkeypatch)
     assert notices.count("approve") == 1
 
 
+def test_local_voice_approval_is_bound_to_a_single_fresh_step(focus, monkeypatch):
+    c = focus.controller
+    focus.front = "Browser"
+    monkeypatch.setattr(desktop, "front_window", lambda _: 42)
+    c.mic = Event()
+    c.start("Send this message", spoken=True)
+    focus.timers.pop(0)()
+    previous = c.voice_turn
+    event = Notice("approve", "Click Send", Action("click", "Send", 250, 300))
+    c.handle(c.task, event)
+    assert len(event.voice_code) == 4
+    phrase = "Milo approve " + " ".join(event.voice_code)
+    c.speech(c.mic, previous, phrase, True)
+    c.speech(c.mic, c.voice_turn, phrase, False)
+    c.speech(c.mic, c.voice_turn, "Milo approve 0000", True)
+    assert not focus.timers and not event.ready.is_set()
+    c.speech(c.mic, c.voice_turn, phrase, True)
+    focus.timers.pop(0)()
+    assert event.ready.is_set() and not event.voice_code
+    assert voice.approval_code("approve two three four five") == "2345"
+
+
 def test_approval_waits_for_original_window_and_fresh_consent(focus, monkeypatch):
     c = focus.controller
     focus.front = "Browser"
@@ -1110,6 +1392,10 @@ def test_reasoning_on_complex_requests_and_stalled_navigation(monkeypatch):
     assert not providers.needs_reasoning("Click Settings", [], [], settings)
     assert not providers.needs_reasoning(prompt, [], ["click 420 500 Reports"], settings)
     assert providers.body(settings, prompt, "img", True)[1]["reasoning_effort"] == "low"
+    assert providers.body(settings, "Click", "img")[1]["reasoning_effort"] == "none"
+    settings.models["gemini"] = "gemini-3.8-flash"
+    assert providers.body(settings, "Click", "img")[1]["reasoning_effort"] == "low"
+    assert providers.body(settings, "Click", "img")[1]["max_tokens"] == 2048
     claude = Settings(provider="anthropic")
     assert providers.body(claude, prompt, "img", True)[1]["output_config"]["effort"] == "medium"
     assert (
@@ -1554,6 +1840,44 @@ def test_explicit_show_and_open_respects_guide_mode(monkeypatch, guide):
     task.execute("Show me the invoice PDF and open it.")
     assert [a.kind for a in actions] == ([] if guide else ["double_click"])
     assert "mark" in notices
+
+
+def test_inbox_stops_before_reading_a_different_display(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(desktop, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(desktop, "APPS", actions.MAC_APPS)
+    monkeypatch.setattr(
+        desktop,
+        "foreground",
+        lambda: SimpleNamespace(bundleIdentifier=lambda: actions.MAC_APPS["dia"]),
+    )
+    bounds = {"X": -1400, "Y": 100, "Width": 1000, "Height": 700}
+    monkeypatch.setattr(desktop, "front_window_info", lambda _: (3, bounds))
+    desktop.check_browser("dia", (-1440, 20, 1440, 900))
+    with pytest.raises(Problem, match="display with the inbox"):
+        desktop.check_browser("dia", (0, 0, 1600, 1000))
+    with pytest.raises(Problem, match="Bring Safari"):
+        desktop.check_browser("safari", (-1440, 20, 1440, 900))
+
+
+def test_cold_browser_waits_for_both_focus_and_window(monkeypatch):
+    from glide import actions
+
+    task, _, _ = simulate(monkeypatch)
+    task.display_rect = (0, 0, 1600, 1000)
+    monkeypatch.setattr(desktop, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(desktop, "APPS", actions.MAC_APPS)
+    dia = SimpleNamespace(bundleIdentifier=lambda: actions.MAC_APPS["dia"])
+    focus = iter([None, dia, dia])
+    bounds = {"X": 20, "Y": 50, "Width": 1000, "Height": 700}
+    windows = iter([(None, None), (3, bounds)])
+    monkeypatch.setattr(desktop, "foreground", lambda: next(focus))
+    monkeypatch.setattr(desktop, "front_window_info", lambda _: next(windows))
+    waits = []
+    monkeypatch.setattr(task.stop, "wait", waits.append)
+    task.wait_for_browser("dia")
+    assert waits == [0.1, 0.1, 0.5]
 
 
 def test_secondary_display_selection_is_shared_by_capture_and_mouse(monkeypatch):
