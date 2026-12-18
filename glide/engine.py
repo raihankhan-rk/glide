@@ -73,25 +73,25 @@ def asks_for_control(question):
     # on a shortcut selects the item, while pressing a shortcut invokes it.
     choices = bool(selector) and not selector.endswith("field")
     # Match the keyboard term at the end, so "key combination setting" stays visual.
-    keyboard = re.search(
-        r"\b(?:(?:hot)?keys?|keybindings?|keyboard|shortcuts?|modifiers?|keystrokes?|"
+    shortcut = re.search(
+        r"\b(?:hotkeys?|keybindings?|shortcuts?|"
         r"(?:keyboard|key|hotkey|shortcut|modifier|ctrl|control|cmd|command|shift|"
         r"alt|option|opt|fn|function|meta|win|windows|super)[ -]"
         r"(?:combination|combo|sequence|chord)s?)$",
         target,
     )
-    # Only infer a keystroke from a bare "combo". A named choice like "meal combo"
-    # needs a pointer unless the name explicitly identifies a keyboard input.
-    if verb in ("press", "tap") and re.fullmatch(r"(?:combination|combo|chord)s?", target):
-        return False
+    if verb in ("press", "tap"):
+        # A bare "combo" can imply a shortcut, but "meal combo" cannot.
+        shortcut = shortcut or re.fullmatch(r"(?:combination|combo|chord)s?", target)
+    key = re.search(r"\b(?:keys?|keyboard|modifiers?|keystrokes?)$", target)
     if verb == "press":
-        if keyboard:
+        if key or shortcut:
             return False
         control = r"\b(?:button|control|icon|link|menu|tab|toggle|switch|option|item)$"
         return choices or bool(re.search(control, target))
-    if verb == "tap" and keyboard:
-        return choices and keyboard.group() in ("shortcut", "shortcuts")
-    return verb == "click" or not keyboard or bool(selector)
+    if verb == "tap":
+        return not key and (not shortcut or choices)
+    return verb == "click" or not (key or shortcut) or bool(selector)
 
 
 def guide_label(prompt, history):

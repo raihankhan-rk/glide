@@ -908,6 +908,9 @@ def test_help_defaults_to_drawing_even_for_text_only_responses(monkeypatch):
         "Which meal combo should I press in this menu?",
         "Which color combination should I tap?",
         "Which Ctrl combo should I select from this menu?",
+        "Which Ctrl combo should I tap in this dropdown?",
+        "Which key combination should I tap from the list?",
+        "Which hotkey should I tap in this menu?",
         "Which Command combo setting should I tap?",
     ],
 )
@@ -947,6 +950,7 @@ def test_control_questions_retry_a_text_only_answer(monkeypatch, question):
         "Which key combo should I tap?",
         "Which modifier combination should I press in this menu?",
         "Which Ctrl combo should I press in this menu?",
+        "Which Ctrl combo should I tap in the search field?",
         "Which Command combination should I tap?",
         "Which Ctrl+Shift chord should I press in the list?",
         "Which keybinding should I press?",
