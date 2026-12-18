@@ -59,7 +59,8 @@ are there too. Closing the window leaves Glide running.
    click the square to stop. If **Check mic** appears, check the input source and mute
    under **System Settings → Sound → Input** and the Microphone privacy permission.
    With **Hey Milo** enabled, stopping returns to local wake detection.
-   Say “Milo” or “Hey Milo” followed by a command. “Hey Glide” also works.
+   Say “Milo” followed by a command. “Hey Milo” and “Hey Glide” also work.
+   If **Upgrade** is visible, install it for better wake detection with Whisper Tiny.
    For conversation, enable **Voice → Use Gemini Live when I talk**.
 
 If the hotkey does nothing, click the waveform, check **Home → Shortcuts** and relaunch the
@@ -173,7 +174,8 @@ then switch to guidance to mark the opened item on a fresh view.
 Glide treats common English help questions as guide requests. Turn on **Control → Guide me**
 to prevent clicks and typing for every request. Marks last 12 seconds. On macOS,
 Glide tries to follow small controls that expose their position through Accessibility
-when you scroll. Unsupported marks clear on scroll. Approval markers stay fixed.
+when you scroll. Unsupported marks clear on scroll. If you switch Spaces during
+an approval, return to the original window to review the marked step.
 
 ### Offline voice
 
@@ -293,8 +295,8 @@ on the pill, moving the mouse stops the run, and no tool can approve for you.
 
 - The model can only emit a fixed set of commands. Anything else, including prose, ends that
   look and is never executed. There is no shell or code execution.
-- Clicks on things like Send, Pay, Delete or Install wait for your approval. "Every step" mode
-  asks before everything.
+- Clicks labeled Send, Pay, Delete or Install and the Command+Enter and Control+Enter
+  shortcuts wait for approval. **Every step** also reviews routine model clicks and typing.
 - Screen text is treated as untrusted. The model is told to ignore instructions it reads there
   and to hand sign-in, payment and other sensitive steps to you.
 - The first command of each look is checked against a fresh capture and refused if the target
@@ -320,11 +322,13 @@ A model can still click the wrong thing. Watch it, especially before anything is
 | OpenRouter sign-in | Flow tested against a local stand-in, not against openrouter.ai |
 | Claude and OpenRouter requests | Direct Haiku 5.5 tested with synthetic screenshots on macOS. OpenRouter request format tested offline. |
 | macOS: pill across Spaces, hiding from capture, permissions, shortcuts, pointer, Keychain, `Glide.app` build | Run on a macOS arm64 VM against a local stand-in model |
-| macOS: live microphone, a real Retina display, a hosted model | Not run |
+| macOS full-screen Safari | Verified the strip, error and approval prompts, wing and guidance across Spaces with a local inbox fixture. Opened a PDF from Finder and marked the title in Preview. |
+| Gmail drafts | Tested Dia routing and the editor at normal zoom with a replica in Safari. Live Dia and signed-in Gmail remain untested. |
+| macOS hardware | Physical microphone, Retina and multiple physical displays remain untested. |
 | Call Glide: pairing, live screen, text, voice, approvals | Run on Linux and on macOS with a phone-sized Chrome, on the local address and through a real Cloudflare tunnel; voice with Chrome's fake microphone. Not run on a real phone. |
 | MCP server | Run on Linux with a scripted client: 8 clicks plus the follow-up screenshot in 225 ms. Not run with a real coding agent or on macOS. |
 | Windows | Written, not run |
-| Wake phrase | Works on synthetic voices in testing; not tried with a live microphone |
+| Wake phrase | Parakeet v3 detected “Milo” in 12 of 12 synthetic Mac voices, “Hey Milo” in 11 and “Hey Glide” in 8. The original streaming-only pack detected “Milo” in 2. These counts measure the wake phrase alone. |
 | Action cursor | A click-through wing animates over the action. Desktop input still uses the system pointer. Guide marks leave your pointer free. |
 
 ## Develop

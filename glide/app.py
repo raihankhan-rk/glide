@@ -241,6 +241,7 @@ class Controller(QObject):
     def space_changed(self):
         if self.paused:
             return
+        self.check_review_window()
         self.present_bar()
         # macOS may finish ordering full-screen windows after the Space notification.
         QTimer.singleShot(350, self.present_bar)
@@ -255,6 +256,7 @@ class Controller(QObject):
 
     def track(self):
         front = desktop.foreground()
+        self.check_review_window()
         if not self.paused and not self.task and not self.bar.open and not self.overlay.isVisible():
             self.choose_display()
         self.sync_displays()
@@ -606,17 +608,42 @@ class Controller(QObject):
             return
         else:
             self.action_cursor.hide()
-            if event.kind == "approve" and event.action.kind in POINTER:
-                self.overlay.mark(event.action, True, screen=self.display)
-                self.bar.raise_()
+            if event.kind == "approve":
+                event.window_id = desktop.front_window(task.target)
             self.pending = event
-            self.step += 1
-            self.bar.say(
-                event.message + ("?" if event.kind == "approve" else ""),
-                approve="Next step" if event.kind == "next" else "Approve",
-            )
+            self.show_review(event)
             return
         event.ready.set()
+
+    def show_review(self, event):
+        self.step += 1
+        if event.kind == "approve" and event.action.kind in POINTER:
+            self.overlay.mark(event.action, True, screen=self.display)
+            self.bar.raise_()
+        self.bar.say(
+            event.message + ("?" if event.kind == "approve" else ""),
+            approve="Next step" if event.kind == "next" else "Approve",
+        )
+
+    def check_review_window(self):
+        """Only offer approval while the original window is in view."""
+        event = self.pending
+        if not event or event.window_id is None:
+            return True
+        target = self.task.target
+        front = desktop.foreground()
+        other_app = front is not None and front != target
+        away = other_app or desktop.front_window(target) != event.window_id
+        if away == event.waiting_for_window:
+            return not away
+        event.waiting_for_window = away
+        if away:
+            self.overlay.hide()
+            self.bar.say("Return to the original window to review this step.")
+        else:
+            self.show_review(event)
+        # Discard any approval made against the previous view, including from a phone.
+        return False
 
     def show_action(self, action):
         origin = self.bar.orb.mapToGlobal(self.bar.orb.rect().center())
@@ -634,7 +661,7 @@ class Controller(QObject):
         self.action_cursor.land(origin, target)
 
     def approve(self):
-        if not self.pending or not self.task:
+        if not self.pending or not self.task or not self.check_review_window():
             return
         event = self.pending
         self.overlay.hide()
@@ -645,10 +672,14 @@ class Controller(QObject):
         if event.kind == "next":
             QTimer.singleShot(85, partial(self.resume, self.task, event, None))
         else:
-            self.restore_then(self.task, partial(self.resume, self.task, event), delay=85)
+            self.restore_then(
+                self.task, partial(self.resume, self.task, event, step=self.step), delay=85
+            )
 
-    def resume(self, task, event, front):
+    def resume(self, task, event, front, *, step=None):
         if self.task is not task or event is not self.pending:
+            return
+        if (step is not None and step != self.step) or not self.check_review_window():
             return
         if event.kind != "next" and task.target and front != task.target:
             self.cancel()

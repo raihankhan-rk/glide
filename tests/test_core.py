@@ -12,7 +12,7 @@ import pytest
 from glide import desktop, providers, voice
 from glide.actions import Action, Problem, PRIMARY, reflex
 from glide.echo import Step, load_library, save_library
-from glide.engine import Run, Settings, stable
+from glide.engine import Notice, Run, Settings, stable
 
 
 def screen(offset=0):
@@ -707,8 +707,6 @@ def focus(monkeypatch):
 
 
 def test_delayed_voice_focus_and_approval(focus):
-    from glide.engine import Notice
-
     c = focus.controller
     c.start("can you open dia browser and open pictet hackathon in it", spoken=True)
     focus.now = 0.3
@@ -728,6 +726,33 @@ def test_delayed_voice_focus_and_approval(focus):
     focus.front = "Mail"
     focus.timers.pop(0)()
     assert not event.ready.is_set() and not c.task
+
+
+def test_approval_waits_for_original_window_and_fresh_consent(focus, monkeypatch):
+    c = focus.controller
+    focus.front = "Browser"
+    window = 123
+    monkeypatch.setattr(desktop, "front_window", lambda target: window)
+    c.start("Send this message")
+    focus.timers.pop(0)()
+    event = Notice("approve", "Click Send", Action("click", "Send", 250, 300))
+    c.handle(c.task, event)
+    assert c.overlay.isVisible() and c.bar.actions_shown
+    previous_step = c.step
+    c.approve()
+    window = 456  # A second full-screen window belonging to the same application.
+    c.track()
+    assert not c.overlay.isVisible() and not c.bar.actions_shown
+    c.approve()
+    assert c.pending is event and not event.ready.is_set()
+    window = 123
+    c.track()
+    assert c.overlay.isVisible() and c.bar.actions_shown and c.step != previous_step
+    focus.timers.pop(0)()  # Delayed approval from before the switch.
+    assert not event.ready.is_set()
+    c.approve()
+    focus.timers.pop(0)()
+    assert event.ready.is_set() and not c.overlay.isVisible()
 
 
 def test_focus_timeout_and_replaced_task_never_dispatch(focus):
@@ -1254,12 +1279,20 @@ def test_action_cursor_lands_then_disappears():
     qt = QApplication.instance() or QApplication([])
     cursor = ActionCursor()
     target = QPoint(330, 200)
-    cursor.land(QPoint(400, 20), target)
+    origin = QPoint(41, 54)
+    cursor.land(origin, target)
+    assert cursor.bounds.contains(cursor.geometry())
+    assert cursor.pos() + cursor.tip == origin
     cursor.flight.setCurrentTime(180)
     qt.processEvents()
     assert cursor.pos() + cursor.rect().center() == target
     assert cursor.windowFlags() & Qt.WindowTransparentForInput
     assert not cursor.grab().isNull()
+    corner = cursor.bounds.topRight()
+    cursor.land(target, corner)
+    cursor.flight.setCurrentTime(180)
+    assert cursor.bounds.contains(cursor.geometry())
+    assert cursor.pos() + cursor.tip == corner
     cursor.flight.setCurrentTime(cursor.flight.duration())
     assert not cursor.isVisible()
 
@@ -2020,7 +2053,7 @@ def test_home_pauses_glide_and_live_voice_runs_through_review(monkeypatch):
     controller.cancel()
     assert controller.calls == [] and answered == ["four"]
     controller.task = SimpleNamespace(job=None, busy=True, watch=None)
-    controller.pending, controller.heard_at = SimpleNamespace(kind="approve"), -1000.0
+    controller.pending, controller.heard_at = Notice("approve"), -1000.0
     mirrored = {}
     controller.call = SimpleNamespace(tell=mirrored.update)
     controller.bar.collapse_for_task()

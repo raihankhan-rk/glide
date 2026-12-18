@@ -87,6 +87,20 @@ def foreground():
     return None
 
 
+def front_window(target):
+    """Identify the visible window under review, even across two Spaces of one app."""
+    if sys.platform != "darwin" or not target:
+        return None
+    import Quartz as q
+
+    pid = target.processIdentifier()
+    windows = q.CGWindowListCopyWindowInfo(q.kCGWindowListOptionOnScreenOnly, 0)
+    for window in windows or ():
+        if window[q.kCGWindowLayer] == 0 and window[q.kCGWindowOwnerPID] == pid:
+            return window[q.kCGWindowNumber]
+    return None
+
+
 def restore(target):
     if not target:
         return

@@ -197,6 +197,8 @@ class Notice:
     action: Action | None = None
     ready: Event = field(default_factory=Event)
     value: str = ""
+    window_id: int | None = None
+    waiting_for_window: bool = False
 
 
 def stable(before, after, action):

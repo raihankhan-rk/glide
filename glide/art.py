@@ -322,6 +322,7 @@ class ActionCursor(QWidget):
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
         self.setFixedSize(96, 96)
+        self.tip = self.rect().center()
         self.path = QPainterPath()
         self.flight = QVariantAnimation(self, duration=480)
         self.flight.setStartValue(0.0)
@@ -330,7 +331,8 @@ class ActionCursor(QWidget):
         self.flight.finished.connect(self.hide)
 
     def land(self, origin, target):
-        start = self.pos() + self.rect().center() if self.isVisible() else origin
+        start = self.pos() + self.tip if self.isVisible() else origin
+        self.bounds = (QApplication.screenAt(target) or self.screen()).geometry()
         self.flight.stop()
         self.path = QPainterPath(QPointF(start))
         mid = (QPointF(start) + QPointF(target)) / 2
@@ -343,14 +345,22 @@ class ActionCursor(QWidget):
     def advance(self, t):
         # Reach the target in 144 ms, then leave a fading ripple.
         point = self.path.pointAtPercent(1 - max(0, 1 - t / 0.30) ** 2)
-        self.move(point.toPoint() - self.rect().center())
+        # Keep the panel inside the display even when the pill sits in a corner.
+        # Move the drawing within it so the wing tip still lands on the exact pixel.
+        bounds = self.bounds
+        pos = point.toPoint() - self.rect().center()
+        pos.setX(max(bounds.left(), min(pos.x(), bounds.right() - self.width() + 1)))
+        pos.setY(max(bounds.top(), min(pos.y(), bounds.bottom() - self.height() + 1)))
+        self.tip = point.toPoint() - pos
+        self.move(pos)
         self.update()
 
     def paintEvent(self, event):
         t = self.flight.currentValue()
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.translate(self.rect().center())
+        p.translate(self.tip)
+        p.scale(-1 if self.tip.x() > 64 else 1, -1 if self.tip.y() < 27 else 1)
         fade = min(1.0, (1 - t) * 3)
         if t >= 0.30:
             p.setOpacity(fade * 0.9)
