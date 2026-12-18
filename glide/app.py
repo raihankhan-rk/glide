@@ -664,6 +664,7 @@ class Controller(QObject):
         if (
             event.kind == "approve"
             and self.task.spoken
+            and not getattr(self.task, "phone", None)
             and self.mic
             and not self.task.job
             and not self.stream

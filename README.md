@@ -77,6 +77,8 @@ Switch from conversation to action with **“Give me three names for a newslette
 | Ask Milo | What to expect |
 | --- | --- |
 | “What does this do?” | Hover over a control. Glide marks the item and explains it. |
+| “Open docs.python.org in Dia.” | Glide opens the address directly. For a name like “the Figma website,” Milo can suggest a URL for review. |
+| “Open LinkedIn in Dia and draft replies to the first five messages.” | Finish browser setup and sign in if prompted. Review drafts in Glide. Opening conversations may mark them as read. |
 | “Open Gmail in Dia and compose an email.” | On Mac, Glide looks for the draft editor. Give it the recipient and message in a follow-up. |
 | “Open the Stripe dashboard and create a coupon code named Milo.” | Glide can find Coupons, ask for the discount and duration, and pause before creation. Confirm the account, mode and customer-facing code before approving. |
 | “Show me the Figma email.” | With your inbox visible, Glide can point out the matching message. |
@@ -113,7 +115,7 @@ Select **Model → Ollama**, choose the downloaded model and click **Test speed*
 
 ## Privacy and control
 
-- **Guide me** prevents clicking and typing. **Risky steps** is the default approval setting for actions Glide recognizes, including Send and Delete. Choose **Every step** to review routine model clicks and typing too. Labels can be wrong. Watch the target before approving and handle sign-in and payment details yourself.
+- **Guide me** prevents clicking and typing. **Risky steps** is the default approval setting for actions Glide recognizes, including Send and Delete. Choose **Every step** to review routine model clicks and typing too. Labels can be wrong. Watch the target before approving and handle sign-in and payment details yourself. For local voice tasks, you can say the approval phrase and digits shown for that step. Anyone near the microphone can say the phrase.
 - **Screen requests** send screenshots, your request and recent conversation with that provider to the selected vision model. Offline speech recognition keeps audio local, but a hosted model still receives the transcript. **Gemini Live** streams microphone audio and screenshots to Google while connected.
 - **History** keeps up to 30 turns in memory until you clear it or quit. Typed and regular voice requests share context for the same provider and custom endpoint. Long replies and older turns may be shortened or omitted. Gemini Live has its own conversation. **Echo** stores small images of visual targets locally and replaces typed values with prompts. Those images may include nearby text.
 - **Phone access** is opt-in. One paired phone can view the desktop and approve actions for up to an hour. Unused QR codes change every minute. **From anywhere** encrypts call data over a Cloudflare tunnel. **On this network** uses unencrypted HTTP for screen and text. Use it only on a trusted network. An MCP client can also receive screenshots.
