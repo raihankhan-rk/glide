@@ -183,6 +183,7 @@ class Decoder:
         self.previous = ""
         self.rate = None
         self.vad = None
+        self.woke = False
         if self.final:
             import sherpa_onnx
 
@@ -274,6 +275,7 @@ class Decoder:
             if isinstance(self.turn, TestTurn):
                 self.turn.report(self.turn, words, clip)
             elif words:
+                self.woke = wake(words) == ""
                 self.emit(words, True)
             self.chunks.clear()
             self.buffered = 0
@@ -283,6 +285,12 @@ class Decoder:
         limit = 25 * 16000 if self.vad.is_speech_detected() else 12000
         while self.buffered > limit:
             self.buffered -= len(self.chunks.popleft())
+
+    def pending(self):
+        """Audio heard since the last utterance, at 16 kHz."""
+        if self.vad is None or not self.chunks:
+            return np.zeros(0, np.float32)
+        return np.concatenate(self.chunks)
 
     def partial(self, samples, rate):
         self.stream.accept_waveform(rate, samples)
@@ -314,6 +322,7 @@ def listen(recognizer, emit, volume, stop, mode):
         emit(current, text, final)
 
     current = mode()
+    heard = None  # the turn that ended on a bare wake phrase
     decoder = Decoder(recognizer, deliver, current)
     rate = int(sd.query_devices(kind="input")["default_samplerate"])
     with sd.InputStream(
@@ -326,11 +335,19 @@ def listen(recognizer, emit, volume, stop, mode):
                 active, samples = queue.get(timeout=0.15)
             except Empty:
                 continue
-            if active != mode():
-                continue
-            if active != current:
+            now = mode()
+            if now != current:
                 # Do not carry speech heard in the background into a manual request.
-                current = active
+                # After a bare wake phrase, the request has often already started.
+                carry = decoder.pending() if decoder.woke else None
+                heard = current if decoder.woke else None
+                current = now
                 decoder = Decoder(recognizer, deliver, current)
+                if carry is not None and len(carry):
+                    decoder.feed(carry, 16000)
+            if active is heard:
+                active = current
+            if active != current:
+                continue
             volume(min(1.0, float(np.sqrt(np.mean(samples**2))) * 12))
             decoder.feed(samples, rate)
