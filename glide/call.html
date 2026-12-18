@@ -232,7 +232,7 @@ async function pair(code) {
   return tunnel ? decoder.decode(await openReply(invitation, response, "paired", body)) : (await response.json()).key;
 }
 
-async function call(path, payload) {
+async function call(path, payload, timeout = payload === undefined ? 30000 : 10000) {
   const session = key;
   if (!session) throw new Error("Disconnected");
   let options;
@@ -245,7 +245,7 @@ async function call(path, payload) {
   } else {
     options = {method:payload === undefined ? "GET" : "POST", body:payload, headers:{Authorization:"Bearer " + session}};
   }
-  const response = await request(path, options, payload === undefined ? 30000 : 10000);
+  const response = await request(path, options, timeout);
   if (!key) throw new Error("Disconnected");
   if (response.status === 401) {
     gate("Call ended", "Open Call on your computer and scan a fresh code to reconnect.");
@@ -490,6 +490,12 @@ async function talk() {
     track.onended = () => { if (mic === session) stopMic(false); };
     const rate = Math.round(audio.sampleRate);
     session.path = "/audio?rate=" + rate + "&stream=" + crypto.randomUUID();
+    // Initialize the recognizer before buffering any commands. On a cold start
+    // the desktop may take several seconds to verify and load the speech model.
+    $("voiceLabel").textContent = "Preparing Milo…";
+    const ready = await call(session.path, new ArrayBuffer(0), 60000);
+    if (session !== mic) return;
+    if (!ready.ok) throw new Error();
     const node = session.node = audio.createScriptProcessor(2048, 1, 1);
     node.onaudioprocess = event => {
       if (session !== mic) return;
@@ -519,7 +525,9 @@ async function talk() {
   } catch {
     if (session !== mic) return;
     stopMic(false);
-    $("feedback").textContent = "Check microphone access in your browser, then tap to retry.";
+    $("feedback").textContent = session.path
+      ? "Couldn’t start Milo. Check the connection and voice pack, then tap to retry."
+      : "Check microphone access in your browser, then tap to retry.";
   }
 }
 $("voice").onclick = talk;

@@ -2032,7 +2032,9 @@ def test_tunnel_pairing_expiry_encrypted_voice_and_revocation(monkeypatch):
             return calls.unseal(cipher, reply, b"reply" + packet[:12])
 
         path = "/audio?rate=16000&stream=first"
-        assert encrypted(path, 1, b"\x01\x00" * 800).startswith(b"204 ")
+        assert encrypted(path, 1).startswith(b"204 ")
+        assert selections == [True] and not call.state["heard"]
+        assert encrypted(path, 2, b"\x01\x00" * 800).startswith(b"204 ")
         state = encrypted("/state?v=0", 2)
         assert json.loads(state.split(b"\n", 1)[1])["heard"] == "hey milo open"
         assert encrypted(path + "&end=1", 3).startswith(b"204 ")
