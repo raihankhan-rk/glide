@@ -472,16 +472,19 @@ def named_website(prompt, spoken=False):
     explicit = re.search(r"\b(?:website|homepage|site)(?:$| (?:for|of) .+)", target, re.I)
     if not launch or (not browser and not explicit):
         return None
-    if not re.fullmatch(r"[\w '&-]{1,70}", target) or re.search(
-        r"\b(?:and|then|or|instead|this|that|it|from|after|before|if|unless|with|to|so|"
-        r"show|tell|click|type|select|navigate|compare|summarize|write|create|"
-        r"send|draft|read|check|search|find|profiles?|accounts?|tabs?|windows?)\b",
+    if not re.fullmatch(r"[\w '&-]{1,70}", target):
+        return None
+    # Match clauses, not individual words in names like How-To Geek or This Old House.
+    # The text lookup can refer less obvious tasks back to the screen planner.
+    if re.search(
+        r" (?:then |so (?:I|you) |(?:and|to) (?:show|tell|click|type|select|navigate|"
+        r"compare|summarize|write|create|send|draft|read|check|search|find|open|go)\b)",
         target,
         re.I,
     ):
         return None
     if not explicit and re.search(
-        r"\b(?:bookmarks?|"
+        r"\b(?:profiles?|accounts?|tabs?|windows?|bookmarks?|"
         r"history|downloads?|extensions?|settings|preferences|sidebar|toolbar|inspector|"
         r"passwords?|cookies|cache|privacy|favorites?|reading list|developer tools|console)\b",
         target,

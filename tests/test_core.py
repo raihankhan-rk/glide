@@ -458,6 +458,8 @@ def test_named_website_asks_for_review_without_using_the_focused_page(monkeypatc
     for control in ("bookmarks", "history", "the reading list", "extensions", "a new tab"):
         assert actions.named_website(f"Open {control} in Safari") is None
     assert actions.named_website("Open Site Settings in Chrome") is None
+    for name in ("How-To Geek", "This Old House", "Better Homes and Gardens"):
+        assert actions.named_website(f"Open the {name} website") == (f"the {name} website", "")
     assert actions.named_website("Open the website for Figma to show me the pricing page") is None
     assert actions.named_website("Open the website for the Rust Foundation") == (
         "the website for the Rust Foundation",
