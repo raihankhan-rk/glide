@@ -337,12 +337,17 @@ def pin(widget, hide_from_capture=True):
         return
     window.setHidesOnDeactivate_(False)
     window.setLevel_(AppKit.NSStatusWindowLevel)
-    window.setCollectionBehavior_(
+    # For a Qt panel in another app's full-screen Space, register the auxiliary
+    # behavior before setting nonactivating. Stationary can strand it on the desktop.
+    behavior = (
         AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces
-        | AppKit.NSWindowCollectionBehaviorStationary
         | AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary
-        | getattr(AppKit, "NSWindowCollectionBehaviorCanJoinAllApplications", 0)
     )
+    if window.collectionBehavior() != behavior:
+        window.setCollectionBehavior_(behavior)
+    style = window.styleMask()
+    if not style & AppKit.NSWindowStyleMaskNonactivatingPanel:
+        window.setStyleMask_(style | AppKit.NSWindowStyleMaskNonactivatingPanel)
     if hide_from_capture:
         unseen(widget)
     if widget.isVisible():
