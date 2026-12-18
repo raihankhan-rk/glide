@@ -46,7 +46,7 @@ VISUAL_REQUEST = re.compile(
     re.I,
 )
 CONTROL_QUESTION = re.compile(
-    r"\b(?:what|which) (?P<target>(?:(?!(?:if|when)\b)[\w'-]+ )*?)"
+    r"\b(?:what|which) (?P<target>(?:(?!(?:if|when)\b)[\w'+-]+ )*?)"
     r"(?:do|should|can|would) I (?:need to )?(?P<verb>click|select|choose|tap|pick|press)\b"
     r"(?P<selector> (?:from|in|on|out of|inside) (?:(?!(?:to|and|or|for|when|if)\b)[\w'-]+ )*?"
     r"(?:drop[ -]?down|menu|list|picker|selector|combo[ -]?box|options|choices|field)\b)?",
@@ -75,7 +75,9 @@ def asks_for_control(question):
     # Match the keyboard term at the end, so "key combination setting" stays visual.
     keyboard = re.search(
         r"\b(?:(?:hot)?keys?|keybindings?|keyboard|shortcuts?|modifiers?|keystrokes?|"
-        r"(?:keyboard|key|hotkey|shortcut|modifier)[ -](?:combination|combo|sequence|chord)s?)$",
+        r"(?:keyboard|key|hotkey|shortcut|modifier|ctrl|control|cmd|command|shift|"
+        r"alt|option|opt|fn|function|meta|win|windows|super)[ -]"
+        r"(?:combination|combo|sequence|chord)s?)$",
         target,
     )
     # Only infer a keystroke from a bare "combo". A named choice like "meal combo"
