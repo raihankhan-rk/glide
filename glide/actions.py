@@ -212,7 +212,12 @@ class Action:
             raise Problem("Unsupported action. Try a smaller step.")
         if kind in ("type", "done", "ask", "say"):
             if len(rest) > 1 and rest[0] == rest[-1] == '"':
-                rest = rest[1:-1].replace('\\"', '"')
+                rest = rest[1:-1]
+                if kind == "type":
+                    rest = rest.replace('\\"', '"')
+            if kind != "type":
+                # Commands are single lines, so models escape line breaks in replies.
+                rest = ESCAPE.sub(lambda m: "\n" if m[1] == "n" else m[1], rest)
             return cls(kind, rest)
         if kind in ("key", "open"):
             return cls(kind, rest.strip('"').lower())
@@ -231,8 +236,11 @@ class Action:
     def command(self):
         """The line form, sent back to the model as its own history."""
         verb = next(k for k, v in VERBS.items() if v == self.kind)
-        if self.kind in ("type", "done", "ask", "say"):
+        if self.kind == "type":
             return f'{verb} "{self.text}"'
+        if self.kind in ("done", "ask", "say"):
+            text = self.text.replace("\\", "\\\\").replace("\n", "\\n")
+            return f'{verb} "{text}"'
         if self.kind in ("key", "open"):
             return f"{verb} {self.text}"
         if self.kind == "scroll":
@@ -240,6 +248,8 @@ class Action:
         numbers = [n for n in (self.x, self.y, self.x2, self.y2) if n is not None]
         return " ".join([verb, *map(str, numbers), self.text]).strip()
 
+
+ESCAPE = re.compile(r'\\(["\\n])')
 
 VERBS = {
     "click": "click",

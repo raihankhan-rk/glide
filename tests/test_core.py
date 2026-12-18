@@ -2422,3 +2422,73 @@ def test_home_pauses_glide_and_live_voice_runs_through_review(monkeypatch):
     assert "key" in controller.bar.text.text()
     controller.bar.hide()
     qt.processEvents()
+
+
+def test_reply_line_breaks(monkeypatch):
+    import threading
+
+    import numpy as np
+
+    from glide import providers
+    from glide.engine import Settings
+
+    line = 'done "Ideas:\\n1. Inkwell\\n2. Relay"'
+    assert Action.line(line).text == "Ideas:\n1. Inkwell\n2. Relay"
+    assert Action.line(line).command() == line
+    assert Action.line('type "a\\nb"').text == "a\\nb"
+
+    lines = ['done "Ideas:', "1. Inkwell", "", '2. \\"Relay\\"', '"', 'say "ok"', 'ask "Which one?']
+    monkeypatch.setattr(providers, "_receive", lambda *a: iter(lines))
+    settings = Settings()
+    settings.provider = "gemini"
+    frame = np.full((90, 160, 3), 240, np.uint8)
+    got = list(providers.stream(frame, "names", [], [], settings, threading.Event()))
+    assert got == [
+        'done "Ideas:\\n1. Inkwell\\n\\n2. \\"Relay\\""',
+        'say "ok"',
+        'ask "Which one?"',
+    ]
+    assert Action.line(got[0]).text == 'Ideas:\n1. Inkwell\n\n2. "Relay"'
+
+
+def test_reply_backslashes():
+    for line, shown in (
+        (r'done "Saved to C:\\notes"', r"Saved to C:\notes"),
+        (r'say "Line one\nC:\\new \"draft\""', 'Line one\nC:\\new "draft"'),
+    ):
+        assert Action.line(line).text == shown
+        assert Action.line(Action.line(line).command()).text == shown
+
+
+def test_reply_keeps_layout(monkeypatch):
+    import threading
+
+    import numpy as np
+
+    from glide import providers
+    from glide.engine import Settings
+
+    lines = ['done "List:', "  - a", "    - `b`", '"']
+    monkeypatch.setattr(providers, "_receive", lambda *a: iter(lines))
+    settings = Settings()
+    settings.provider = "gemini"
+    frame = np.full((90, 160, 3), 240, np.uint8)
+    got = list(providers.stream(frame, "list", [], [], settings, threading.Event()))
+    assert Action.line(got[0]).text == "List:\n  - a\n    - `b`"
+
+
+def test_cut_reply_says_so(monkeypatch):
+    import threading
+
+    import numpy as np
+
+    from glide import providers
+    from glide.engine import Settings
+
+    lines = ['done "Ideas:', "1. Inkwell", providers.CUT]
+    monkeypatch.setattr(providers, "_receive", lambda *a: iter(lines))
+    settings = Settings()
+    settings.provider = "gemini"
+    frame = np.full((90, 160, 3), 240, np.uint8)
+    got = list(providers.stream(frame, "ideas", [], [], settings, threading.Event()))
+    assert got == ['done "Ideas:\\n1. Inkwell\\n\\n[Response limit reached. Ask me to continue.]"']

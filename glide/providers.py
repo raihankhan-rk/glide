@@ -423,6 +423,8 @@ def _pump(settings, text, image, out, quit, reason=False):
                     out.put(pending)
                 elif not emitted:
                     raise Problem("The model reached its output limit before finishing a command.")
+                else:
+                    out.put(CUT)
                 return
     except Problem as exc:
         out.put(exc)
@@ -666,10 +668,34 @@ def stream(frame, prompt, history, done, settings, stop, pointer=None):
     image = jpeg(view, settings.provider == "ollama")
     if os.environ.get("GLIDE_TIMINGS") == "1" and sys.stderr:
         print(f"glide encode {(perf_counter() - started) * 1000:.1f} ms", file=sys.stderr)
-    for item in _receive(settings, text, image, stop, reason):
-        item = item.strip().strip("`")
-        if item:
+    reply = None
+    for line in _receive(settings, text, image, stop, reason):
+        if line is CUT:
+            if reply is not None:
+                yield reply + '\\n\\n[Response limit reached. Ask me to continue.]"'
+                reply = None
+            continue
+        item = line.strip().strip("`")
+        if reply is not None:
+            # A reply that spans lines stays one command until its closing quote.
+            reply += item if item == '"' else "\\n" + line.rstrip()
+            if closed(item):
+                yield reply
+                reply = None
+        elif REPLY.match(item) and not closed(item[item.index('"') + 1 :]):
+            reply = item
+        elif item:
             yield normalize_coordinates(item, pixels) if pixels else item
+    if reply is not None:
+        yield reply + '"'
+
+
+CUT = "\0cut"
+REPLY = re.compile(r'(?:done|ask|say)\s+"', re.I)
+
+
+def closed(text):
+    return text.endswith('"') and not text.endswith('\\"')
 
 
 def chat(prompt, history, settings, stop):
