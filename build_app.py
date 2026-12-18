@@ -115,8 +115,9 @@ def installer_background(path, scale):
     font.setWeight(QFont.Normal)
     p.setFont(font)
     p.setPen(QColor("#564a62"))
+    # Finder includes the title bar in the window height, cropping the bottom.
     p.drawText(
-        QRect(0, 274, width, 32),
+        QRect(0, 252, width, 32),
         Qt.AlignCenter,
         "Then eject the disk image and open Glide from Applications.",
     )
