@@ -470,8 +470,14 @@ def context(prompt, history, done, settings, pointer=None, pixels=None):
             "For a message, verify sender and subject. After opening, check the fresh view "
             "and point at the opened item's title before done."
         )
-    if not settings.guide and re.search(r"\b(?:g?mail|e-?mail|compose|draft)\b", prompt, re.I):
+    mail_request = r"\b(?:g?mail|e-?mail|compose|draft)\b"
+    previous = history[-1] if history else {}
+    continuing_draft = previous.get("reply", "").endswith("?") and re.search(
+        mail_request, previous.get("request", ""), re.I
+    )
+    if not settings.guide and (continuing_draft or re.search(mail_request, prompt, re.I)):
         state["mail"] = (
+            "For a mail task or a reply to a draft question, continue in the visible editor. "
             "Compose is a visible button, not a command. Click it once if no editor is open. "
             "Stop after this click. Verify To, Subject and the message body on the next view. "
             'Use click X Y field name followed by type "text" for each supplied field. '

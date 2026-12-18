@@ -831,6 +831,38 @@ def test_replan_mid_task_and_verify_compose_before_input(monkeypatch):
     assert Action("key", "ctrl+enter").review()
 
 
+def test_draft_follow_up_does_not_retype_after_invalid_line(monkeypatch):
+    history = [{"request": "Open Gmail and compose an email", "reply": "Who is it for?"}]
+    prompt = "Sam at sam@example.com. Tell them the review is ready."
+    task, notices, ran = simulate(
+        monkeypatch,
+        script=[
+            ["click 200 300 To", 'type "sam@example.com"', "prose"],
+            ['type "sam@example.com"', "click 900 900 Send"],
+            ["click 200 450 Body", 'type "The review is ready."', 'done "Draft ready"'],
+        ],
+    )
+    task.history = history
+    assert "Leave drafts unsent" in providers.context(prompt, history, [], task.settings)
+    assert task.execute(prompt) == "Draft ready"
+    assert [a.text for a in ran] == ["To", "sam@example.com", "Body", "The review is ready."]
+    assert "approve" not in notices
+
+
+@pytest.mark.parametrize(
+    "command", ["press command return", "press ctrl+enter", "click 250 350 Send"]
+)
+def test_direct_send_requires_approval(monkeypatch, command):
+    def decline(event):
+        if event.kind == "approve":
+            task.stop.set()
+
+    task, notices, ran = simulate(monkeypatch, respond=decline)
+    with pytest.raises(Problem, match="Stopped"):
+        task.execute(command)
+    assert "approve" in notices and not ran
+
+
 def test_empty_and_invalid_responses_recover_or_explain(monkeypatch):
     task, _, ran = simulate(monkeypatch, script=[[], ['done "ready"']])
     assert task.execute("Check the page") == "ready"
@@ -1149,7 +1181,7 @@ def test_local_sender_and_post_open_mark(monkeypatch):
     task, notices, actions = simulate(
         monkeypatch,
         script=[
-            ["double 250 450 Report.pdf", 'done "Opened"'],
+            ["double 250 450 Report.pdf", "point 250 450 Report.pdf", 'done "Opened"'],
             ["point 590 110 Report.pdf", 'done "Here is the report."'],
         ],
     )

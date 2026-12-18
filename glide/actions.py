@@ -177,15 +177,15 @@ class Action:
         return f"{self.kind.replace('_', ' ').capitalize()} {self.text}".strip()
 
     def review(self, confirm="risky", direct=False):
-        """Exact user commands never pause. Model steps pause when the target looks consequential."""
-        if direct or self.kind in (*MARKS, "wait", "ask", "done", "say", "move", "scroll"):
-            return False
-        if confirm == "all":
-            return True
+        """Keep send shortcuts and named risky targets behind review even for direct input."""
         if self.kind == "key" and self.text in ("cmd+enter", "ctrl+enter"):
             return True
-        return self.kind in ("click", "double_click", "right_click") and bool(
-            RISKY.search(self.text)
+        if self.kind in ("click", "double_click", "right_click") and RISKY.search(self.text):
+            return True
+        return (
+            not direct
+            and confirm == "all"
+            and self.kind not in (*MARKS, "wait", "ask", "done", "say", "move", "scroll")
         )
 
     @classmethod

@@ -591,16 +591,8 @@ class Controller(QObject):
             self.bar.task_status("Pointing")
             self.bar.raise_()
         elif event.kind in ("status", "acted"):
-            action = event.action
-            if action and action.kind in POINTER:
-                x, y = (action.x2, action.y2) if action.kind == "drag" else (action.x, action.y)
-                screen = self.display.geometry()
-                target = screen.topLeft()
-                target += QPoint(
-                    round(x * (screen.width() - 1) / 1000), round(y * (screen.height() - 1) / 1000)
-                )
-                origin = self.bar.orb.mapToGlobal(self.bar.orb.rect().center())
-                self.action_cursor.land(origin, target)
+            if event.action:
+                self.show_action(event.action)
             self.bar.task_status(event.message if event.kind == "status" else "Working")
             self.placeholder(event.message + "…" if event.kind == "status" else event.message)
         elif event.kind == "say":
@@ -624,6 +616,21 @@ class Controller(QObject):
             )
             return
         event.ready.set()
+
+    def show_action(self, action):
+        origin = self.bar.orb.mapToGlobal(self.bar.orb.rect().center())
+        screen = self.display.geometry()
+        if action.kind in POINTER:
+            x, y = (action.x2, action.y2) if action.kind == "drag" else (action.x, action.y)
+            target = screen.topLeft() + QPoint(
+                round(x * (screen.width() - 1) / 1000), round(y * (screen.height() - 1) / 1000)
+            )
+        elif action.kind in ("type", "scroll") and screen.contains(QCursor.pos()):
+            target = QCursor.pos()
+        else:
+            # A launch or shortcut has no screen coordinates. Animate below the strip.
+            target = origin + QPoint(34, 56)
+        self.action_cursor.land(origin, target)
 
     def approve(self):
         if not self.pending or not self.task:

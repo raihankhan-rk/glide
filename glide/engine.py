@@ -332,6 +332,7 @@ class Run:
                 self.check()
                 if scroll_origin and not direct:
                     self.device.move(scroll_origin, self.settings.speed, self.stop)
+                self.signal("status", action.kind.replace("_", " ").capitalize(), action)
                 if action.kind == "chase":
                     self.count += self.device.chase(
                         action, self.stop, lambda n: self.signal("status", f"{n} clicks")
@@ -346,7 +347,7 @@ class Run:
         self.check()
         if self.teach:
             self.steps.append(Step.learn(action, frame))
-        self.signal("acted", action.describe(), action)
+        self.signal("acted", action.describe())
         return None
 
     def blank_draft(self, launch):
@@ -430,10 +431,12 @@ class Run:
         else:
             action = reflex(prompt)
         if action:
-            # Only the user's own exact words skip review; an agent's are a model's.
+            # Only the user's own exact words get direct-command handling.
             reply = self.operate(action, None, direct=not self.job)
             return reply or action.kind.replace("_", " ").capitalize() + " complete"
         done, previous, strikes = [], [], 0
+        last_input = None
+        recovering = False
         repeated = False
         unmarked_answer = ""
         waits = 0
@@ -487,6 +490,7 @@ class Run:
                         action = Action.line(line)
                     except Problem as exc:
                         invalid = str(exc)
+                        recovering = True
                         # Haiku sometimes prefixes a summary with prose. Only a terminal
                         # answer can follow it, and only for a read-only general question.
                         if self.settings.guide and not batch and not hovered and not visual:
@@ -503,6 +507,17 @@ class Run:
                             "Check the new screenshot. Resume at the first unfinished step. "
                             "Return ONE valid command only, no prose, numbering, JSON or fences. "
                             'Use ask "question" if blocked.)'
+                        )
+                        break
+                    if (
+                        recovering
+                        and action.kind in ("open", "type", "click", "double_click")
+                        and action == last_input
+                    ):
+                        invalid = "That step already ran."
+                        done.append(
+                            "(Command rejected: that step already ran. Verify its effect on "
+                            "screen and choose the next step or ask the user.)"
                         )
                         break
                     if (
@@ -523,7 +538,12 @@ class Run:
                             action = replace(action, x=pointer.x, y=pointer.y)
                         else:
                             action = align_mark(frame, action)
-                    if mark_after_open and action.kind == "done" and self.count and not self.marked:
+                    if (
+                        mark_after_open
+                        and self.count
+                        and not self.marked
+                        and (action.kind == "done" or (action.kind in MARKS and batch))
+                    ):
                         # The opening click's coordinates belong to the previous view.
                         # Locate the document on a fresh screen, with input disabled.
                         self.settings = replace(self.settings, guide=True)
@@ -552,6 +572,9 @@ class Run:
                             retry_mark = True
                             break
                     reply = self.operate(action, None if batch else frame)
+                    if action.kind not in (*MARKS, "wait", "say", "ask", "done"):
+                        last_input = action
+                        recovering = False
                     if action.kind in MARKS:
                         # Keep reading the same stream for the explanation and other marks.
                         last_mark = action
