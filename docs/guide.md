@@ -69,6 +69,12 @@ the model to verify playback on the next screen.
 
 ## Offline voice
 
+**Recommended setup for quick, hands-free requests**
+
+1. In **Glide Home → Voice**, download the **English voice pack** or click **Upgrade**. Allow microphone access.
+2. Turn on **Listen for “Hey Milo”** so you can start speaking without pressing a shortcut.
+3. Choose **Parakeet v3 → Download and use** (672 MB) and check that **Parakeet v3** is selected under **Speech model**. Try **Test microphone** before running a command.
+
 The English pack (179 MB) uses Zipformer for early stop commands, Silero for speech boundaries
 and Whisper Tiny English for the final words. **Upgrade** adds about 106 MB to the
 original pack. Glide verifies the downloads and runs the models on your computer.
@@ -83,10 +89,10 @@ keeps only the latest clip in memory and discards it when you close the test.
 This comparison uses the on-device SpeechTranscriber and requires a native build
 with Xcode 26 or newer (`python build_app.py --home-only` for source runs).
 
-For longer requests, try **Parakeet v3 → Download and use** (672 MB). Compare the
-same phrase with both models under **Desktop speech**. This selection applies to
-the desktop microphone. Phone calls use the English pack and Gemini Live uses its
-own transcription. The optional download uses NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
+Parakeet v3 is particularly helpful for longer requests. Compare the same phrase
+with both models under **Speech model**. This selection applies to desktop and phone
+speech from the next microphone session. Gemini Live uses its own transcription.
+The optional download uses NVIDIA's [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3)
 in the [sherpa-onnx int8 conversion](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8)
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
@@ -106,18 +112,24 @@ Otherwise, the live model can supply commands directly. Both use the same approv
 
 ## Call Glide
 
-In **Glide Home → Call**, turn calls on and scan the code with your phone's camera.
-The page lets you request tasks, watch the screen, zoom, review approvals and stop work.
-The computer's offline voice pack transcribes spoken requests.
+1. Keep the computer awake and unlocked. For voice, install the [voice pack](#offline-voice) and `cloudflared` (`brew install cloudflared` on Mac). Reopen Glide Home.
+2. Choose **Call → From anywhere → Turn on**, even on home Wi-Fi. Scan the QR code with your phone and open the link in Safari or Chrome.
+3. Tap **Talk to Milo** and allow microphone access. Speak naturally and pause between requests. Try “Give me three newsletter names” followed by “Make the second one shorter.” The microphone stays on between requests. “Hey Milo” is optional on the phone.
+4. Tap **Listening** to mute. The phone also stops listening when you switch away or an approval appears. Review the step and tap **Approve** or **Stop**. Use the keyboard at any time outside a review. Tap the speaker to read replies aloud when your browser offers an on-device English voice.
+5. Tap the red phone button to disconnect. On the computer, **Forget** revokes the current pairing and displays a fresh QR code. **Turn off** closes the server and tunnel.
+
+The computer transcribes microphone audio locally. The selected model receives the request and, for screen tasks, the screen image. Tap the screen to zoom in and drag to pan.
 
 | Mode | How it connects | Notes |
 | --- | --- | --- |
-| From anywhere | An encrypted [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/). Install `cloudflared` first (`brew install cloudflared` on Mac). | Voice and text. The address changes each time calls are turned on. |
-| On this network | Plain HTTP to the computer's local address | Text only. Use a trusted network or a VPN such as Tailscale. |
+| From anywhere | HTTPS via a [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/). | Voice and text. The address changes each time you start a tunnel. |
+| On this network | Plain HTTP to the computer's local address | Screen and typed requests on trusted networks only. Phone browsers block microphone access on plain HTTP. |
 
-Each code pairs one phone and then changes. The phone holds its own key and Glide
-stores its hash. **Forget** unpairs every phone. Keep the computer awake and unlocked.
-Calls end when Glide quits.
+### Who can connect
+
+Anyone with the full QR link can use it first, so keep the code private. The address alone opens a pairing page. Each unused code expires after 60 seconds. Pairing hides the code and grants one phone access to the screen, commands and approvals. The session key lives in the browser tab and in computer memory. The session ends after an hour, after 90 seconds without authenticated requests, or when Glide quits. Phones remembered by older versions must pair again.
+
+Cloudflare terminates HTTPS and delivers the web page. In **From anywhere**, the browser and Glide also encrypt screen frames, microphone audio, text and approvals with AES-GCM. The QR secret stays in the link fragment and the page removes it from the address bar. Cloudflare still handles the page code and sees traffic metadata such as timing and size. **On this network** sends the pairing credential and call data in cleartext.
 
 ## Drive Glide from Claude Code, Codex or Cursor
 

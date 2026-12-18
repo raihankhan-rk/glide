@@ -2189,11 +2189,13 @@ def test_settings_button_opens_the_window(monkeypatch):
     qt.processEvents()
 
 
-def phone(call, path, key="", data=None, method=None):
+def phone(call, path, key="", data=None, sequence=None):
     from urllib.error import HTTPError
     from urllib.request import Request, urlopen
 
-    request = Request(f"http://127.0.0.1:{call.port}{path}", data=data, method=method)
+    request = Request(f"http://127.0.0.1:{call.port}{path}", data=data)
+    if sequence:
+        request.add_header("X-Sequence", str(sequence))
     if key:
         request.add_header("Authorization", f"Bearer {key}")
     try:
@@ -2203,15 +2205,13 @@ def phone(call, path, key="", data=None, method=None):
         return error.code, b""
 
 
-def test_call_pairs_one_phone_per_code_and_needs_its_key(tmp_path, monkeypatch):
+def test_call_pairs_one_phone_per_code_and_needs_its_key(monkeypatch):
     from glide import call as calls
 
-    monkeypatch.setattr(calls, "PHONES", tmp_path / "phones.json")
-    monkeypatch.setattr(calls.Call, "tunnel", lambda self: None)
     monkeypatch.setattr(calls.sys, "platform", "linux")
     sent = []
     frame = np.full((90, 160, 3), 200, np.uint8)
-    call = calls.Call(lambda *a: sent.append(a), anywhere=True, port=0, snap=lambda: frame)
+    call = calls.Call(lambda *a: sent.append(a), anywhere=False, port=0, snap=lambda: frame)
     try:
         assert phone(call, "/")[0] == 200
         for path in ("/state", "/frame"):
@@ -2225,8 +2225,7 @@ def test_call_pairs_one_phone_per_code_and_needs_its_key(tmp_path, monkeypatch):
         key = json.loads(body)["key"]
         assert status == 200 and call.code != code
         assert phone(call, "/pair", data=json.dumps({"code": code}).encode())[0] == 403
-        # Only a hash of the key is stored.
-        assert key not in (tmp_path / "phones.json").read_text()
+        assert call.phone.key_hash == calls.digest(key) and not call.invite()
 
         call.tell(busy=True, status="Looking…", approve="Approve", text="Click Delete?")
         state = json.loads(phone(call, "/state?v=0", key)[1])
@@ -2239,28 +2238,125 @@ def test_call_pairs_one_phone_per_code_and_needs_its_key(tmp_path, monkeypatch):
         assert phone(call, "/approve", key, b"")[0] == 400
         assert phone(call, "/approve", key, b'{"step": 3}')[0] == 204
         assert phone(call, "/stop", key, b"")[0] == 204
-        assert [s for s in sent if s[0] != "ready"] == [
+        assert [s[1:] for s in sent if s[0] is call.phone] == [
             ("ask", "open notes"),
             ("approve", "3"),
             ("stop", ""),
         ]
-        with monkeypatch.context() as patch:
-            from unittest.mock import Mock
-
-            models = (object(), object())
-            call.recognizer = (models[0], None)
-            patch.setattr(voice, "upgraded", lambda: True)
-            patch.setattr(voice, "load", lambda: models)
-            decoder = Mock()
-            patch.setattr(voice, "Decoder", decoder)
-            call.hear(np.zeros(800, np.float32), 16000, False)
-            decoder.assert_called_once_with(models, call.heard)
         code = call.code
         call.forget()
         assert phone(call, "/state", key)[0] == 401
         assert phone(call, "/pair", data=json.dumps({"code": code}).encode())[0] == 403
     finally:
         call.close()
+
+
+def test_tunnel_pairing_expiry_encrypted_voice_and_revocation(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    from glide import call as calls
+
+    monkeypatch.setattr(calls.Call, "tunnel", lambda self: None)
+    monkeypatch.setattr(calls.sys, "platform", "linux")
+    monkeypatch.setattr(voice, "available", lambda: True)
+    monkeypatch.setattr(voice, "upgraded", lambda: True)
+    monkeypatch.setattr(voice, "has_parakeet", lambda: True)
+    selections = []
+    monkeypatch.setattr(voice, "load", lambda parakeet: selections.append(parakeet) or object())
+    decoders = []
+
+    class Decoder:
+        def __init__(self, models, emit):
+            decoders.append(self)
+            self.emit = emit
+
+        def feed(self, samples, rate):
+            assert rate == 16000
+            if samples.any():
+                self.emit("hey milo open", False)
+            else:
+                self.emit("hey milo open notes", True)
+
+    monkeypatch.setattr(voice, "Decoder", Decoder)
+    sent = []
+    frame = np.full((90, 160, 3), 200, np.uint8)
+    call = calls.Call(
+        lambda *a: sent.append(a), anywhere=True, port=0, snap=lambda: frame, parakeet=True
+    )
+    try:
+        first = call.code
+        call.expires = 0
+        call.expire()
+        assert first != call.code
+        assert (
+            phone(call, "/pair", data=calls.seal(AESGCM(first.encode()), b"Glide", b"pair"))[0]
+            == 403
+        )
+        invite = AESGCM(call.code.encode())
+        proof = calls.seal(invite, b"Glide", b"pair")
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(lambda _: phone(call, "/pair", data=proof), range(2)))
+        assert sorted(status for status, _ in results) == [200, 403]
+        wrapped = next(body for status, body in results if status == 200)
+        secret = calls.unseal(invite, wrapped, b"paired" + proof[:12])
+        cipher = AESGCM(secret)
+        assert phone(call, "/state", secret.decode())[0] == 401
+
+        def encrypted(path, seq, raw=b""):
+            packet = calls.seal(cipher, raw, f"{seq} {path}".encode())
+            status, reply = phone(call, path, data=packet, sequence=seq)
+            assert status == 200
+            if raw:
+                assert raw not in reply
+            return calls.unseal(cipher, reply, b"reply" + packet[:12])
+
+        path = "/audio?rate=16000&stream=first"
+        assert encrypted(path, 1).startswith(b"204 ")
+        assert selections == [True] and not call.state["heard"]
+        assert encrypted(path, 2, b"\x01\x00" * 800).startswith(b"204 ")
+        state = encrypted("/state?v=0", 2)
+        assert json.loads(state.split(b"\n", 1)[1])["heard"] == "hey milo open"
+        assert encrypted(path + "&end=1", 3).startswith(b"204 ")
+        assert selections == [True]
+        assert sent[-1] == (call.phone, "speech", "open notes")
+        assert call.state["transcript"] == "open notes"
+        assert encrypted("/frame?v=0", 4).split(b"\n", 1)[1].startswith(b"\xff\xd8")
+        assert encrypted("/ask", 5, b'{"text":"hello"}').startswith(b"204 ")
+        assert sent[-1] == (call.phone, "ask", "hello")
+        assert encrypted("/approve", 6, b'{"step":5}').startswith(b"204 ")
+        packet = calls.seal(cipher, b"", b"8 /stop")
+        assert phone(call, "/stop", data=packet, sequence=8)[0] == 200
+        assert phone(call, "/stop", data=packet, sequence=8)[0] == 409
+        assert encrypted(path, 7, b"\x01\x00" * 800).startswith(b"204 ")
+        assert len(decoders) == 1
+        assert [kind for owner, kind, _ in sent if owner is call.phone] == [
+            "speech",
+            "ask",
+            "approve",
+            "stop",
+        ]
+        old = call.phone
+        call.forget()
+        decoders[0].emit("open notes", True)
+        assert not call.active(old) and sent[-1] == (old, "stop", "")
+        assert phone(call, "/state", data=b"", sequence=7)[0] == 401
+    finally:
+        call.close()
+
+
+def test_call_idle_and_absolute_deadlines(monkeypatch):
+    from glide import call as calls
+
+    now = [0]
+    monkeypatch.setattr(calls, "monotonic", lambda: now[0])
+    paired = calls.Phone("temporary", False)
+    now[0] = calls.IDLE_SECONDS
+    assert paired.expired()
+    paired.seen = now[0]
+    assert not paired.expired()
+    now[0] = paired.seen = calls.SESSION_SECONDS
+    assert paired.expired()
 
 
 def test_phone_approval_only_counts_for_the_step_it_showed(monkeypatch):
@@ -2288,10 +2384,17 @@ def test_phone_approval_only_counts_for_the_step_it_showed(monkeypatch):
     monkeypatch.setattr(controller, "approve", lambda: approved.append(controller.step))
     controller.call = SimpleNamespace(tell=lambda **k: None, live=lambda: False, close=lambda: 0)
     controller.step = 5
+    controller.pending = SimpleNamespace(kind="approve")
+    controller.phoned("speech", "yes")
+    controller.phoned("ask", "approve")
     controller.phoned("approve", "4")
     assert approved == []
     controller.phoned("approve", "5")
     assert approved == [5]
+    controller.pending = SimpleNamespace(kind="input")
+    controller.phoned("ask", "Cancel")
+    assert controller.pending.value == "Cancel" and approved == [5, 5]
+    controller.pending = None
     controller.call = None
     controller.bar.hide()
     qt.processEvents()
