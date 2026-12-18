@@ -9,8 +9,8 @@ import sys
 from tempfile import TemporaryDirectory
 
 from PySide6.QtWidgets import QApplication
-from PySide6.QtGui import QPainter, QColor, QPixmap
-from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtCore import QRect, Qt
 from glide.art import brand
 
 
@@ -88,32 +88,80 @@ def build():
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "Glide.spec"], check=True)
 
 
+DMG_SIZE = (600, 340)
+ICON_Y = 158
+
+
+def installer_background(path, scale):
+    """Paint in Finder points so the arrow stays between the two draggable icons."""
+    width, height = DMG_SIZE
+    canvas = QPixmap(width * scale, height * scale)
+    canvas.setDevicePixelRatio(scale)
+    p = QPainter(canvas)
+    p.setRenderHint(QPainter.Antialiasing)
+    sky = QLinearGradient(0, height, width, 0)
+    sky.setColorAt(0, "#ffdfcb")
+    sky.setColorAt(0.5, "#fff8f3")
+    sky.setColorAt(1, "#e7e0ff")
+    p.fillRect(0, 0, width, height, sky)
+
+    font = QFont()
+    font.setPixelSize(26)
+    font.setWeight(QFont.DemiBold)
+    p.setFont(font)
+    p.setPen(QColor("#30283f"))
+    p.drawText(QRect(0, 30, width, 42), Qt.AlignCenter, "Drag Glide to Applications")
+    font.setPixelSize(15)
+    font.setWeight(QFont.Normal)
+    p.setFont(font)
+    p.setPen(QColor("#564a62"))
+    p.drawText(
+        QRect(0, 274, width, 32),
+        Qt.AlignCenter,
+        "Then eject the disk image and open Glide from Applications.",
+    )
+
+    # A short flight path from the app to the Applications shortcut.
+    p.setPen(QPen(QColor("#73519b"), 5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.translate(width // 2, ICON_Y)
+    arrow = QPainterPath()
+    arrow.moveTo(-64, 6)
+    arrow.quadTo(0, -24, 64, 6)
+    arrow.moveTo(51, -16)
+    arrow.lineTo(64, 6)
+    arrow.lineTo(40, 12)
+    p.drawPath(arrow)
+    p.end()
+    if not canvas.save(str(path)):
+        raise RuntimeError("Unable to write the disk image background")
+
+
 def package_dmg():
-    """Stage just the signed app and an Applications shortcut for Finder."""
+    """Write Finder's icon layout and background into the compressed disk image."""
+    from dmgbuild import build_dmg
+
     bundle = Path("dist/Glide.app")
     subprocess.run(["codesign", "--verify", "--deep", "--strict", bundle], check=True)
     output = bundle.with_name(f"Glide-macOS-{platform.machine()}.dmg")
     with TemporaryDirectory(dir=output.parent) as temp:
-        stage = Path(temp) / "Glide"
         image = Path(temp) / output.name
-        stage.mkdir()
-        subprocess.run(["ditto", bundle, stage / bundle.name], check=True)
-        (stage / "Applications").symlink_to("/Applications")
-        subprocess.run(
-            [
-                "hdiutil",
-                "create",
-                "-volname",
-                "Glide",
-                "-srcfolder",
-                stage,
-                "-fs",
-                "APFS",
-                "-format",
-                "UDZO",
-                image,
-            ],
-            check=True,
+        background = Path(temp) / "install.png"
+        installer_background(background, 1)
+        installer_background(background.with_name("install@2x.png"), 2)
+        build_dmg(
+            str(image),
+            "Glide",
+            settings={
+                "format": "UDZO",
+                "filesystem": "APFS",
+                "files": [str(bundle.resolve())],
+                "symlinks": {"Applications": "/Applications"},
+                "background": str(background),
+                "window_rect": ((180, 160), DMG_SIZE),
+                "icon_size": 104,
+                "text_size": 14,
+                "icon_locations": {bundle.name: (144, ICON_Y), "Applications": (456, ICON_Y)},
+            },
         )
         subprocess.run(["hdiutil", "verify", image], check=True)
         with image.open("rb") as source:

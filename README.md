@@ -27,8 +27,18 @@ Ask **“Where’s the Archive button?”** and Glide marks it on your screen. A
 
 1. Open the disk image, drag **Glide** into **Applications**, then eject the disk image. The app includes Python and the native Home screen.
 2. Open **Glide** from Applications. This preview uses an ad hoc signature and has no Apple notarization. If macOS blocks the first launch, verify the download, then use **System Settings → Privacy & Security → Open Anyway** for Glide. [Apple’s instructions](https://support.apple.com/en-us/102445)
-3. In **Glide Home**, select **Allow** for **Screen Recording** and **Accessibility**. In Privacy & Security, enable Glide under **Screen & System Audio Recording** and **Accessibility**. If prompted, allow **Input Monitoring** for global shortcuts.
-4. Choose **Quit Glide**, reopen it from Applications and select **Check again**. Closing Home leaves the assistant running. The sliders in the top strip reopen Home.
+3. In **Glide Home**, click **Allow…** for Screen Recording and Accessibility. Open **System Settings → Privacy & Security** and enable Glide in each pane below.
+
+   **Glide missing from the list?** Click **+** at the bottom of the pane. Choose **Applications → Glide**, click **Open**, then turn on the switch next to **Glide**. Repeat this in each pane that has a **+** button.
+
+   | Permission | When to enable it |
+   | --- | --- |
+   | **Screen & System Audio Recording** (or **Screen Recording**) | For screen questions and guidance. Enable screen access for Glide, even if it already has system audio access. |
+   | **Accessibility** | For clicking, typing and controlling apps. |
+   | **Input Monitoring** | If macOS requests it for global shortcuts. |
+   | **Microphone** | For voice. If Glide is missing, download the voice pack and click **Voice → Test microphone** to trigger the macOS prompt. Choose **Allow**. |
+
+4. Choose **Quit Glide** from the menu bar, reopen Glide from **Applications** and click **Check again** in Home. Closing the Home window leaves Glide running.
 
 <details>
 <summary>Verify the download, update or uninstall</summary>
