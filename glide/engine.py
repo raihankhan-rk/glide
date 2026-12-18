@@ -238,6 +238,27 @@ def stable(before, after, action):
     return True
 
 
+def conversation_target(frame, action):
+    """Anchor a proposed inbox click to a locally read name in the message list."""
+    name = action.text.casefold().removeprefix("conversation with ").strip()
+    labels = list(desktop.visible_text(frame))
+    if not any(text.casefold() == "messaging" for text, _, _ in labels):
+        return None
+    matches = [
+        (x, y)
+        for text, x, y in labels
+        if text.casefold() == name
+        and x < 500
+        and y > 120
+        and abs(x - action.x) <= 100
+        and abs(y - action.y) <= 40
+    ]
+    if len(matches) == 1:
+        x, y = matches[0]
+        return replace(action, x=x, y=y)
+    return None
+
+
 def same_target(first, second):
     if first == second:
         return True
@@ -354,6 +375,12 @@ class Run:
             return action.describe() if self.settings.guide else None
         scroll_origin = self.device.mouse.position if action.kind == "scroll" else None
         review = action.review(self.settings.confirm, direct) or self.form_submission(action)
+        if self.inbox_browser is not None and action.kind == "click":
+            target = conversation_target(frame, action)
+            if target:
+                action = target
+            else:
+                review = True
         if action.kind in POINTER and (
             action.y <= 160 or (action.kind == "drag" and action.y2 <= 160)
         ):
@@ -740,7 +767,9 @@ class Run:
                     ):
                         # Inspect the completed form before approving a submit or claiming success.
                         break
-                    reply = self.operate(action, None if batch else frame)
+                    # A draft summary can precede a conversation click in the same look.
+                    # The summary does not change the page, so still verify the click.
+                    reply = self.operate(action, frame if inbox or not batch else None)
                     if action.kind in ("open", "type", "click", "double_click"):
                         completed_inputs.add(action)
                     if action.kind not in (*MARKS, "wait", "say", "ask", "done"):

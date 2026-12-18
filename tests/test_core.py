@@ -443,11 +443,45 @@ def test_dia_message_review_continues_after_sign_in_without_typing(monkeypatch):
     )
     monkeypatch.setattr(task.stop, "wait", lambda _: False)
     task.history = [dict(request=prompt, reply=answer, awaiting_reply=True)]
+    monkeypatch.setattr(
+        desktop, "visible_text", lambda _: [("Messaging", 200, 130), ("Kim", 105, 295)]
+    )
     state = providers.context("I'm signed in", task.history, [], task.settings)
     assert "LinkedIn Messaging" in state and "Compose button" not in state
     assert task.execute("I'm signed in") == "Kim: Hi"
-    assert ran == [Action("click", "Conversation with Kim", 100, 300)]
+    assert ran == [Action("click", "Conversation with Kim", 105, 295)]
     assert "approve" not in notices
+
+
+def test_unverified_inbox_click_needs_review(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
+    monkeypatch.setattr(
+        desktop,
+        "foreground",
+        lambda: SimpleNamespace(bundleIdentifier=lambda: actions.MAC_APPS["dia"]),
+    )
+    monkeypatch.setattr(
+        desktop,
+        "visible_text",
+        lambda _: [("Messaging", 200, 130), ("Kim", 105, 295), ("Send", 850, 810)],
+    )
+
+    def decline(event):
+        if event.kind == "approve":
+            task.stop.set()
+
+    task, notices, ran = simulate(
+        monkeypatch,
+        respond=decline,
+        script=[['say "Draft ready"', "click 850 810 Conversation with Kim"]],
+    )
+    monkeypatch.setattr(task.stop, "wait", lambda _: False)
+    with pytest.raises(Problem, match="Stopped"):
+        task.execute("Open LinkedIn in Dia and draft replies to my messages")
+    assert notices.count("approve") == 1
+    assert ran == [Action("open", "linkedin messaging in dia")]
 
 
 def test_changed_target_discards_old_batch_and_replans_once(monkeypatch):
