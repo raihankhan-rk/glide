@@ -373,7 +373,7 @@ SITE_ADDRESSES = {
     )
 }
 LAUNCH = r"(?:open(?: up)?|launch|start|go to|navigate to|visit)"
-BROWSER = "|".join(map(re.escape, sorted(BROWSERS, key=len, reverse=True)))
+BROWSER = "|".join(map(re.escape, sorted(BROWSERS | {"google chrome"}, key=len, reverse=True)))
 
 
 def launch_parts(prompt, spoken=False):
@@ -383,7 +383,6 @@ def launch_parts(prompt, spoken=False):
         cmd = cmd.rstrip(".!?")
     cmd = re.sub(r"^(?:(?:can|could|would|will) you )?(?:please,? )?", "", cmd, flags=re.I)
     cmd = re.sub(r",? (?:for me|please)$", "", cmd, flags=re.I)
-    cmd = re.sub(r"\bgoogle chrome\b", "chrome", cmd, flags=re.I)
     cmd = re.sub(r"\bsystem settings\b", "settings", cmd, flags=re.I)
     if spoken:
         cmd = re.sub(r"\b(?:dia|dial|dio|dear) ?browser\b", "dia browser", cmd, flags=re.I)
@@ -391,7 +390,7 @@ def launch_parts(prompt, spoken=False):
     cmd = re.sub(
         rf"\b(?:(?:the|my) )?(?:already open )?({BROWSER})(?: browser)?"
         r"(?: that (?:is|was) (?:already )?open$)?\b",
-        r"\1",
+        lambda match: "chrome" if match[1].casefold() == "google chrome" else match[1],
         cmd,
         flags=re.I,
     )

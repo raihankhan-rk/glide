@@ -370,6 +370,20 @@ def test_browser_and_site_are_one_local_operation(monkeypatch):
             Action("open", name)
 
 
+def test_chrome_channels_keep_the_registered_name(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "BROWSER", "google chrome beta|" + actions.BROWSER)
+    monkeypatch.setattr(actions, "BROWSERS", actions.BROWSERS | {"google chrome beta"})
+    monkeypatch.setattr(actions, "APPS", {**actions.MAC_APPS, "google chrome beta": "beta"})
+    for prompt in (
+        "Open example.org in Google Chrome Beta",
+        "Open Google Chrome Beta and visit example.org",
+    ):
+        assert reflex(prompt).text == "https://example.org in google chrome beta"
+    assert reflex("Open example.org in Google Chrome").text == "https://example.org in chrome"
+
+
 def test_dia_linkedin_never_uses_focused_field_or_planner(monkeypatch):
     from glide import actions
 
