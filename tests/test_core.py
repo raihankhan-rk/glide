@@ -1,5 +1,6 @@
 """Synthetic desktops keep the test suite offline and independent of real user input."""
 
+from collections import deque
 from dataclasses import replace
 import json
 from threading import Event
@@ -2492,3 +2493,70 @@ def test_cut_reply_says_so(monkeypatch):
     frame = np.full((90, 160, 3), 240, np.uint8)
     got = list(providers.stream(frame, "ideas", [], [], settings, threading.Event()))
     assert got == ['done "Ideas:\\n1. Inkwell\\n\\n[Response limit reached. Ask me to continue.]"']
+
+
+def test_speech_after_bare_wake_phrase_is_kept(monkeypatch):
+    import sys
+    from types import ModuleType
+
+    stop = Event()
+    turns = [object()]
+    made = []
+
+    class Decoder:
+        def __init__(self, models, emit, turn=None):
+            self.emit, self.fed, self.woke = emit, [], False
+            made.append(self)
+
+        def pending(self):
+            return np.full(800, -1, np.float32) if self.woke else np.zeros(0, np.float32)
+
+        def feed(self, samples, rate):
+            self.fed.append(float(samples[0]))
+            if len(made) == 1 and samples[0] == 1:
+                self.woke = True
+                self.emit("milo", True)
+            if samples[0] == 4:
+                stop.set()
+
+    def emit(turn, text, final):
+        if text == "milo":
+            turns.append(object())  # the app opens a request after a bare wake phrase
+
+    class Stream:
+        active = True
+
+        def __init__(self, callback, **kw):
+            # Every packet is captured before the wake phrase is recognised.
+            for i in range(5):
+                callback(np.full((800, 1), i, np.float32), 800, None, None)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+    sd = ModuleType("sounddevice")
+    sd.InputStream = Stream
+    sd.query_devices = lambda kind: {"default_samplerate": 16000}
+    monkeypatch.setitem(sys.modules, "sounddevice", sd)
+    monkeypatch.setattr(voice, "Decoder", Decoder)
+    voice.listen(None, emit, lambda level: None, stop, lambda: turns[-1])
+    assert made[0].fed == [0, 1]
+    assert made[1].fed == [-1, 2, 3, 4]
+
+
+def test_decoder_keeps_audio_after_bare_wake_phrase():
+    from unittest.mock import Mock
+
+    decoder = voice.Decoder((Mock(is_ready=lambda stream: False), None), lambda *a: None)
+    decoder.vad = Mock(is_speech_detected=lambda: True)
+    decoder.vad.empty.side_effect = [False, True, True]
+    decoder.vad.front.start = 0
+    decoder.chunks, decoder.buffered, decoder.received = deque(), 0, 0
+    decoder.resolve = lambda text, clip: "milo"
+    decoder.segment(np.zeros(800, np.float32))
+    assert decoder.woke
+    decoder.segment(np.ones(800, np.float32))
+    assert decoder.pending().tolist() == [1.0] * 800
