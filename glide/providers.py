@@ -468,7 +468,7 @@ def ongoing_request(prompt, history):
     """Carry the task through questions, stopping at the last completed response."""
     requests = [prompt]
     for item in reversed(history):
-        if not item.get("reply", "").rstrip().endswith("?"):
+        if not item.get("awaiting_reply", item.get("reply", "").rstrip().endswith("?")):
             break
         requests.append(item["request"])
     return "\n".join(reversed(requests))
@@ -499,7 +499,7 @@ def context(prompt, history, done, settings, pointer=None, pixels=None):
         "apps open can launch": list(APPS),
         "mode": "Guide only. Mark relevant targets." if settings.guide else "Act.",
         "user preferences": settings.rules,
-        "earlier requests": history[-4:],
+        "earlier requests": history,
     }
     ran = "\n".join(done[-40:]) or "(none yet)"
     request = ongoing_request(prompt, history)

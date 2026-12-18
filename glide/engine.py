@@ -253,6 +253,7 @@ class Run:
         self.count = 0
         self.job = None
         self.coupon = False
+        self.awaiting_reply = False
         self.trace = os.environ.get("GLIDE_TIMINGS") == "1"
 
     def timing(self, stage, start):
@@ -314,6 +315,7 @@ class Run:
     def operate(self, action, frame, *, direct=False, replay=False):
         self.check()
         if action.kind in ("ask", "done"):
+            self.awaiting_reply = action.kind == "ask"
             return action.text or "Done"
         if action.kind == "say":
             self.signal("say", action.text)
@@ -420,6 +422,7 @@ class Run:
                     and labels.keys() & {"to", "recipients", "new message"}
                 ):
                     self.signal("mark", "Subject", Action("point", "Subject", *labels["subject"]))
+                    self.awaiting_reply = True
                     return "Gmail draft open. Who’s it for, and what should it say?"
         raise Problem(
             "I opened Gmail’s compose link but couldn’t verify a draft. Is the right account signed in?"
@@ -572,7 +575,9 @@ class Run:
                             if following.lower().startswith(("done ", "ask ")):
                                 self.check()
                                 try:
-                                    return Action.line(following).describe()
+                                    terminal = Action.line(following)
+                                    self.awaiting_reply = terminal.kind == "ask"
+                                    return terminal.describe()
                                 except Problem as terminal_error:
                                     invalid = str(terminal_error)
                         # Prose or a malformed line ends this look; nothing after it is trusted.
@@ -712,6 +717,7 @@ class Run:
             if retry_mark:
                 continue
             if unmarked_answer and not last_mark:
+                self.awaiting_reply = True
                 return unmarked_answer + " I couldn't pinpoint it. Which item do you mean?"
             if last_mark and self.settings.guide:
                 return unmarked_answer or last_mark.describe()

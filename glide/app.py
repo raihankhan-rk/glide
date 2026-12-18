@@ -507,7 +507,7 @@ class Controller(QObject):
                 return
         if self.task:
             self.session.append(
-                (self.task.prompt, "User changed direction", seen_by(self.task.settings))
+                (self.task.prompt, "User changed direction", seen_by(self.task.settings), False)
             )
         self.cancel()
         self.bar.say()
@@ -522,14 +522,23 @@ class Controller(QObject):
         # Collapse the editor before the first screen observation.
         self.bar.collapse_for_task()
         self.present_bar()
+        # Retain three recent turns and any longer chain of unanswered questions.
+        # Only the provider that saw each request can receive it again.
+        provider = seen_by(self.settings)
+        history = [
+            {"request": request, "reply": reply, "awaiting_reply": pending}
+            for request, reply, source, pending in self.session
+            if source == provider
+        ]
+        start = len(history)
+        while start and history[start - 1]["awaiting_reply"]:
+            start -= 1
+        start = min(start, max(0, len(history) - 3))
         task = Run(
             self.device,
             replace(self.settings, models=self.settings.models.copy()),
             lambda e: self.notice.emit(task, e),
-            # Earlier requests are only repeated to the provider that already saw them.
-            [{"request": q, "reply": a} for q, a, p in self.session if p == seen_by(self.settings)][
-                -3:
-            ],
+            history[start:],
             self.recording is not None,
         )
         task.prompt = prompt
@@ -734,7 +743,8 @@ class Controller(QObject):
             self.recording.extend(task.steps)
             self.rebuild("echo")
         if not (task.job and task.job.script):
-            self.session = (self.session + [(task.prompt, message, seen_by(task.settings))])[-30:]
+            turn = (task.prompt, message, seen_by(task.settings), task.awaiting_reply and not error)
+            self.session = (self.session + [turn])[-30:]
         self.rebuild("history")
         seconds = monotonic() - task.started
         took = f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.1f} s"
@@ -1664,7 +1674,7 @@ class Controller(QObject):
             layout.addStretch()
         else:
             layout.addLayout(row(None, button("Clear", self.reset, "trash", "soft", 0, 32)))
-        for prompt, answer, _ in reversed(self.session):
+        for prompt, answer, _, _ in reversed(self.session):
             layout.addWidget(group(label(prompt, "heading", True), label(answer, "hint", True)))
         layout.addStretch()
         return content

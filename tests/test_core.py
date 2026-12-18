@@ -894,6 +894,33 @@ def test_stripe_form_and_follow_up_review(monkeypatch):
     assert task.coupon_submission(Action("key", "cmd+s"))
 
 
+def test_stripe_follow_up_uses_ask_command_across_sign_in_and_terms(focus):
+    controller = focus.controller
+    focus.front = "Browser"
+    for prompt, question in [
+        ("Create a Stripe coupon called Milo", "Please sign in to continue."),
+        ("I'm in", "Enter a discount."),
+        ("15 percent", "Choose a duration."),
+        ("Once", "Tell me whether a customer-facing code is needed."),
+    ]:
+        controller.start(prompt)
+        focus.timers.pop(0)()
+        task = controller.task
+        reply = task.operate(Action("ask", question), None)
+        controller.finish(task, reply, False)
+    answer = "Yes, use Milo"
+    controller.start(answer)
+    focus.timers.pop(0)()
+    task = controller.task
+    assert "Product catalog" in providers.context(answer, task.history, [], task.settings)
+    assert providers.stripe_coupon(providers.ongoing_request(answer, task.history))
+    reply = task.operate(Action("done", "Finished. Anything else?"), None)
+    controller.finish(task, reply, False)
+    controller.start("Open Calendar")
+    assert providers.ongoing_request("Open Calendar", controller.task.history) == "Open Calendar"
+    controller.cancel()
+
+
 def test_reasoning_on_complex_requests_and_stalled_navigation(monkeypatch):
     prompt = "Configure the account and export the report"
     settings = Settings(provider="gemini")
