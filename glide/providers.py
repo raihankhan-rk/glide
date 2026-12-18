@@ -329,7 +329,8 @@ def body(settings, text, image, reason=False):
         ]
     if settings.provider == "gemini":
         # Gemini 3.8 Flash rejects both "none" and "minimal" with INVALID_ARGUMENT.
-        data["reasoning_effort"] = "low" if reason or model == "gemini-3.8-flash" else "none"
+        reason = reason or model == "gemini-3.8-flash"
+        data["reasoning_effort"] = "low" if reason else "none"
     if settings.provider == "openrouter":
         data["reasoning"] = {"effort": "low" if reason else "none"}
         if settings.hosts.strip():
