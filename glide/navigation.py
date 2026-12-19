@@ -87,7 +87,8 @@ def routine_web_url(address, request):
     ):
         destination += rf"|{re.escape(site)}(?=$|[ ,!?]|\.$)"
     if not re.search(
-        r"\b(?:open(?: up)?|launch|go to|visit|navigate to|browse to|website for) "
+        r"\b(?:open(?: up)?|launch|go to|visit|navigate to|browse to|website for|"
+        r"(?:new |another )?tab (?:to|for|with|on)) "
         rf"(?:the )?(?:{destination})",
         request,
         re.I,
