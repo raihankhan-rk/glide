@@ -1109,6 +1109,12 @@ def test_voice_partial_result_stays_visible(focus):
     assert not acknowledgement(
         "Found duplicate search results", "Check the page for duplicate search results"
     )
+    for request in (
+        "Search for blue whales in a new tab",
+        'Open a new tab and search for "blue whales"',
+        "Look up “blue whales” in another tab",
+    ):
+        assert acknowledgement("Found search results for blue whales", request)
     assert not acknowledgement(
         "Looked up the weather in Pune and it is sunny",
         "Look up the weather in Pune and tell me if it is sunny",

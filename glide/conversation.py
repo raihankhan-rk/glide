@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import re
 
 from .actions import NEW_TAB, SHORTCUTS, Problem, reflex
+from .navigation import TAB_TARGET
 
 
 @dataclass(frozen=True)
@@ -84,11 +85,12 @@ def acknowledgement(message, request=""):
         re.I,
     )
     if found:
-        query = found[1] or found[2]
+        query = (found[1] or found[2]).strip(" '\"“”‘’")
+        search = rf"""(?:search(?: for)?|look up|find|google) ["'“‘]?{re.escape(query)}["'”’]?"""
         return bool(
             re.search(
-                rf"\b(?:new|another) tab (?:and |to )?(?:search for|look up|find|google) "
-                rf"{re.escape(query)}[.!?]*$",
+                rf"\b(?:{TAB_TARGET}[, ]+(?:and |then |to )?{search}|{search} in {TAB_TARGET})"
+                r"(?: please)?[.!?]*$",
                 request.strip(),
                 re.I,
             )
