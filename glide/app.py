@@ -1954,7 +1954,15 @@ class Controller(QObject):
         words = (command or text).casefold().rstrip(".!?")
         # A short stop after Milo can clip at the speech boundary. Only accept
         # the fragment at the end of an addressed utterance, never mid-word.
-        clipped_stop = final and (command is not None or self.awake) and words in ("st", "sto")
+        awaiting_reply = bool(self.session and self.session[-1].awaiting_reply)
+        clipped_stop = (
+            final
+            and self.follow_until
+            and not awaiting_reply
+            and not self.pending
+            and (command is not None or self.awake)
+            and words in ("st", "sto")
+        )
         if addressed and (words in STOP_WORDS or clipped_stop) and (final or self.task):
             self.stop()
             return
@@ -1984,7 +1992,7 @@ class Controller(QObject):
             self.follow_until
             and words in ("yeah", "uh", "um")
             and not self.pending
-            and not (self.session and self.session[-1].awaiting_reply)
+            and not awaiting_reply
         ):
             return
         if command == "":
@@ -1998,11 +2006,7 @@ class Controller(QObject):
             text = command
         elif not self.awake:
             # Check for a command locally before dispatching unaddressed speech.
-            if (
-                self.on_call
-                or self.pending
-                or not voice_follow_up(text, bool(self.session and self.session[-1].awaiting_reply))
-            ):
+            if self.on_call or self.pending or not voice_follow_up(text, awaiting_reply):
                 return
             if self.task:
                 if self.task.spoken and not getattr(self.task, "phone", None):

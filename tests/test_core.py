@@ -1127,6 +1127,11 @@ def test_voice_stop_at_a_speech_boundary(focus):
     assert c.listening
     c.speech(c.mic, c.voice_turn, "milo st", True)
     assert not c.listening and not c.task
+    c.speech(c.mic, c.voice_turn, "milo open the stock chart", True)
+    c.task.awaiting_reply = True
+    c.finish(c.task, "Which ticker?", False)
+    c.speech(c.mic, c.voice_turn, "milo ST", True)
+    assert c.task.prompt == "ST" and c.listening
 
 
 def test_voice_review_blocks_chatter_and_clears_queued_requests(focus, monkeypatch):
