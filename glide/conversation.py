@@ -74,6 +74,11 @@ QUESTION = re.compile(
 )
 
 
+def follow_up_words(text):
+    words = re.sub(r"^(?:(?:and|then|now|okay|ok|also)[, ]+)+", "", text.strip().casefold())
+    return POLITE.sub("", words).strip(" ,.!?")
+
+
 def acknowledgement(message, request=""):
     """Keep simple action receipts available in the pill without opening a window."""
     # "Found duplicate search results" may be the answer. Only collapse a
@@ -92,7 +97,7 @@ def acknowledgement(message, request=""):
                 rf"(?:(?:(?:open(?: up)?|make|create) )?{TAB_TARGET}[, ]+"
                 rf"(?:and then |and |then |to )?{search}|{search} in {TAB_TARGET})"
                 r"(?: please)?[.!?]*$",
-                POLITE.sub("", request.strip()),
+                follow_up_words(request),
                 re.I,
             )
         )
@@ -124,8 +129,7 @@ def acknowledgement(message, request=""):
 
 def voice_follow_up(text, awaiting_reply=False):
     """Decide locally whether unaddressed speech sounds like a request for Milo."""
-    words = re.sub(r"^(?:(?:and|then|now|okay|ok|also)[, ]+)+", "", text.casefold())
-    words = POLITE.sub("", words).strip(" ,.!?")
+    words = follow_up_words(text)
     if not words or re.match(
         r"(?:(?:open|close) (?:the )?(?:door|fridge|gate)|go to (?:bed|sleep)|"
         r"(?:send|bring|give|pass) me (?:that|this|the)|tell me about your)\b",
