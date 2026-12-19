@@ -5,7 +5,7 @@ import re
 import sys
 from urllib.parse import urlsplit
 
-from .navigation import browser_ids, installed_app, routine_web_url, web_url
+from .navigation import TAB_TARGET, browser_ids, installed_app, routine_web_url, web_url
 
 POINTER = ("click", "double_click", "right_click", "move", "drag", "chase")
 MARKS = ("circle", "arrow", "box", "label", "point", "highlight", "underline")
@@ -351,7 +351,7 @@ QUICK_KEYS = {f"{PRIMARY}+{key}" for key in ("t", "f", "l", "=", "-", "0", "n")}
 }
 NEW_TAB = re.compile(
     r"(?:(?:and|then|now)[, ]+)*(?:(?:can|could|would|will) you )?(?:please )?"
-    r"(?:(?:open(?: up)?|make|create) )?(?:(?:a )?new|another(?: new)?) tab(?: for me)?(?: please)?[.!?]*",
+    rf"(?:(?:open(?: up)?|make|create) )?{TAB_TARGET}(?: for me)?(?: please)?[.!?]*",
     re.I,
 )
 SHORTCUTS = {

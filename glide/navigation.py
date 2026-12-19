@@ -6,6 +6,7 @@ import sys
 
 import httpx
 
+TAB_TARGET = r"(?:(?:a )?new|another(?: new)?) tab"
 DOCUMENT = re.compile(
     r"\.(?:md|markdown|rst|pdf|docx?|xlsx?|txt|rtf|png|jpe?g|gif|svg|webp|heic|csv|pptx?|"
     r"pages|numbers|key|dmg|html?|json|ya?ml|py|js|css|toml|log|mp[34]|mov|wav)$"
@@ -98,7 +99,7 @@ def routine_web_url(address, request):
         destination += rf"|{re.escape(site)}(?=$|[ ,!?]|\.$)"
     if not re.search(
         r"\b(?:open(?: up)?|launch|go to|visit|navigate to|browse to|website for|"
-        r"(?:open|create|make) (?:a new|another(?: new)?) tab (?:to|for|with|on)) "
+        rf"(?:open(?: up)?|create|make) {TAB_TARGET} (?:to|for|with|on)) "
         rf"(?:the )?(?:{destination})",
         request,
         re.I,
