@@ -4,7 +4,7 @@ from dataclasses import asdict, dataclass
 import re
 import sys
 
-from .navigation import browser_ids, installed_app, web_url
+from .navigation import browser_ids, installed_app, routine_web_url, web_url
 
 POINTER = ("click", "double_click", "right_click", "move", "drag", "chase")
 MARKS = ("circle", "arrow", "box", "label", "point", "highlight", "underline")
@@ -207,7 +207,7 @@ class Action:
             return self.text or self.kind.title()
         return f"{self.kind.replace('_', ' ').capitalize()} {self.text}".strip()
 
-    def review(self, confirm="risky", direct=False):
+    def review(self, confirm="risky", direct=False, *, navigation=""):
         """Keep send shortcuts and named risky targets behind review even for direct input."""
         if self.kind == "key" and (
             self.text in ("cmd+enter", "ctrl+enter") or self.text not in KEYS
@@ -215,12 +215,22 @@ class Action:
             return True
         if self.kind == "open":
             target = self.text.partition(" in ")[0]
-            if target.startswith(("app ", "http://")) or (
-                target.startswith("https://") and not direct
-            ):
+            if target.startswith(("app ", "http://")):
                 return True
-        if self.kind in ("click", "double_click", "right_click") and RISKY.search(self.text):
-            return True
+            if target.startswith("https://") and not direct:
+                if not navigation or not routine_web_url(target, navigation):
+                    return True
+                if RISKY.search(target.replace("_", "-")) or re.search(
+                    r"/(?:auth|oauth|login|logout|download|redirect|invite|unsubscribe|join|"
+                    r"grant|revoke|redeem|activate|cancel|connect|disconnect|verify)\b",
+                    target,
+                    re.I,
+                ):
+                    return True
+        if self.kind in ("click", "double_click", "right_click"):
+            label = re.sub(r"(?<=[a-z])(?=[A-Z])|_", " ", self.text)
+            if RISKY.search(label):
+                return True
         return (
             not direct
             and confirm == "all"
@@ -318,9 +328,9 @@ VERBS = {
 RISKY = re.compile(
     r"\b(?:finish|done|complete|register)\b|"
     r"\b(?:create|save|add|activate|apply) (?:a )?(?:coupon|promo(?:tion)? code)\b|"
-    r"send|post|buy|pay|order|delete|remove|trash|erase|confirm|publish|upload|share|"
-    r"allow|accept|submit|install|agree|sign|transfer|purchase|approve|subscribe|"
-    r"password|checkout|discard|replace|empty|format|reset|unsubscribe|log ?out",
+    r"\b(?:send|resend|post|repost|buy|pay(?:ments?)?|order|delete|remove|trash|erase|confirm|publish|upload|share|"
+    r"allow|accept|submit|(?:un)?install|agree|sign(?:in|up|out)?|transfer|purchase|approve|subscribe|"
+    r"passwords?|checkout|discard|replace|empty|format|reset|unsubscribe|log ?out)\b",
     re.I,
 )
 
@@ -544,6 +554,13 @@ def reflex(prompt: str, *, spoken=False) -> Action | None:
     """Only exact user commands bypass inference. Do not parse model prose here."""
     raw = prompt.strip()
     cmd = raw.lower().rstrip(".!")
+    if re.fullmatch(
+        r"(?:(?:and|then|now)[, ]+)*(?:(?:can|could|would|will) you )?(?:please )?"
+        r"(?:(?:open(?: up)?|make|create) )?(?:a |another )?new tab(?: for me)?(?: please)?[.!?]*",
+        raw,
+        re.I,
+    ):
+        return Action("key", PRIMARY + "+t")
     if action := launch_command(raw, spoken=spoken):
         return action
     if cmd in SHORTCUTS:

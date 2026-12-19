@@ -77,7 +77,7 @@ Switch from conversation to action with **“Give me three names for a newslette
 | Ask Milo | What to expect |
 | --- | --- |
 | “What does this do?” | Hover over a control. Glide marks the item and explains it. |
-| “Open docs.python.org in Dia.” | Glide opens the address directly. For a name like “the Figma website,” Milo can suggest a URL for review. |
+| “Open docs.python.org in Dia.” | Glide opens the address directly. If you say “Open Figma in Dia,” Milo can look up the homepage. |
 | “Open LinkedIn in Dia and draft replies to the first five messages.” | Finish browser setup and sign in if prompted. Review drafts in Glide. Opening conversations may mark them as read. |
 | “Open Gmail in Dia and compose an email.” | On Mac, Glide looks for the draft editor. Give it the recipient and message in a follow-up. |
 | “Open the Stripe dashboard and create a coupon code named Milo.” | Glide can find Coupons, ask for the discount and duration, and pause before creation. Confirm the account, mode and customer-facing code before approving. |

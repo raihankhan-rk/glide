@@ -440,7 +440,6 @@ class Bar(QWidget):
 
     def transcript(self, words):
         """Show the exact request used, without changing the user's draft."""
-        # A wake-phrase request finishes with the input open and the mic back on standby.
         self.heard.setText(self.heard.fontMetrics().elidedText(words, Qt.ElideRight, 216))
         self.heard.setToolTip(words)
         self.heard.show()
@@ -451,7 +450,7 @@ class Bar(QWidget):
             )
             self.reply_heard.show()
             self.reply_heard.setToolTip(words)
-        else:
+        if self.open == 0:
             self.edit.setPlaceholderText(words)
             self.reveal.setStartValue(0)
             self.reveal.setEndValue(
@@ -642,7 +641,7 @@ class Bar(QWidget):
 
     actions_shown = False
 
-    def say(self, message="", error=False, meta="", approve=""):
+    def say(self, message="", error=False, meta="", approve="", *, compact=False):
         """Show a bubble under the pill: a reply, an error, or a step waiting for approval."""
         self.compact_timer.stop()
         self.clear_transcript()
@@ -674,7 +673,9 @@ class Bar(QWidget):
         self.halt.setVisible(self.orb.busy and not approve)
         self.actions.setVisible(bool(approve))
         self.meta.setVisible(bool(meta))
-        if message:
+        if compact:
+            self.collapse_for_task()
+        elif message:
             # Also reverses a collapse that is still animating.
             self.expand()
             if not approve and not error and self.controller.overlay.isVisible():

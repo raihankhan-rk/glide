@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 import re
 
-from .actions import Problem, reflex
+from .actions import SHORTCUTS, Problem, reflex
 
 
 @dataclass(frozen=True)
@@ -71,6 +71,49 @@ QUESTION = re.compile(
     r"write|plan|think of|remember|do you remember|do you know|hi|hello|thanks|"
     r"is|are|does|do i|should i|can i|could i|would|will|help me understand)\b"
 )
+
+
+def acknowledgement(message):
+    """Keep simple action receipts available in the pill without opening a window."""
+    return bool(
+        re.fullmatch(
+            r"(?:(?:action|task|open|key|scroll|type|click|double click|right click|move|drag) "
+            r"(?:complete[d]?|achieved)|done|all set|(?:a )?new tab (?:is )?(?:open|opened)|"
+            r"(?:i(?:'ve)? )?(?:opened|clicked|scrolled|switched|pressed|selected|typed|"
+            r"navigated|focused|closed|zoomed) [^!?\n]{1,110})[.!]?",
+            message.strip(),
+            re.I,
+        )
+    )
+
+
+def voice_follow_up(text, awaiting_reply=False):
+    """Decide locally whether unaddressed speech sounds like a request for Milo."""
+    words = re.sub(r"^(?:(?:and|then|now|okay|ok|also)[, ]+)+", "", text.casefold())
+    words = POLITE.sub("", words).strip(" ,.!?")
+    if not words or re.match(
+        r"(?:(?:open|close) (?:the )?(?:door|fridge|gate)|go to (?:bed|sleep)|"
+        r"(?:send|bring|give|pass) me (?:that|this|the)|tell me about your)\b",
+        words,
+    ):
+        return False
+    if awaiting_reply and re.fullmatch(
+        r"yes|no|ready|i(?:'m| am) (?:signed in|logged in|ready|done)(?: now)?|"
+        r"(?:use |choose )?(?:the )?(?:first|second|third|last) one|\d+(?: percent)?",
+        words,
+    ):
+        return True
+    if words in SHORTCUTS or DESKTOP.match(words):
+        return True
+    return bool(
+        re.match(
+            r"^(?:next tab|previous tab|switch apps|go back|go forward|do (?:that|it|the same)|try again|"
+            r"make (?:it|that|the)|shorten|summari[sz]e|rewrite|translate|explain|calculate|"
+            r"what(?:'s| is| are| does) (?:this|that|on|the|it)|where is (?:the|that)|"
+            r"give me (?:a list|some ideas|three|two))\b",
+            words,
+        )
+    )
 
 
 def text_only(prompt, history):

@@ -36,7 +36,14 @@ from .art import (
     icon,
 )
 from .call import Call, tunnel_ready
-from .conversation import CHAT_PREFIX, Turn, history_for, text_only
+from .conversation import (
+    CHAT_PREFIX,
+    Turn,
+    acknowledgement,
+    history_for,
+    text_only,
+    voice_follow_up,
+)
 from .echo import DATA, load_library, save_library, write_local
 from .engine import Run, Settings
 from .live import Session
@@ -64,7 +71,7 @@ from .widgets import (
 
 CONFIG = DATA / "preferences.json"
 STOP_WORDS = voice.STOP_WORDS
-QUIET = 45  # seconds a live voice session stays open with nobody talking
+QUIET = 45  # seconds to accept follow-ups after a voice request
 
 
 def field(name):
@@ -153,8 +160,7 @@ class Controller(QObject):
         self.task = self.pending = self.listener = None
         self.mic = self.recognizer = self.installing = None
         self.mic_test = None
-        self.voice_turn = object()
-        self.awake = self.once = False
+        self.reset_voice_turn()
         self.ollama = None
         self.call = None
         self.on_call = False
@@ -291,6 +297,7 @@ class Controller(QObject):
                     self.bar.expand(False)
             self.present_bar()
         self.target = front or self.target
+        self.expire_follow_ups()
         if self.wake_preview_until and monotonic() >= self.wake_preview_until:
             self.wake_preview_until = 0.0
             self.refresh()
@@ -355,7 +362,8 @@ class Controller(QObject):
         # Open the connection now so the first look does not pay for it.
         background(providers.warm, replace(self.settings))
 
-    def cancel(self):
+    def cancel(self, *, replacing=False):
+        self.follow_ups.clear()
         self.action_cursor.hide()
         self.overlay.hide()
         if self.task:
@@ -363,7 +371,11 @@ class Controller(QObject):
             if self.task.job:
                 self.task.job.settle("Stopped by the user or by a newer request.", True)
             self.task = None
-            self.bar.say("Stopped.")
+            if replacing or self.follow_until or self.stream:
+                self.bar.say()
+                self.bar.collapse_for_task()
+            else:
+                self.bar.say("Stopped.")
             # Stopping a live step also drops the ones queued behind it.
             calls, self.calls = self.calls, []
             for call in calls if self.stream else ():
@@ -379,8 +391,7 @@ class Controller(QObject):
         if self.stream:
             self.end_live()
         if self.settings.wake:
-            self.voice_turn = object()
-            self.awake = self.once = False
+            self.reset_voice_turn()
             self.refresh()
         else:
             self.end_voice()
@@ -423,7 +434,8 @@ class Controller(QObject):
     @property
     def listening(self):
         return bool(
-            self.stream or (self.mic and (self.awake or self.once or self.wake_preview_until))
+            self.stream
+            or (self.mic and (self.awake or self.follow_until or self.wake_preview_until))
         )
 
     def refresh(self):
@@ -432,7 +444,7 @@ class Controller(QObject):
         interval = 110 if self.task or self.stream else 500
         if self.focus_timer.interval() != interval:
             self.focus_timer.setInterval(interval)
-        if not self.mic or self.awake or self.once:
+        if not self.mic or self.awake or self.follow_until:
             self.wake_preview_until = 0.0
         listening = self.listening
         if listening != bool(self.bar.voice_label.text()):
@@ -515,7 +527,9 @@ class Controller(QObject):
                 self.task.prompt, "User changed direction", seen_by(self.task.settings)
             )
             self.session = (self.session + [interrupted])[-30:]
-        self.cancel()
+            self.cancel(replacing=True)
+        else:
+            self.overlay.hide()
         self.bar.say()
         self.choose_display(primary=primary)
         self.target = desktop.foreground() or self.target
@@ -642,6 +656,7 @@ class Controller(QObject):
         elif event.kind == "say":
             self.placeholder(event.message)
         elif event.kind == "input":
+            self.follow_ups.clear()
             self.action_cursor.hide()
             self.pending = event
             self.bar.say("Echo needs the text for this step. Type it and press Return.")
@@ -658,6 +673,7 @@ class Controller(QObject):
         event.ready.set()
 
     def show_review(self, event):
+        self.follow_ups.clear()
         self.step += 1
         message = event.message + ("?" if event.kind == "approve" else "")
         event.voice_code = ""
@@ -770,14 +786,21 @@ class Controller(QObject):
             )
             self.session = (self.session + [turn])[-30:]
         self.rebuild("history")
+        if self.follow_until and task.spoken and not getattr(task, "phone", None):
+            self.follow_until = monotonic() + QUIET
+            if error or task.awaiting_reply:
+                self.follow_ups.clear()
+            elif self.follow_ups:
+                self.start(self.follow_ups.pop(0), spoken=True)
+                return
         seconds = monotonic() - task.started
         took = f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.1f} s"
         if task.count:
             took += f"   ·   {task.count} action{'s' if task.count > 1 else ''}"
-        if self.awake and not error and message == "Open complete":
-            self.bar.say()
-        else:
-            self.bar.say(message, error, "" if error else took)
+        compact = not (error or task.chat or task.awaiting_reply or task.settings.guide) and (
+            acknowledgement(message) or message.startswith("Opened https://")
+        )
+        self.bar.say(message, error, "" if error else took, compact=compact)
         self.refresh()
         if task.spoken and not self.stream:
             self.bar.transcript(task.prompt)
@@ -844,7 +867,7 @@ class Controller(QObject):
         elif kind == "heard":
             self.placeholder(value)
         elif kind == "said" and not self.task or kind == "notice":
-            self.bar.say(value)
+            self.bar.say(value, compact=kind == "said" and acknowledgement(value))
         elif kind == "act" and self.task and hasattr(self.task.job, "ident"):
             # Calls that arrive together take turns, so none of them cancels another.
             self.calls.append(value)
@@ -1520,8 +1543,7 @@ class Controller(QObject):
 
     def wake(self, value):
         self.setting("wake", value)
-        self.voice_turn = object()
-        self.awake = self.once = False
+        self.reset_voice_turn()
         if value:
             self.listen()
         else:
@@ -1735,8 +1757,9 @@ class Controller(QObject):
         dialog = MicTest(self.window, model if voice.upgraded() else "Zipformer", self.bar.orb)
         dialog.finished.connect(self.finish_mic_test)
         self.mic_test = dialog
+        self.reset_voice_turn()
         self.voice_turn = voice.TestTurn(self.test_result.emit)
-        self.awake, self.once = True, False
+        self.awake = True
         self.listen()
         dialog.open()
         desktop.unseen(dialog)
@@ -1748,8 +1771,7 @@ class Controller(QObject):
     def finish_mic_test(self):
         self.mic_test.deleteLater()
         self.mic_test = None
-        self.voice_turn = object()
-        self.awake = self.once = False
+        self.reset_voice_turn()
         if self.settings.wake and not self.paused:
             self.refresh()
         else:
@@ -1807,6 +1829,20 @@ class Controller(QObject):
             self.bar.expand(False)
             desktop.restore(self.target)
 
+    def reset_voice_turn(self):
+        self.voice_turn = object()
+        self.awake = False
+        self.follow_until = 0.0
+        self.follow_ups = []
+
+    def expire_follow_ups(self):
+        if self.follow_until and not self.task and monotonic() >= self.follow_until:
+            if self.settings.wake:
+                self.reset_voice_turn()
+                self.refresh()
+            else:
+                self.end_voice()
+
     def microphone(self):
         """The mic button and both voice shortcuts toggle the same session."""
         if self.mic_test:
@@ -1819,8 +1855,7 @@ class Controller(QObject):
             return
         if self.mic and self.listening:
             self.wake_preview_until = 0.0
-            self.voice_turn = object()
-            self.awake = self.once = False
+            self.reset_voice_turn()
             if not self.settings.wake:
                 self.end_voice()
             self.refresh()
@@ -1833,7 +1868,7 @@ class Controller(QObject):
             self.open_page("voice")
             self.window.say("Download the voice pack or enable Gemini Live to talk.")
             return
-        self.voice_turn = object()
+        self.reset_voice_turn()
         self.awake = True
         self.show_voice()
         self.listen()
@@ -1870,7 +1905,7 @@ class Controller(QObject):
         if self.mic:
             self.mic.set()
             self.mic = None
-        self.awake = self.once = False
+        self.reset_voice_turn()
         self.refresh()
 
     def level(self, stop, value):
@@ -1888,6 +1923,7 @@ class Controller(QObject):
         self.bar.orb.level = value
 
     def speech(self, stop, turn, text, final):
+        self.expire_follow_ups()
         if stop is not self.mic or (turn is not None and turn is not self.voice_turn):
             return
         if not text:
@@ -1903,21 +1939,25 @@ class Controller(QObject):
         # Only a fresh local microphone turn can approve the displayed step.
         # Never interpret a late or misheard approval as another desktop request.
         command = voice.wake(text)
-        if command is not None and command.startswith("approve"):
+        if command is not None and command.casefold().startswith("approve"):
             if (
                 final
                 and turn is self.voice_turn
                 and self.pending
                 and self.pending.voice_code
                 and not self.on_call
-                and voice.approval_code(command) == self.pending.voice_code
+                and voice.approval_code(command.casefold()) == self.pending.voice_code
             ):
                 self.approve()
             return
-        if command in STOP_WORDS and self.task:
+        if (
+            command in STOP_WORDS or ((self.awake or self.follow_until) and text in STOP_WORDS)
+        ) and (final or self.task):
             self.stop()
             return
-        if not (self.awake or self.once):
+        if self.pending and self.pending.kind != "input":
+            return
+        if not (self.awake or self.follow_until):
             # Wake mode: ignore everything that does not start with the phrase.
             if not final:
                 if command is not None and not self.task:
@@ -1935,24 +1975,36 @@ class Controller(QObject):
                 # The wake phrase is heard on this computer; only what follows goes to Google.
                 self.go_live(command)
                 return
-            if not command:
-                self.show_voice()
-                self.voice_turn = object()
-                self.once = True
-                self.refresh()
-                return
+        if not final:
+            return
+        if command == "":
+            self.show_voice()
+            self.voice_turn = object()
+            self.awake = True
+            self.follow_until = monotonic() + QUIET
+            self.refresh()
+            return
+        if command is not None:
             text = command
-        if text in STOP_WORDS and (final or self.task):
-            self.stop()
-        elif final:
-            if self.once:
-                self.voice_turn = object()
-                self.once = False
-            if self.pending and self.pending.kind == "input":
-                self.pending.value = text
-                self.approve()
-            else:
-                self.start(text, spoken=True)
+        elif not self.awake:
+            # Side conversations never reach the provider or interrupt an active task.
+            if (
+                self.on_call
+                or self.pending
+                or not voice_follow_up(text, bool(self.session and self.session[-1].awaiting_reply))
+            ):
+                return
+            if self.task:
+                if self.task.spoken and not getattr(self.task, "phone", None):
+                    self.follow_ups.append(text)
+                return
+        self.awake = False
+        self.follow_until = monotonic() + QUIET
+        if self.pending:
+            self.pending.value = text
+            self.approve()
+        else:
+            self.start(text, spoken=True)
 
 
 def main():

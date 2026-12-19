@@ -37,7 +37,10 @@ Give Milo a web address, for example “Open docs.python.org in Dia” or “Ope
 example dot org in Safari.” Glide opens the address directly without a model call.
 Omit the browser to use your default. macOS supplies the registered browsers.
 Common sites have local shortcuts. For other sites, try “Open the Notion website”
-or “Open Figma in Dia.” Milo can suggest an address and ask you to check it first.
+or “Open Figma in Dia.” With **Risky steps**, Milo opens a matching HTTPS homepage
+without a prompt. An unfamiliar destination, an action link or a URL with parameters
+suggested by the model can still require review. **Every step** asks about routine
+model actions too.
 Keep the domain handy if the name is ambiguous.
 
 On Mac, use the name of an installed app, such as “Open Keynote.” Glide asks
@@ -74,6 +77,16 @@ the model to verify playback on the next screen.
 1. In **Glide Home → Voice**, download the **English voice pack** or click **Upgrade**. Allow microphone access.
 2. Turn on **Listen for “Hey Milo”** so you can start speaking without pressing a shortcut.
 3. Choose **Parakeet v3 → Download and use** (672 MB) and check that **Parakeet v3** is selected under **Speech model**. Try **Test microphone** before running a command.
+
+Say **“Hey Milo, open Safari”**, then **“Open a new tab”** and **“Scroll down”**.
+After each local voice request, you have 45 seconds to give another command
+without the wake phrase. The pill stays small for routine completions. Click it
+to see the last result. Say **“Milo, stop”** or press Esc twice to end the exchange.
+
+Glide checks the wording of follow-ups on your computer. Other people giving
+commands nearby can still trigger it. If Milo ignores a request or a short answer
+to a question, start with **“Milo”**. In wake mode, 45 seconds of quiet returns
+Glide to waiting for its name.
 
 The English pack (179 MB) uses Zipformer for early stop commands, Silero for speech boundaries
 and Whisper Tiny English for the final words. **Upgrade** adds about 106 MB to the

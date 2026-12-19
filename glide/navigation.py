@@ -46,6 +46,28 @@ def web_url(text):
     return str(url)
 
 
+def routine_web_url(address, request):
+    """Recognize ordinary HTTPS pages for a user-requested navigation."""
+    url = httpx.URL(address)
+    host = url.raw_host.decode("ascii").rstrip(".")
+    if url.scheme != "https" or url.port or url.query or url.fragment:
+        return False
+    if not re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,}", host) or "xn--" in host:
+        return False
+    if host.endswith((".local", ".internal", ".localhost", ".lan", ".home")):
+        return False
+    # A page or model cannot silently substitute an unrelated destination.
+    domain = host.removeprefix("www.")
+    site, _, suffix = domain.partition(".")
+    exact = re.search(rf"(?<![\w.-]){re.escape(domain)}(?![\w.-])", request, re.I)
+    if not exact and (
+        "." in suffix or len(site) < 3 or not re.search(rf"\b{re.escape(site)}\b", request, re.I)
+    ):
+        return False
+    # Leave encoded data, downloads and action links for review.
+    return bool(re.fullmatch(rb"/[a-zA-Z0-9/_-]{0,100}", url.raw_path))
+
+
 def installed_app(name):
     """Resolve an exact .app name through Launch Services, never a path or arguments."""
     if sys.platform != "darwin" or not name or any(c in name for c in "/\\:\n"):

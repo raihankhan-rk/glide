@@ -86,6 +86,8 @@ coordinates always name the exact visible target, for example: click 412 288 Com
 Write every command whose target is visible in this screenshot, in order: several clicks, a
 click then type then key enter. Stop writing as soon as the next step depends on a screen you
 have not seen; you will get a fresh screenshot with the commands already run. Finish with done.
+For a successful action with no information to report, use done "Done". For a question,
+draft or requested result, include the actual answer. Use ask when you need user input.
 chase keeps clicking targets that look like the one at X Y as they appear or move. Use it for
 reaction, aim and click-speed tasks and nothing else.
 For help with a visible item, point at or circle it before answering with done.
