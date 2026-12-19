@@ -48,12 +48,10 @@ def web_url(text):
 
 def routine_web_url(address, request):
     """Recognize ordinary HTTPS pages for a user-requested navigation."""
-    if re.search(
+    exclusion = re.compile(
         r"\b(?:not|no|never|avoid|except|excluding|exclude|instead|rather|without|skip|don['’]?t|shouldn['’]?t)\b",
-        request,
         re.I,
-    ):
-        return False
+    )
     url = httpx.URL(address)
     host = url.raw_host.decode("ascii").rstrip(".")
     if url.scheme != "https" or url.port or url.fragment:
@@ -75,9 +73,16 @@ def routine_web_url(address, request):
             return False
         intent = re.search(r"\b(?:search(?: for)?|look up|google|find)\s+(.+)", request, re.I)
         terms = url.params["q"].strip()
-        return bool(
-            intent and terms and re.search(rf"(?<!\w){re.escape(terms)}(?!\w)", intent[1], re.I)
-        )
+        if not intent or not terms:
+            return False
+        match = re.search(rf"(?<!\w){re.escape(terms)}(?!\w)", intent[1], re.I)
+        if not match:
+            return False
+        # Negation in a quoted title or literal query belongs to the search.
+        outside = request[: intent.start(1) + match.start()] + " " + intent[1][match.end() :]
+        return not exclusion.search(outside)
+    if exclusion.search(request):
+        return False
     site, _, suffix = domain.partition(".")
     destination = rf"(?:https://)?(?:www\.)?{re.escape(domain)}(?=$|[ ,!?/#]|\.$)"
     if (
