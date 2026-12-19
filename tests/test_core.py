@@ -303,6 +303,11 @@ def test_chase_clicks_each_target_as_it_moves(monkeypatch):
 
 
 def test_reflex_only_for_exact_requests(monkeypatch):
+    from glide.conversation import voice_follow_up
+
+    for words in ("Make a new tab", "Another tab", "Now please create another tab"):
+        assert voice_follow_up(words)
+        assert reflex(words) == Action("key", PRIMARY + "+t")
     assert reflex("Open a new tab.") == Action("key", PRIMARY + "+t")
     assert reflex("Can you open a new tab after this?") is None
     task, notices, actions = simulate(monkeypatch)

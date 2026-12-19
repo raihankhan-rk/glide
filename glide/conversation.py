@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 import re
 
-from .actions import SHORTCUTS, Problem, reflex
+from .actions import NEW_TAB, SHORTCUTS, Problem, reflex
 
 
 @dataclass(frozen=True)
@@ -103,7 +103,7 @@ def voice_follow_up(text, awaiting_reply=False):
         words,
     ):
         return True
-    if words in SHORTCUTS or DESKTOP.match(words):
+    if NEW_TAB.fullmatch(words) or words in SHORTCUTS or DESKTOP.match(words):
         return True
     return bool(
         re.match(

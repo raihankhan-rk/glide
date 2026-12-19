@@ -348,10 +348,12 @@ QUICK_KEYS = {f"{PRIMARY}+{key}" for key in ("t", "f", "l", "=", "-", "0", "n")}
     "ctrl+tab",
     "ctrl+shift+tab",
 }
+NEW_TAB = re.compile(
+    r"(?:(?:and|then|now)[, ]+)*(?:(?:can|could|would|will) you )?(?:please )?"
+    r"(?:(?:open(?: up)?|make|create) )?(?:(?:a )?new|another(?: new)?) tab(?: for me)?(?: please)?[.!?]*",
+    re.I,
+)
 SHORTCUTS = {
-    "new tab": "t",
-    "open a new tab": "t",
-    "open new tab": "t",
     "undo": "z",
     "redo": "shift+z",
     "select all": "a",
@@ -563,12 +565,7 @@ def reflex(prompt: str, *, spoken=False) -> Action | None:
     """Only exact user commands bypass inference. Do not parse model prose here."""
     raw = prompt.strip()
     cmd = raw.lower().rstrip(".!")
-    if re.fullmatch(
-        r"(?:(?:and|then|now)[, ]+)*(?:(?:can|could|would|will) you )?(?:please )?"
-        r"(?:(?:open(?: up)?|make|create) )?(?:(?:a )?new|another(?: new)?) tab(?: for me)?(?: please)?[.!?]*",
-        raw,
-        re.I,
-    ):
+    if NEW_TAB.fullmatch(raw):
         return Action("key", PRIMARY + "+t")
     if action := launch_command(raw, spoken=spoken):
         return action
