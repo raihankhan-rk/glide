@@ -100,6 +100,23 @@ def test_streamed_lines_round_trip():
 
 
 def test_only_consequential_clicks_pause():
+    assert not Action.line("click 1 1 Shared with me").review()
+    assert Action.line("click 1 1 Delete shared file").review()
+    assert not Action.line("open https://washingtonpost.com/").review(
+        navigation="Visit washingtonpost.com"
+    )
+    for label in ("Design", "Assignments", "Sender", "New tab", "Posture"):
+        assert not Action.line(f"click 1 1 {label}").review()
+    for label in (
+        "Sign out",
+        "SignIn",
+        "Send_email",
+        "Buy now",
+        "Confirm payment",
+        "Preorder",
+        "Republish",
+    ):
+        assert Action.line(f"click 1 1 {label}").review()
     assert not Action.line("click 1 1 Compose button").review()
     assert not Action.line('type "hello"').review()
     assert Action.line("click 1 1 Send button").review()
@@ -291,6 +308,11 @@ def test_chase_clicks_each_target_as_it_moves(monkeypatch):
 
 
 def test_reflex_only_for_exact_requests(monkeypatch):
+    from glide.conversation import voice_follow_up
+
+    for words in ("Make a new tab", "Another tab", "Now please create another tab"):
+        assert voice_follow_up(words)
+        assert reflex(words) == Action("key", PRIMARY + "+t")
     assert reflex("Open a new tab.") == Action("key", PRIMARY + "+t")
     assert reflex("Can you open a new tab after this?") is None
     task, notices, actions = simulate(monkeypatch)
@@ -451,7 +473,60 @@ def test_any_web_address_or_installed_app_can_launch(monkeypatch):
     assert Action.line("key f12").review()
 
 
-def test_named_website_asks_for_review_without_using_the_focused_page(monkeypatch):
+def test_routine_navigation_needs_a_matching_request(monkeypatch):
+    request = "Open a new tab and visit Figma"
+    action = Action.line("open https://www.figma.com/pricing/")
+    assert not action.review(navigation=request)
+    assert action.review("all", navigation=request)
+    assert action.review()
+    assert action.review(navigation="Open a new tab, but do not go to figma.com")
+    assert action.review(navigation="Open dribbble.com and compare it with figma.com")
+    assert not action.review(navigation="Open a new tab and visit figma.com")
+    assert not action.review(navigation="Open a new tab to figma.com")
+    assert not action.review(navigation="Open new tab to figma.com")
+    assert not action.review(navigation="Open up another tab with figma.com")
+    assert action.review(navigation="Open a new tab beside the tab with figma.com")
+    for url in (
+        "http://figma.com",
+        "https://other.com",
+        "https://figma.com.other.com",
+        "https://figma.com/delete",
+        "https://figma.com/invite/abc",
+        "https://figma.com/?token=abc",
+        "https://figma.com:8443",
+    ):
+        assert Action.line("open " + url).review(navigation=request)
+    task, notices, ran = simulate(
+        monkeypatch, script=[["key cmd+t", action.command()], ['done "Done"']]
+    )
+    monkeypatch.setattr(task.stop, "wait", lambda _: False)
+    task.execute(request)
+    assert ran == [Action("key", "cmd+t"), action] and "approve" not in notices
+    assert reflex("Now could you open a new tab for me?") == Action("key", PRIMARY + "+t")
+    assert reflex("Open another tab") == Action("key", PRIMARY + "+t")
+
+
+def test_new_tab_search_matches_the_users_own_words():
+    title = Action.line("open https://www.google.com/search?q=No+Time+to+Die")
+    assert not title.review(navigation="Search for No Time to Die")
+    assert title.review(navigation="Do not search for No Time to Die")
+    cats = Action.line("open https://www.google.com/search?q=cats%2C+not+dogs")
+    assert cats.review(navigation="Search for cats, not dogs")
+    assert not cats.review(navigation='Search for "cats, not dogs"')
+    request = "Open a new tab and search for blue whales"
+    url = "https://www.google.com/search?q=blue+whales"
+    assert not Action.line("open " + url).review(navigation=request)
+    assert Action.line("open " + url).review("all", navigation=request)
+    for other in (
+        url + "&extra=abc",
+        url + "&q=other",
+        url + "+123",
+        url.replace("google", "other"),
+    ):
+        assert Action.line("open " + other).review(navigation=request)
+
+
+def test_named_website_opens_a_matching_homepage_without_using_the_focused_page(monkeypatch):
     from glide import actions
 
     monkeypatch.setattr(actions, "APPS", actions.MAC_APPS)
@@ -473,7 +548,7 @@ def test_named_website_asks_for_review_without_using_the_focused_page(monkeypatc
     monkeypatch.setattr(providers, "chat", lambda *_: iter(["https://example.org/"]))
     task.execute("Open Example in Dia")
     assert ran == [Action("open", "https://example.org/ in dia")]
-    assert notices.count("approve") == 1
+    assert "approve" not in notices
     monkeypatch.setattr(providers, "chat", lambda *_: iter(["UNKNOWN"]))
     assert "web address" in task.execute("Open the Example website")
     assert task.awaiting_reply and len(ran) == 1
@@ -732,9 +807,15 @@ def test_mic_comparison_bypasses_streaming_stop_and_wake_overrides():
     decoder.final = Mock()
     stream = decoder.final.create_stream.return_value
     samples = np.zeros(16000, np.float32)
+    stream.result.text = "Yeah."
     assert decoder.resolve("stop", samples) == "stop"
-    decoder.final.create_stream.assert_not_called()
+    assert decoder.resolve("hey milo stop", samples) == "hey milo stop"
+    stream.result.text = "Milo, stop playback."
+    assert decoder.resolve("milo stop", samples) == "milo, stop playback"
+    stream.result.text = "Stop."
+    assert decoder.resolve("milo st", samples) == "milo stop"
 
+    decoder.final.reset_mock()
     decoder.turn = voice.TestTurn(Mock())
     stream.result.text = "Stop by the store."
     assert decoder.resolve("stop", samples) == "Stop by the store."
@@ -892,7 +973,7 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     assert c.task.spoken and c.task.prompt == "open safari"
     assert b.heard.isVisible() and b.heard.text() == "open safari"
     assert b.progress.isVisible() and not b.heard_timer.isActive()
-    assert b.stop_work.isVisible() and not b.live_dot.isVisible()
+    assert b.stop_work.isVisible() and c.listening
     screen_rect = qt.primaryScreen().geometry()
     island = b.mapToGlobal(b.capsule().center().toPoint())
     b.uncover(
@@ -906,7 +987,8 @@ def test_voice_chord_and_mic_feedback(monkeypatch):
     assert b.task_side is not None
     assert not b.mask().contains(b.mapFromGlobal(island))
     c.finish(c.task, "Open complete", False)
-    assert b.task_side is None
+    assert b.task_side is None and b.open == 0 and c.listening
+    assert not b.bubble.isVisible() and not b.stop_work.isVisible()
     b.slide(1.0)
     assert b.reply_heard.isVisible() and b.reply_heard.text() == "open safari"
     assert b.edit.text() == "my draft" and not c.awake
@@ -966,6 +1048,137 @@ def focus(monkeypatch):
     if c.tray:
         c.tray.hide()
     qt.processEvents()
+
+
+def test_wake_continues_locally_and_serializes_follow_ups(focus):
+    from PySide6.QtCore import QAbstractAnimation
+
+    c = focus.controller
+    c.settings.wake = True
+    c.mic = Event()
+    focus.front = "Browser"
+
+    def speak(words):
+        c.speech(c.mic, c.voice_turn, words, True)
+
+    speak("hey milo open safari")
+    first = c.task
+    speak("can you pass me the water")
+    speak("we should open a new tab later")
+    assert c.task is first and not c.follow_ups
+    speak("open a new tab")
+    assert c.task is first and not first.stop.is_set()
+    focus.now = 60
+    c.finish(first, "Open complete", False)
+    assert c.task.prompt == "open a new tab"
+    assert c.task.history[-1]["request"] == "open safari"
+    c.finish(c.task, "Key complete", False)
+    assert c.listening and c.bar.open == 0 and c.bar.motion.state() == QAbstractAnimation.Stopped
+    speak("I was telling Sam to close the tab")
+    assert not c.task
+    focus.now += 40
+    speak("scroll down")
+    assert c.task.prompt == "scroll down"
+    c.finish(c.task, "Scroll complete", False)
+    focus.now += 40
+    speak("Milo open that website in Safari")
+    assert c.task.prompt == "open that website in Safari"
+    c.finish(c.task, "Opened https://example.org", False)
+    focus.now += 46
+    speak("open a new tab")
+    assert not c.task and not c.listening and c.mic
+    speak("hey milo")
+    speak("what is the capital of France")
+    c.finish(c.task, "Paris", False)
+    assert c.bar.motion.endValue() == 1 and c.listening
+    speak("stop")
+    assert not c.listening and not c.task
+
+
+def test_voice_partial_result_stays_visible(focus):
+    from glide.conversation import acknowledgement
+
+    for confirmation in (
+        "Opened a search for blue whales in a new tab.",
+        "Opened a new tab with blue whales search",
+        "Opened search results for blue whales",
+        "Found search results for blue whales",
+        "Found blue whales search results in a new tab.",
+    ):
+        assert acknowledgement(confirmation, "Open a new tab and search for blue whales")
+    assert not acknowledgement(
+        "Found duplicate search results", "Check the page for duplicate search results"
+    )
+    for request in (
+        "Search for blue whales in a new tab",
+        'Open a new tab and search for "blue whales"',
+        "Look up “blue whales” in another tab",
+        "Could you please open a new tab and search for blue whales?",
+        "Then, open a new tab and search for blue whales",
+        "Okay, now please search for blue whales in a new tab",
+    ):
+        assert acknowledgement("Found search results for blue whales", request)
+    assert not acknowledgement(
+        "Looked up the weather in Pune and it is sunny",
+        "Look up the weather in Pune and tell me if it is sunny",
+    )
+    c = focus.controller
+    conditional = "Check this page and only if empty open a new tab and search for blue whales"
+    assert not acknowledgement("Found search results for blue whales", conditional)
+    c.start(conditional, spoken=True)
+    c.finish(c.task, "Found search results for blue whales", False)
+    assert c.bar.motion.endValue() == 1
+    c.start("Open a new tab and search for blue whales", spoken=True)
+    c.task.count = 1
+    c.finish(c.task, "Opened a new tab and searched for blue whales.", False)
+    assert c.bar.open == 0 and not c.bar.bubble.isVisible()
+    c.start("Open a new tab and look up the weather in Pune", spoken=True)
+    c.finish(c.task, "Looked up the weather in Pune. It is sunny.", False)
+    assert c.bar.motion.endValue() == 1
+    c.start("Continue the form", spoken=True)
+    message = "Clicked Continue but the form did not submit"
+    c.finish(c.task, message, False)
+    assert c.bar.motion.endValue() == 1 and c.bar.text.text() == message
+
+
+def test_voice_stop_at_a_speech_boundary(focus):
+    c = focus.controller
+    c.mic = Event()
+    c.settings.wake = True
+    c.speech(c.mic, c.voice_turn, "hey milo open safari", True)
+    c.finish(c.task, "Open complete", False)
+    c.speech(c.mic, c.voice_turn, "milo yeah", True)
+    assert not c.task
+    c.speech(c.mic, c.voice_turn, "milo st", False)
+    assert c.listening
+    c.speech(c.mic, c.voice_turn, "milo st", True)
+    assert not c.listening and not c.task
+    c.speech(c.mic, c.voice_turn, "milo open the stock chart", True)
+    c.task.awaiting_reply = True
+    c.finish(c.task, "Which ticker?", False)
+    c.speech(c.mic, c.voice_turn, "milo ST", True)
+    assert c.task.prompt == "ST" and c.listening
+    c.finish(c.task, "Done", False)
+    c.speech(c.mic, c.voice_turn, "Milo, stop please.", True)
+    assert not c.listening and not c.task
+
+
+def test_voice_review_blocks_chatter_and_clears_queued_requests(focus, monkeypatch):
+    monkeypatch.setattr(desktop, "front_window", lambda _: 42)
+    c = focus.controller
+    c.mic = Event()
+    c.settings.wake = True
+    c.speech(c.mic, c.voice_turn, "hey milo send the email", True)
+    c.speech(c.mic, c.voice_turn, "open a tab", True)
+    task = c.task
+    event = Notice("approve", "Click Send", Action("click", "Send", 250, 300))
+    c.handle(task, event)
+    assert not c.follow_ups and c.pending is event
+    for words in ("yes", "open a new tab", "approve " + event.voice_code):
+        c.speech(c.mic, c.voice_turn, words, True)
+        assert c.pending is event and c.task is task and not event.ready.is_set()
+    c.speech(c.mic, c.voice_turn, "milo stop", True)
+    assert not c.task and not c.listening and not c.bar.text.text()
 
 
 def test_delayed_voice_focus_and_approval(focus):

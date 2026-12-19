@@ -3,7 +3,8 @@
 from dataclasses import dataclass
 import re
 
-from .actions import Problem, reflex
+from .actions import NEW_TAB, SHORTCUTS, Problem, reflex
+from .navigation import TAB_TARGET
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,87 @@ QUESTION = re.compile(
     r"write|plan|think of|remember|do you remember|do you know|hi|hello|thanks|"
     r"is|are|does|do i|should i|can i|could i|would|will|help me understand)\b"
 )
+
+
+def follow_up_words(text):
+    words = re.sub(r"^(?:(?:and|then|now|okay|ok|also)[, ]+)+", "", text.strip().casefold())
+    return POLITE.sub("", words).strip(" ,.!?")
+
+
+def acknowledgement(message, request=""):
+    """Keep simple action receipts available in the pill without opening a window."""
+    # "Found duplicate search results" may be the answer. Only collapse a
+    # "Found" reply when it repeats a query explicitly requested in a new tab.
+    found = re.fullmatch(
+        r"(?:i(?:'ve)? )?found (?:search results for (.+?)|(.+?) search results)"
+        r"(?: in a new tab)?[.!]?",
+        message.strip(),
+        re.I,
+    )
+    if found:
+        query = (found[1] or found[2]).strip(" '\"“”‘’")
+        search = rf"""(?:search(?: for)?|look up|find|google) ["'“‘]?{re.escape(query)}["'”’]?"""
+        return bool(
+            re.fullmatch(
+                rf"(?:(?:(?:open(?: up)?|make|create) )?{TAB_TARGET}[, ]+"
+                rf"(?:and then |and |then |to )?{search}|{search} in {TAB_TARGET})"
+                r"(?: please)?[.!?]*$",
+                follow_up_words(request),
+                re.I,
+            )
+        )
+    # A planner may repeat the query. Match its subject as one phrase so an
+    # answer assembled from the same words still gets shown.
+    receipt = re.fullmatch(
+        r"(?:i(?:'ve)? )?(?:opened (?:a new tab (?:and |with ))?"
+        r"(?:(?:a search|search results|searched) for |looked up )?|"
+        r"searched for |looked up |navigated to )"
+        r"([\w ,'“”\"-]+?)(?: search results| search)?(?: in a new tab)?[.!]?",
+        message.strip(),
+        re.I,
+    )
+    if request and receipt:
+        subject = receipt[1].strip(" '“”\"")
+        if subject and re.search(rf"(?<!\w){re.escape(subject)}(?!\w)", request, re.I):
+            return True
+    return bool(
+        re.fullmatch(
+            r"(?:(?:action|task|open|key|scroll|type|click|double click|right click|move|drag) "
+            r"(?:completed?|achieved)|done|all set|(?:a )?new tab (?:is )?(?:open|opened)|"
+            r"(?:i(?:'ve)? )?(?:opened (?:https://\S+(?: in [\w -]+)?|(?:a )?new tab|[\w.-]+)|"
+            r"clicked [\w-]+|scrolled (?:up|down)|zoomed (?:in|out)))[.!]?",
+            message.strip(),
+            re.I,
+        )
+    )
+
+
+def voice_follow_up(text, awaiting_reply=False):
+    """Decide locally whether unaddressed speech sounds like a request for Milo."""
+    words = follow_up_words(text)
+    if not words or re.match(
+        r"(?:(?:open|close) (?:the )?(?:door|fridge|gate)|go to (?:bed|sleep)|"
+        r"(?:send|bring|give|pass) me (?:that|this|the)|tell me about your)\b",
+        words,
+    ):
+        return False
+    if awaiting_reply and re.fullmatch(
+        r"yes|no|ready|i(?:'m| am) (?:signed in|logged in|ready|done)(?: now)?|"
+        r"(?:use |choose )?(?:the )?(?:first|second|third|last) one|\d+(?: percent)?",
+        words,
+    ):
+        return True
+    if NEW_TAB.fullmatch(words) or words in SHORTCUTS or DESKTOP.match(words):
+        return True
+    return bool(
+        re.match(
+            r"^(?:next tab|previous tab|switch apps|go back|go forward|do (?:that|it|the same)|try again|"
+            r"make (?:it|that|the)|shorten|summari[sz]e|rewrite|translate|explain|calculate|"
+            r"what(?:'s| is| are| does| about) (?:this|that|on|the|it)|where is (?:the|that)|"
+            r"give me (?:a list|some ideas|three|two))\b",
+            words,
+        )
+    )
 
 
 def text_only(prompt, history):

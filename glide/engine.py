@@ -288,6 +288,7 @@ class Run:
         self.job = None
         self.coupon = False
         self.form = False
+        self.navigation = ""
         self.inbox_browser = None
         self.display_rect = None
         self.awaiting_reply = False
@@ -386,7 +387,9 @@ class Run:
                 return None
             return action.describe() if self.settings.guide else None
         scroll_origin = self.device.mouse.position if action.kind == "scroll" else None
-        review = action.review(self.settings.confirm, direct) or self.form_submission(action)
+        review = action.review(
+            self.settings.confirm, direct, navigation=self.navigation
+        ) or self.form_submission(action)
         if self.inbox_browser is not None and action.kind == "click":
             target = conversation_target(frame, action)
             if target:
@@ -562,6 +565,12 @@ class Run:
                 self.stop.wait(0.18)
             self.check()
             return "Walkthrough finished" if self.settings.guide else "Echo finished"
+        if not self.job and re.search(
+            r"\b(?:open|launch|go to|visit|navigate to|new tab|browse to|search|look up|google)\b",
+            prompt,
+            re.I,
+        ):
+            self.navigation = prompt
         show_and_open = SHOW_AND_OPEN.fullmatch(prompt.strip())
         if GUIDANCE.match(prompt.strip()) and not show_and_open:
             self.settings = replace(self.settings, guide=True)

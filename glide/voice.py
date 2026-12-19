@@ -217,9 +217,18 @@ class Decoder:
         # Compare the selected recognizer's own words before any command shortcuts.
         if isinstance(self.turn, TestTurn):
             return self.transcribe(samples)
-        if text in STOP_WORDS:
-            return text
         words = self.transcribe(samples).lower().rstrip(".!?")
+        if text in STOP_WORDS or wake(text) in STOP_WORDS:
+            # Wait for the full utterance between tasks. A streaming "stop"
+            # may be the beginning of a request like "stop playback".
+            if words.startswith(("stop ", "cancel ")):
+                return "milo " + words if wake(text) is not None else words
+            if not (wake(words) or "").startswith(("stop ", "cancel ")):
+                return text
+        if words in STOP_WORDS and wake(text) is not None:
+            # The streaming model may have caught the name and only part of
+            # "stop". Preserve both the address and the complete stop command.
+            return "milo " + words
         if not words or words.startswith(("[", "(")):
             return text
         repeated = re.fullmatch(r"(.{2,50}?)(?:[. ,]+\1)+", words)
