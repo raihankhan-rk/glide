@@ -230,6 +230,14 @@ class Action:
                     return True
         if self.kind in ("click", "double_click", "right_click"):
             label = re.sub(r"(?<=[a-z])(?=[A-Z])|_", " ", self.text)
+            # Ignore common incidental matches while preserving compound actions
+            # such as Preorder, Republish and Uninstall.
+            label = re.sub(
+                r"\b(?:designs?|assignments?|senders?|posture|information|borders?)\b",
+                " ",
+                label,
+                flags=re.I,
+            )
             if RISKY.search(label):
                 return True
         return (
@@ -329,9 +337,9 @@ VERBS = {
 RISKY = re.compile(
     r"\b(?:finish|done|complete|register)\b|"
     r"\b(?:create|save|add|activate|apply) (?:a )?(?:coupon|promo(?:tion)? code)\b|"
-    r"\b(?:send|resend|post|repost|buy|pay(?:ments?)?|order|delete|remove|trash|erase|confirm|publish|upload|share|"
-    r"allow|accept|submit|(?:un)?install|agree|sign(?:in|up|out)?|transfer|purchase|approve|subscribe|"
-    r"passwords?|checkout|discard|replace|empty|format|reset|unsubscribe|log ?out)\b",
+    r"send|post|buy|pay|order|delete|remove|trash|erase|confirm|publish|upload|share|"
+    r"allow|accept|submit|install|agree|sign|transfer|purchase|approve|subscribe|"
+    r"password|checkout|discard|replace|empty|format|reset|unsubscribe|log ?out",
     re.I,
 )
 

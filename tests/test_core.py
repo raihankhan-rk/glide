@@ -102,7 +102,15 @@ def test_streamed_lines_round_trip():
 def test_only_consequential_clicks_pause():
     for label in ("Design", "Assignments", "Sender", "New tab", "Posture"):
         assert not Action.line(f"click 1 1 {label}").review()
-    for label in ("Sign out", "SignIn", "Send_email", "Buy now", "Confirm payment"):
+    for label in (
+        "Sign out",
+        "SignIn",
+        "Send_email",
+        "Buy now",
+        "Confirm payment",
+        "Preorder",
+        "Republish",
+    ):
         assert Action.line(f"click 1 1 {label}").review()
     assert not Action.line("click 1 1 Compose button").review()
     assert not Action.line('type "hello"').review()
