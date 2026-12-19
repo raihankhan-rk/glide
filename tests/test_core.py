@@ -1087,7 +1087,21 @@ def test_wake_continues_locally_and_serializes_follow_ups(focus):
 
 
 def test_voice_partial_result_stays_visible(focus):
+    from glide.conversation import acknowledgement
+
+    for confirmation in (
+        "Opened a search for blue whales in a new tab.",
+        "Opened a new tab with blue whales search",
+        "Opened search results for blue whales",
+    ):
+        assert acknowledgement(confirmation, "Open a new tab and search for blue whales")
     c = focus.controller
+    c.start("Open a new tab and search for blue whales", spoken=True)
+    c.finish(c.task, "Opened a new tab and searched for blue whales.", False)
+    assert c.bar.open == 0 and not c.bar.bubble.isVisible()
+    c.start("Open a new tab and look up the weather in Pune", spoken=True)
+    c.finish(c.task, "Looked up the weather in Pune. It is sunny.", False)
+    assert c.bar.motion.endValue() == 1
     c.start("Continue the form", spoken=True)
     message = "Clicked Continue but the form did not submit"
     c.finish(c.task, message, False)

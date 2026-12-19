@@ -73,8 +73,22 @@ QUESTION = re.compile(
 )
 
 
-def acknowledgement(message):
+def acknowledgement(message, request=""):
     """Keep simple action receipts available in the pill without opening a window."""
+    # Some planners restate the search instead of returning "Done". Collapse
+    # only if the entire subject came from the request, preserving new details.
+    if request and re.fullmatch(
+        r"(?:i(?:'ve)? )?(?:opened|searched|looked up|navigated to) [\w ,'“”\"-]+[.!]?",
+        message.strip(),
+        re.I,
+    ):
+        words = set(re.findall(r"\w+", message.casefold()))
+        vocabulary = set(re.findall(r"\w+", request.casefold()))
+        vocabulary.update(
+            "i ve a an the new tab with and in for to on opened search results searched looked up navigated".split()
+        )
+        if words <= vocabulary:
+            return True
     return bool(
         re.fullmatch(
             r"(?:(?:action|task|open|key|scroll|type|click|double click|right click|move|drag) "
