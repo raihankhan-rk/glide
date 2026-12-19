@@ -75,20 +75,19 @@ QUESTION = re.compile(
 
 def acknowledgement(message, request=""):
     """Keep simple action receipts available in the pill without opening a window."""
-    # Some planners restate the search instead of returning "Done". Collapse
-    # only if the entire subject came from the request, preserving new details.
-    if request and re.fullmatch(
-        r"(?:i(?:'ve)? )?(?:opened|searched|looked up|navigated to|found search results for) "
-        r"[\w ,'“”\"-]+[.!]?",
+    # A planner may repeat the query. Match its subject as one phrase so an
+    # answer assembled from the same words still gets shown.
+    receipt = re.fullmatch(
+        r"(?:i(?:'ve)? )?(?:opened (?:a new tab (?:and |with ))?"
+        r"(?:(?:a search|search results|searched) for |looked up )?|"
+        r"searched for |found search results for |looked up |navigated to )"
+        r"([\w ,'“”\"-]+?)(?: search results| search)?(?: in a new tab)?[.!]?",
         message.strip(),
         re.I,
-    ):
-        words = set(re.findall(r"\w+", message.casefold()))
-        vocabulary = set(re.findall(r"\w+", request.casefold()))
-        vocabulary.update(
-            "i ve a an the new tab with and in for to on opened search results found searched looked up navigated".split()
-        )
-        if words <= vocabulary:
+    )
+    if request and receipt:
+        subject = receipt[1].strip(" '“”\"")
+        if subject and re.search(rf"(?<!\w){re.escape(subject)}(?!\w)", request, re.I):
             return True
     return bool(
         re.fullmatch(

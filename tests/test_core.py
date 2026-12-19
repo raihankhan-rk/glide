@@ -1103,6 +1103,10 @@ def test_voice_partial_result_stays_visible(focus):
         "Found search results for blue whales",
     ):
         assert acknowledgement(confirmation, "Open a new tab and search for blue whales")
+    assert not acknowledgement(
+        "Looked up the weather in Pune and it is sunny",
+        "Look up the weather in Pune and tell me if it is sunny",
+    )
     c = focus.controller
     c.start("Open a new tab and search for blue whales", spoken=True)
     c.finish(c.task, "Opened a new tab and searched for blue whales.", False)
