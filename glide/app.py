@@ -1963,7 +1963,8 @@ class Controller(QObject):
             and (command is not None or self.awake)
             and words in ("st", "sto")
         )
-        if addressed and (words in STOP_WORDS or clipped_stop) and (final or self.task):
+        stop_request = words.removeprefix("please ").removesuffix(" please").strip(" ,")
+        if addressed and (stop_request in STOP_WORDS or clipped_stop) and (final or self.task):
             self.stop()
             return
         if self.pending and self.pending.kind != "input":
