@@ -78,9 +78,9 @@ def acknowledgement(message):
     return bool(
         re.fullmatch(
             r"(?:(?:action|task|open|key|scroll|type|click|double click|right click|move|drag) "
-            r"(?:complete[d]?|achieved)|done|all set|(?:a )?new tab (?:is )?(?:open|opened)|"
+            r"(?:completed?|achieved)|done|all set|(?:a )?new tab (?:is )?(?:open|opened)|"
             r"(?:i(?:'ve)? )?(?:opened|clicked|scrolled|switched|pressed|selected|typed|"
-            r"navigated|focused|closed|zoomed) [^!?\n]{1,110})[.!]?",
+            r"navigated|focused|closed|zoomed) (?!.*\. )[^!?\n]{1,110})[.!]?",
             message.strip(),
             re.I,
         )
@@ -109,7 +109,7 @@ def voice_follow_up(text, awaiting_reply=False):
         re.match(
             r"^(?:next tab|previous tab|switch apps|go back|go forward|do (?:that|it|the same)|try again|"
             r"make (?:it|that|the)|shorten|summari[sz]e|rewrite|translate|explain|calculate|"
-            r"what(?:'s| is| are| does) (?:this|that|on|the|it)|where is (?:the|that)|"
+            r"what(?:'s| is| are| does| about) (?:this|that|on|the|it)|where is (?:the|that)|"
             r"give me (?:a list|some ideas|three|two))\b",
             words,
         )

@@ -797,9 +797,9 @@ class Controller(QObject):
         took = f"{seconds * 1000:.0f} ms" if seconds < 1 else f"{seconds:.1f} s"
         if task.count:
             took += f"   ·   {task.count} action{'s' if task.count > 1 else ''}"
-        compact = not (error or task.chat or task.awaiting_reply or task.settings.guide) and (
-            acknowledgement(message) or message.startswith("Opened https://")
-        )
+        compact = not (
+            error or task.chat or task.awaiting_reply or task.settings.guide
+        ) and acknowledgement(message)
         self.bar.say(message, error, "" if error else took, compact=compact)
         self.refresh()
         if task.spoken and not self.stream:
@@ -1950,9 +1950,12 @@ class Controller(QObject):
             ):
                 self.approve()
             return
+        addressed = command is not None or self.awake or self.follow_until
         if (
-            command in STOP_WORDS or ((self.awake or self.follow_until) and text in STOP_WORDS)
-        ) and (final or self.task):
+            addressed
+            and (command or text).casefold().rstrip(".!?") in STOP_WORDS
+            and (final or self.task)
+        ):
             self.stop()
             return
         if self.pending and self.pending.kind != "input":

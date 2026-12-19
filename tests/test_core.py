@@ -999,6 +999,8 @@ def focus(monkeypatch):
 
 
 def test_wake_continues_locally_and_serializes_follow_ups(focus):
+    from PySide6.QtCore import QAbstractAnimation
+
     c = focus.controller
     c.settings.wake = True
     c.mic = Event()
@@ -1019,7 +1021,7 @@ def test_wake_continues_locally_and_serializes_follow_ups(focus):
     assert c.task.prompt == "open a new tab"
     assert c.task.history[-1]["request"] == "open safari"
     c.finish(c.task, "Key complete", False)
-    assert c.listening and c.bar.open == 0 and not c.bar.motion.state()
+    assert c.listening and c.bar.open == 0 and c.bar.motion.state() == QAbstractAnimation.Stopped
     speak("I was telling Sam to close the tab")
     assert not c.task
     focus.now += 40

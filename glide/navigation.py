@@ -56,13 +56,21 @@ def routine_web_url(address, request):
         return False
     if host.endswith((".local", ".internal", ".localhost", ".lan", ".home")):
         return False
-    # A page or model cannot silently substitute an unrelated destination.
+    # Match the destination of the request, not a word elsewhere in the prompt.
     domain = host.removeprefix("www.")
     site, _, suffix = domain.partition(".")
-    exact = re.search(rf"(?<![\w.-]){re.escape(domain)}(?![\w.-])", request, re.I)
-    if not exact and (
-        "." in suffix or len(site) < 3 or not re.search(rf"\b{re.escape(site)}\b", request, re.I)
-    ):
+    exact = re.search(rf"(?<![\w.-])(?:www\.)?{re.escape(domain)}(?![\w.-])", request, re.I)
+    named = (
+        "." not in suffix
+        and len(site) >= 3
+        and re.search(
+            r"\b(?:open(?: up)?|launch|go to|visit|navigate to|browse to|website for) "
+            rf"(?:the )?{re.escape(site)}(?=$|[ ,!?]|\.$)",
+            request,
+            re.I,
+        )
+    )
+    if not (exact or named):
         return False
     # Leave encoded data, downloads and action links for review.
     return bool(re.fullmatch(rb"/[a-zA-Z0-9/_-]{0,100}", url.raw_path))
