@@ -507,6 +507,9 @@ def test_new_tab_search_matches_the_users_own_words():
     title = Action.line("open https://www.google.com/search?q=No+Time+to+Die")
     assert not title.review(navigation="Search for No Time to Die")
     assert title.review(navigation="Do not search for No Time to Die")
+    cats = Action.line("open https://www.google.com/search?q=cats%2C+not+dogs")
+    assert cats.review(navigation="Search for cats, not dogs")
+    assert not cats.review(navigation='Search for "cats, not dogs"')
     request = "Open a new tab and search for blue whales"
     url = "https://www.google.com/search?q=blue+whales"
     assert not Action.line("open " + url).review(navigation=request)

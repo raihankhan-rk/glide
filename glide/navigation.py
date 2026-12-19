@@ -78,8 +78,13 @@ def routine_web_url(address, request):
         match = re.search(rf"(?<!\w){re.escape(terms)}(?!\w)", intent[1], re.I)
         if not match:
             return False
-        # Negation in a quoted title or literal query belongs to the search.
-        outside = request[: intent.start(1) + match.start()] + " " + intent[1][match.end() :]
+        # A quoted title or a leading "No" can be literal. Embedded
+        # exclusions such as "cats, not dogs" need a decision.
+        start, end = intent.start(1) + match.start(), intent.start(1) + match.end()
+        quoted = (request[start - 1 : start], request[end : end + 1]) in {('"', '"'), ("“", "”")}
+        if not quoted and exclusion.search(re.sub(r"^no\s+", "", terms, flags=re.I)):
+            return False
+        outside = request[:start] + " " + request[end:]
         return not exclusion.search(outside)
     if exclusion.search(request):
         return False
