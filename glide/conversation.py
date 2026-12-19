@@ -80,7 +80,8 @@ def acknowledgement(message, request=""):
     receipt = re.fullmatch(
         r"(?:i(?:'ve)? )?(?:opened (?:a new tab (?:and |with ))?"
         r"(?:(?:a search|search results|searched) for |looked up )?|"
-        r"searched for |found search results for |looked up |navigated to )"
+        r"searched for |found search results for |found (?=.+ search results\b)|"
+        r"looked up |navigated to )"
         r"([\w ,'“”\"-]+?)(?: search results| search)?(?: in a new tab)?[.!]?",
         message.strip(),
         re.I,

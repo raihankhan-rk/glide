@@ -1103,6 +1103,7 @@ def test_voice_partial_result_stays_visible(focus):
         "Opened a new tab with blue whales search",
         "Opened search results for blue whales",
         "Found search results for blue whales",
+        "Found blue whales search results in a new tab.",
     ):
         assert acknowledgement(confirmation, "Open a new tab and search for blue whales")
     assert not acknowledgement(
