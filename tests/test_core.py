@@ -100,6 +100,11 @@ def test_streamed_lines_round_trip():
 
 
 def test_only_consequential_clicks_pause():
+    assert not Action.line("click 1 1 Shared with me").review()
+    assert Action.line("click 1 1 Delete shared file").review()
+    assert not Action.line("open https://washingtonpost.com/").review(
+        navigation="Visit washingtonpost.com"
+    )
     for label in ("Design", "Assignments", "Sender", "New tab", "Posture"):
         assert not Action.line(f"click 1 1 {label}").review()
     for label in (

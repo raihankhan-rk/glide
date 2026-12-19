@@ -3,6 +3,7 @@
 from dataclasses import asdict, dataclass
 import re
 import sys
+from urllib.parse import urlsplit
 
 from .navigation import browser_ids, installed_app, routine_web_url, web_url
 
@@ -220,7 +221,7 @@ class Action:
             if target.startswith("https://") and not direct:
                 if not navigation or not routine_web_url(target, navigation):
                     return True
-                path = target.partition("?")[0]
+                path = urlsplit(target).path
                 if RISKY.search(path.replace("_", "-")) or re.search(
                     r"/(?:auth|oauth|login|logout|download|redirect|invite|unsubscribe|join|"
                     r"grant|revoke|redeem|activate|cancel|connect|disconnect|verify)\b",
@@ -233,7 +234,7 @@ class Action:
             # Ignore common incidental matches while preserving compound actions
             # such as Preorder, Republish and Uninstall.
             label = re.sub(
-                r"\b(?:designs?|assignments?|senders?|posture|information|borders?)\b",
+                r"\b(?:designs?|assignments?|senders?|posture|information|borders?|shared)\b",
                 " ",
                 label,
                 flags=re.I,
