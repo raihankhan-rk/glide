@@ -78,14 +78,15 @@ def acknowledgement(message, request=""):
     # Some planners restate the search instead of returning "Done". Collapse
     # only if the entire subject came from the request, preserving new details.
     if request and re.fullmatch(
-        r"(?:i(?:'ve)? )?(?:opened|searched|looked up|navigated to) [\w ,'“”\"-]+[.!]?",
+        r"(?:i(?:'ve)? )?(?:opened|searched|looked up|navigated to|found search results for) "
+        r"[\w ,'“”\"-]+[.!]?",
         message.strip(),
         re.I,
     ):
         words = set(re.findall(r"\w+", message.casefold()))
         vocabulary = set(re.findall(r"\w+", request.casefold()))
         vocabulary.update(
-            "i ve a an the new tab with and in for to on opened search results searched looked up navigated".split()
+            "i ve a an the new tab with and in for to on opened search results found searched looked up navigated".split()
         )
         if words <= vocabulary:
             return True
