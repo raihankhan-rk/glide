@@ -1951,11 +1951,11 @@ class Controller(QObject):
                 self.approve()
             return
         addressed = command is not None or self.awake or self.follow_until
-        if (
-            addressed
-            and (command or text).casefold().rstrip(".!?") in STOP_WORDS
-            and (final or self.task)
-        ):
+        words = (command or text).casefold().rstrip(".!?")
+        # A short stop after Milo can clip at the speech boundary. Only accept
+        # the fragment at the end of an addressed utterance, never mid-word.
+        clipped_stop = final and (command is not None or self.awake) and words in ("st", "sto")
+        if addressed and (words in STOP_WORDS or clipped_stop) and (final or self.task):
             self.stop()
             return
         if self.pending and self.pending.kind != "input":
@@ -1979,6 +1979,13 @@ class Controller(QObject):
                 self.go_live(command)
                 return
         if not final:
+            return
+        if (
+            self.follow_until
+            and words in ("yeah", "uh", "um")
+            and not self.pending
+            and not (self.session and self.session[-1].awaiting_reply)
+        ):
             return
         if command == "":
             self.show_voice()

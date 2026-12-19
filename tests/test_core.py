@@ -802,7 +802,10 @@ def test_mic_comparison_bypasses_streaming_stop_and_wake_overrides():
     stream = decoder.final.create_stream.return_value
     samples = np.zeros(16000, np.float32)
     assert decoder.resolve("stop", samples) == "stop"
+    assert decoder.resolve("hey milo stop", samples) == "hey milo stop"
     decoder.final.create_stream.assert_not_called()
+    stream.result.text = "Stop."
+    assert decoder.resolve("milo st", samples) == "milo stop"
 
     decoder.turn = voice.TestTurn(Mock())
     stream.result.text = "Stop by the store."
@@ -810,7 +813,7 @@ def test_mic_comparison_bypasses_streaming_stop_and_wake_overrides():
     assert decoder.resolve("hey glide stop", samples) == "Stop by the store."
     stream.result.text = ""
     assert decoder.resolve("cancel", samples) == ""
-    assert decoder.final.decode_stream.call_count == 3
+    assert decoder.final.decode_stream.call_count == 4
 
 
 def test_mic_comparison_uses_one_clip_and_ignores_stale_results(monkeypatch, tmp_path):
@@ -1091,7 +1094,22 @@ def test_voice_partial_result_stays_visible(focus):
     assert c.bar.motion.endValue() == 1 and c.bar.text.text() == message
 
 
-def test_voice_review_blocks_chatter_and_clears_queued_requests(focus):
+def test_voice_stop_at_a_speech_boundary(focus):
+    c = focus.controller
+    c.mic = Event()
+    c.settings.wake = True
+    c.speech(c.mic, c.voice_turn, "hey milo open safari", True)
+    c.finish(c.task, "Open complete", False)
+    c.speech(c.mic, c.voice_turn, "milo yeah", True)
+    assert not c.task
+    c.speech(c.mic, c.voice_turn, "milo st", False)
+    assert c.listening
+    c.speech(c.mic, c.voice_turn, "milo st", True)
+    assert not c.listening and not c.task
+
+
+def test_voice_review_blocks_chatter_and_clears_queued_requests(focus, monkeypatch):
+    monkeypatch.setattr(desktop, "front_window", lambda _: 42)
     c = focus.controller
     c.mic = Event()
     c.settings.wake = True
