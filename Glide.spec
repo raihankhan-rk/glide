@@ -40,7 +40,7 @@ if mac:
             "LSMinimumSystemVersion": "14.0",
             "NSMicrophoneUsageDescription": "Glide listens for voice requests on this Mac. Gemini Live sends audio to Google when enabled and in use.",
             "NSHighResolutionCapable": True,
-            "CFBundleShortVersionString": "0.7.0",
-            "CFBundleVersion": "3",
+            "CFBundleShortVersionString": "0.8.0",
+            "CFBundleVersion": "4",
         },
     )
