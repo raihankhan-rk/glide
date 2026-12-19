@@ -1074,6 +1074,14 @@ def test_wake_continues_locally_and_serializes_follow_ups(focus):
     assert not c.listening and not c.task
 
 
+def test_voice_partial_result_stays_visible(focus):
+    c = focus.controller
+    c.start("Continue the form", spoken=True)
+    message = "Clicked Continue but the form did not submit"
+    c.finish(c.task, message, False)
+    assert c.bar.motion.endValue() == 1 and c.bar.text.text() == message
+
+
 def test_voice_review_blocks_chatter_and_clears_queued_requests(focus):
     c = focus.controller
     c.mic = Event()

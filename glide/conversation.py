@@ -79,8 +79,8 @@ def acknowledgement(message):
         re.fullmatch(
             r"(?:(?:action|task|open|key|scroll|type|click|double click|right click|move|drag) "
             r"(?:completed?|achieved)|done|all set|(?:a )?new tab (?:is )?(?:open|opened)|"
-            r"(?:i(?:'ve)? )?(?:opened|clicked|scrolled|switched|pressed|selected|typed|"
-            r"navigated|focused|closed|zoomed) (?!.*\. )[^!?\n]{1,110})[.!]?",
+            r"(?:i(?:'ve)? )?(?:opened (?:https://\S+(?: in [\w -]+)?|(?:a )?new tab|[\w.-]+)|"
+            r"clicked [\w-]+|scrolled (?:up|down)|zoomed (?:in|out)))[.!]?",
             message.strip(),
             re.I,
         )
