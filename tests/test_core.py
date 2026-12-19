@@ -469,6 +469,9 @@ def test_routine_navigation_needs_a_matching_request(monkeypatch):
     assert not action.review(navigation=request)
     assert action.review("all", navigation=request)
     assert action.review()
+    assert action.review(navigation="Open a new tab, but do not go to figma.com")
+    assert action.review(navigation="Open dribbble.com and compare it with figma.com")
+    assert not action.review(navigation="Open a new tab and visit figma.com")
     for url in (
         "http://figma.com",
         "https://other.com",

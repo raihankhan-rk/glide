@@ -48,6 +48,12 @@ def web_url(text):
 
 def routine_web_url(address, request):
     """Recognize ordinary HTTPS pages for a user-requested navigation."""
+    if re.search(
+        r"\b(?:not|no|never|avoid|except|excluding|exclude|instead|rather|without|skip|don['’]?t|shouldn['’]?t)\b",
+        request,
+        re.I,
+    ):
+        return False
     url = httpx.URL(address)
     host = url.raw_host.decode("ascii").rstrip(".")
     if url.scheme != "https" or url.port or url.fragment:
@@ -73,19 +79,19 @@ def routine_web_url(address, request):
             intent and terms and re.search(rf"(?<!\w){re.escape(terms)}(?!\w)", intent[1], re.I)
         )
     site, _, suffix = domain.partition(".")
-    exact = re.search(rf"(?<![\w.-])(?:www\.)?{re.escape(domain)}(?![\w.-])", request, re.I)
-    named = (
+    destination = rf"(?:https://)?(?:www\.)?{re.escape(domain)}(?=$|[ ,!?/#]|\.$)"
+    if (
         "." not in suffix
         and len(site) >= 3
         and site not in {"new", "another", "tab", "site", "website", "browser", "the"}
-        and re.search(
-            r"\b(?:open(?: up)?|launch|go to|visit|navigate to|browse to|website for) "
-            rf"(?:the )?{re.escape(site)}(?=$|[ ,!?]|\.$)",
-            request,
-            re.I,
-        )
-    )
-    if not (exact or named):
+    ):
+        destination += rf"|{re.escape(site)}(?=$|[ ,!?]|\.$)"
+    if not re.search(
+        r"\b(?:open(?: up)?|launch|go to|visit|navigate to|browse to|website for) "
+        rf"(?:the )?(?:{destination})",
+        request,
+        re.I,
+    ):
         return False
     # Leave encoded data, downloads and action links for review.
     return bool(re.fullmatch(rb"/[a-zA-Z0-9/_-]{0,100}", url.raw_path))
