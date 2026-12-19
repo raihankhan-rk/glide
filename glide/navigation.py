@@ -50,7 +50,7 @@ def routine_web_url(address, request):
     """Recognize ordinary HTTPS pages for a user-requested navigation."""
     url = httpx.URL(address)
     host = url.raw_host.decode("ascii").rstrip(".")
-    if url.scheme != "https" or url.port or url.query or url.fragment:
+    if url.scheme != "https" or url.port or url.fragment:
         return False
     if not re.fullmatch(r"(?:[a-z0-9-]+\.)+[a-z]{2,}", host) or "xn--" in host:
         return False
@@ -58,11 +58,26 @@ def routine_web_url(address, request):
         return False
     # Match the destination of the request, not a word elsewhere in the prompt.
     domain = host.removeprefix("www.")
+    if url.query:
+        # A model may launch a search using the user's own words. Never silently
+        # append other parameters or include terms read from the current page.
+        path = url.raw_path.partition(b"?")[0]
+        search = (
+            domain in {"google.com", "bing.com", "search.brave.com"} and path == b"/search"
+        ) or (domain == "duckduckgo.com" and path == b"/")
+        if not search or not re.fullmatch(rb"q=[^&;]+", url.query):
+            return False
+        intent = re.search(r"\b(?:search(?: for)?|look up|google|find)\s+(.+)", request, re.I)
+        terms = url.params["q"].strip()
+        return bool(
+            intent and terms and re.search(rf"(?<!\w){re.escape(terms)}(?!\w)", intent[1], re.I)
+        )
     site, _, suffix = domain.partition(".")
     exact = re.search(rf"(?<![\w.-])(?:www\.)?{re.escape(domain)}(?![\w.-])", request, re.I)
     named = (
         "." not in suffix
         and len(site) >= 3
+        and site not in {"new", "another", "tab", "site", "website", "browser", "the"}
         and re.search(
             r"\b(?:open(?: up)?|launch|go to|visit|navigate to|browse to|website for) "
             rf"(?:the )?{re.escape(site)}(?=$|[ ,!?]|\.$)",

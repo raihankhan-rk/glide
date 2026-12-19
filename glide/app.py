@@ -1990,7 +1990,7 @@ class Controller(QObject):
         if command is not None:
             text = command
         elif not self.awake:
-            # Side conversations never reach the provider or interrupt an active task.
+            # Check for a command locally before dispatching unaddressed speech.
             if (
                 self.on_call
                 or self.pending

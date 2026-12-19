@@ -566,7 +566,9 @@ class Run:
             self.check()
             return "Walkthrough finished" if self.settings.guide else "Echo finished"
         if not self.job and re.search(
-            r"\b(?:open|launch|go to|visit|navigate to|new tab|browse to)\b", prompt, re.I
+            r"\b(?:open|launch|go to|visit|navigate to|new tab|browse to|search|look up|google)\b",
+            prompt,
+            re.I,
         ):
             self.navigation = prompt
         show_and_open = SHOW_AND_OPEN.fullmatch(prompt.strip())

@@ -478,6 +478,21 @@ def test_routine_navigation_needs_a_matching_request(monkeypatch):
     task.execute(request)
     assert ran == [Action("key", "cmd+t"), action] and "approve" not in notices
     assert reflex("Now could you open a new tab for me?") == Action("key", PRIMARY + "+t")
+    assert reflex("Open another tab") == Action("key", PRIMARY + "+t")
+
+
+def test_new_tab_search_matches_the_users_own_words():
+    request = "Open a new tab and search for blue whales"
+    url = "https://www.google.com/search?q=blue+whales"
+    assert not Action.line("open " + url).review(navigation=request)
+    assert Action.line("open " + url).review("all", navigation=request)
+    for other in (
+        url + "&extra=abc",
+        url + "&q=other",
+        url + "+123",
+        url.replace("google", "other"),
+    ):
+        assert Action.line("open " + other).review(navigation=request)
 
 
 def test_named_website_opens_a_matching_homepage_without_using_the_focused_page(monkeypatch):

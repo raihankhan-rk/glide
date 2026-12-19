@@ -38,8 +38,9 @@ example dot org in Safari.” Glide opens the address directly without a model c
 Omit the browser to use your default. macOS supplies the registered browsers.
 Common sites have local shortcuts. For other sites, try “Open the Notion website”
 or “Open Figma in Dia.” With **Risky steps**, Milo opens a matching HTTPS homepage
-without a prompt. An unfamiliar destination, an action link or a URL with parameters
-suggested by the model can still require review. **Every step** asks about routine
+without a prompt. A search on Google, Bing, Brave or DuckDuckGo can use terms from
+your request directly. An unfamiliar destination, an action link or extra URL
+parameters suggested by the model can still require review. **Every step** asks about routine
 model actions too.
 Keep the domain handy if the name is ambiguous.
 

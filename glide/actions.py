@@ -220,10 +220,11 @@ class Action:
             if target.startswith("https://") and not direct:
                 if not navigation or not routine_web_url(target, navigation):
                     return True
-                if RISKY.search(target.replace("_", "-")) or re.search(
+                path = target.partition("?")[0]
+                if RISKY.search(path.replace("_", "-")) or re.search(
                     r"/(?:auth|oauth|login|logout|download|redirect|invite|unsubscribe|join|"
                     r"grant|revoke|redeem|activate|cancel|connect|disconnect|verify)\b",
-                    target,
+                    path,
                     re.I,
                 ):
                     return True
@@ -556,7 +557,7 @@ def reflex(prompt: str, *, spoken=False) -> Action | None:
     cmd = raw.lower().rstrip(".!")
     if re.fullmatch(
         r"(?:(?:and|then|now)[, ]+)*(?:(?:can|could|would|will) you )?(?:please )?"
-        r"(?:(?:open(?: up)?|make|create) )?(?:a |another )?new tab(?: for me)?(?: please)?[.!?]*",
+        r"(?:(?:open(?: up)?|make|create) )?(?:(?:a )?new|another(?: new)?) tab(?: for me)?(?: please)?[.!?]*",
         raw,
         re.I,
     ):
