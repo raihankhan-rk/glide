@@ -75,13 +75,30 @@ QUESTION = re.compile(
 
 def acknowledgement(message, request=""):
     """Keep simple action receipts available in the pill without opening a window."""
+    # "Found duplicate search results" may be the answer. Only collapse a
+    # "Found" reply when it repeats a query explicitly requested in a new tab.
+    found = re.fullmatch(
+        r"(?:i(?:'ve)? )?found (?:search results for (.+?)|(.+?) search results)"
+        r"(?: in a new tab)?[.!]?",
+        message.strip(),
+        re.I,
+    )
+    if found:
+        query = found[1] or found[2]
+        return bool(
+            re.search(
+                rf"\b(?:new|another) tab (?:and |to )?(?:search for|look up|find|google) "
+                rf"{re.escape(query)}[.!?]*$",
+                request.strip(),
+                re.I,
+            )
+        )
     # A planner may repeat the query. Match its subject as one phrase so an
     # answer assembled from the same words still gets shown.
     receipt = re.fullmatch(
         r"(?:i(?:'ve)? )?(?:opened (?:a new tab (?:and |with ))?"
         r"(?:(?:a search|search results|searched) for |looked up )?|"
-        r"searched for |found search results for |found (?=.+ search results\b)|"
-        r"looked up |navigated to )"
+        r"searched for |looked up |navigated to )"
         r"([\w ,'“”\"-]+?)(?: search results| search)?(?: in a new tab)?[.!]?",
         message.strip(),
         re.I,

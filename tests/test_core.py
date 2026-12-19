@@ -1107,6 +1107,9 @@ def test_voice_partial_result_stays_visible(focus):
     ):
         assert acknowledgement(confirmation, "Open a new tab and search for blue whales")
     assert not acknowledgement(
+        "Found duplicate search results", "Check the page for duplicate search results"
+    )
+    assert not acknowledgement(
         "Looked up the weather in Pune and it is sunny",
         "Look up the weather in Pune and tell me if it is sunny",
     )
