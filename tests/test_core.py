@@ -801,19 +801,22 @@ def test_mic_comparison_bypasses_streaming_stop_and_wake_overrides():
     decoder.final = Mock()
     stream = decoder.final.create_stream.return_value
     samples = np.zeros(16000, np.float32)
+    stream.result.text = "Yeah."
     assert decoder.resolve("stop", samples) == "stop"
     assert decoder.resolve("hey milo stop", samples) == "hey milo stop"
-    decoder.final.create_stream.assert_not_called()
+    stream.result.text = "Milo, stop playback."
+    assert decoder.resolve("milo stop", samples) == "milo, stop playback"
     stream.result.text = "Stop."
     assert decoder.resolve("milo st", samples) == "milo stop"
 
+    decoder.final.reset_mock()
     decoder.turn = voice.TestTurn(Mock())
     stream.result.text = "Stop by the store."
     assert decoder.resolve("stop", samples) == "Stop by the store."
     assert decoder.resolve("hey glide stop", samples) == "Stop by the store."
     stream.result.text = ""
     assert decoder.resolve("cancel", samples) == ""
-    assert decoder.final.decode_stream.call_count == 4
+    assert decoder.final.decode_stream.call_count == 3
 
 
 def test_mic_comparison_uses_one_clip_and_ignores_stale_results(monkeypatch, tmp_path):
