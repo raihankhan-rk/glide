@@ -88,10 +88,11 @@ def acknowledgement(message, request=""):
         query = (found[1] or found[2]).strip(" '\"“”‘’")
         search = rf"""(?:search(?: for)?|look up|find|google) ["'“‘]?{re.escape(query)}["'”’]?"""
         return bool(
-            re.search(
-                rf"\b(?:{TAB_TARGET}[, ]+(?:and |then |to )?{search}|{search} in {TAB_TARGET})"
+            re.fullmatch(
+                rf"(?:(?:(?:open(?: up)?|make|create) )?{TAB_TARGET}[, ]+"
+                rf"(?:and then |and |then |to )?{search}|{search} in {TAB_TARGET})"
                 r"(?: please)?[.!?]*$",
-                request.strip(),
+                POLITE.sub("", request.strip()),
                 re.I,
             )
         )

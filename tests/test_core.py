@@ -1113,6 +1113,7 @@ def test_voice_partial_result_stays_visible(focus):
         "Search for blue whales in a new tab",
         'Open a new tab and search for "blue whales"',
         "Look up “blue whales” in another tab",
+        "Could you please open a new tab and search for blue whales?",
     ):
         assert acknowledgement("Found search results for blue whales", request)
     assert not acknowledgement(
@@ -1120,7 +1121,13 @@ def test_voice_partial_result_stays_visible(focus):
         "Look up the weather in Pune and tell me if it is sunny",
     )
     c = focus.controller
+    conditional = "Check this page and only if empty open a new tab and search for blue whales"
+    assert not acknowledgement("Found search results for blue whales", conditional)
+    c.start(conditional, spoken=True)
+    c.finish(c.task, "Found search results for blue whales", False)
+    assert c.bar.motion.endValue() == 1
     c.start("Open a new tab and search for blue whales", spoken=True)
+    c.task.count = 1
     c.finish(c.task, "Opened a new tab and searched for blue whales.", False)
     assert c.bar.open == 0 and not c.bar.bubble.isVisible()
     c.start("Open a new tab and look up the weather in Pune", spoken=True)

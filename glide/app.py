@@ -799,7 +799,7 @@ class Controller(QObject):
             took += f"   ·   {task.count} action{'s' if task.count > 1 else ''}"
         compact = not (
             error or task.chat or task.awaiting_reply or task.settings.guide
-        ) and acknowledgement(message, task.prompt)
+        ) and acknowledgement(message, task.prompt if task.count else "")
         self.bar.say(message, error, "" if error else took, compact=compact)
         self.refresh()
         if task.spoken and not self.stream:
