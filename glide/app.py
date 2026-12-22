@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import desktop, health, providers, voice
+from . import desktop, health, providers, updates, voice
 from .actions import POINTER, Problem, launch_command
 from .art import (
     CURSOR_COLORS,
@@ -192,12 +192,17 @@ class Controller(QObject):
         self.focus_timer = QTimer(self, interval=500)
         self.focus_timer.timeout.connect(self.track)
         self.focus_timer.start()
+        self.updater = None if served else updates.start(self)
         self.tray = None
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = QSystemTrayIcon(QIcon(brand(64)))
             menu = QMenu()
             menu.addAction("Open Glide", self.summon)
             menu.addAction("Glide Home…", self.preferences)
+            if self.updater:
+                check = menu.addAction("Check for Updates…")
+                check.triggered.connect(lambda: self.updater.check())
+                menu.aboutToShow.connect(lambda: check.setEnabled(updates.idle(self)))
             menu.addSeparator()
             menu.addAction("Quit Glide", self.quit)
             self.tray.setContextMenu(menu)
@@ -284,6 +289,8 @@ class Controller(QObject):
             self.present_bar()
 
     def track(self):
+        if self.updater:
+            self.updater.resumeIfIdle()
         front = desktop.foreground()
         self.check_review_window()
         if not self.paused and not self.task and not self.bar.open and not self.overlay.isVisible():
