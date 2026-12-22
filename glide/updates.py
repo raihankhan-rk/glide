@@ -9,7 +9,7 @@ def idle(controller):
     return not (
         controller.task
         or controller.pending
-        or controller.stream
+        or controller.bar.edit.text().strip()
         or controller.listening
         or controller.on_call
         or (controller.call and controller.call.live())

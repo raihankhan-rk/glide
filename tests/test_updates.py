@@ -52,7 +52,6 @@ def test_relaunch_waits_for_work_and_newly_connected_phones():
     controller = SimpleNamespace(
         task=None,
         pending=None,
-        stream=None,
         listening=False,
         on_call=False,
         call=None,
@@ -60,8 +59,12 @@ def test_relaunch_waits_for_work_and_newly_connected_phones():
         installing=None,
         mic_test=None,
     )
+    fields = tuple(vars(controller))
+    controller.bar = SimpleNamespace(edit=SimpleNamespace(text=lambda: "Open my"))
+    assert not updates.idle(controller)
+    controller.bar.edit.text = lambda: ""
     assert updates.idle(controller)
-    for field in vars(controller):
+    for field in fields:
         before = getattr(controller, field)
         value = object()
         if field == "recording":
