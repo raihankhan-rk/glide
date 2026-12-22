@@ -5,18 +5,26 @@ from pathlib import Path
 import sys
 
 
+def wait_reason(controller):
+    if controller.bar.edit.text().strip():
+        return "Send or clear your draft in the Glide bar to continue."
+    if controller.task or controller.pending:
+        return "Waiting for your current task to finish."
+    if controller.on_call or (controller.call and controller.call.live()):
+        return "Waiting for your call to end."
+    if controller.recording is not None:
+        return "Finish recording your Echo to continue."
+    if controller.installing:
+        return "Waiting for your download to finish."
+    if controller.mic_test:
+        return "Finish your microphone test to continue."
+    if controller.listening:
+        return "Waiting for Milo to stop listening."
+    return None
+
+
 def idle(controller):
-    return not (
-        controller.task
-        or controller.pending
-        or controller.bar.edit.text().strip()
-        or controller.listening
-        or controller.on_call
-        or (controller.call and controller.call.live())
-        or controller.recording is not None
-        or controller.installing
-        or controller.mic_test
-    )
+    return wait_reason(controller) is None
 
 
 def start(controller):
@@ -27,9 +35,8 @@ def start(controller):
     from Foundation import NSObject
 
     class GlideActivityMonitor(NSObject):
-        @objc.typedSelector(b"Z@:")
-        def glideIsIdle(self):
-            return idle(controller)
+        def glideWaitReason(self):
+            return wait_reason(controller)
 
     library = Path(sys.executable).parents[1] / "Frameworks/GlideUpdates.dylib"
     try:

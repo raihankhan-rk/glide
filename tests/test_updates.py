@@ -62,6 +62,7 @@ def test_relaunch_waits_for_work_and_newly_connected_phones():
     fields = tuple(vars(controller))
     controller.bar = SimpleNamespace(edit=SimpleNamespace(text=lambda: "Open my"))
     assert not updates.idle(controller)
+    assert "draft" in updates.wait_reason(controller)
     controller.bar.edit.text = lambda: ""
     assert updates.idle(controller)
     for field in fields:
