@@ -2,16 +2,87 @@
 
 import argparse
 import hashlib
+import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import urllib.request
 
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtCore import QRect, Qt
 from glide.art import brand
+
+SPARKLE_VERSION = "2.11.0"
+SPARKLE_SHA256 = "34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e"
+
+
+def embed_updater():
+    """Preserve Sparkle's nested helper bundles by copying after PyInstaller collects."""
+    archive = Path(f"build/Sparkle-{SPARKLE_VERSION}.tar.xz")
+    if not archive.exists():
+        url = f"https://github.com/sparkle-project/Sparkle/releases/download/{SPARKLE_VERSION}/{archive.name}"
+        with urllib.request.urlopen(url, timeout=60) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != SPARKLE_SHA256:
+            raise RuntimeError("Sparkle download failed verification")
+        archive.write_bytes(data)
+    bundle = Path("dist/Glide.app")
+    frameworks = bundle / "Contents/Frameworks"
+    driver = frameworks / "GlideUpdates.dylib"
+    framework = frameworks / "Sparkle.framework"
+    with TemporaryDirectory() as temp:
+        with archive.open("rb") as source:
+            if hashlib.file_digest(source, "sha256").hexdigest() != SPARKLE_SHA256:
+                raise RuntimeError(f"Invalid Sparkle archive. Remove {archive} and rebuild.")
+        subprocess.run(
+            ["tar", "-xf", archive, "-C", temp, "./Sparkle.framework", "./LICENSE"], check=True
+        )
+        shutil.copytree(Path(temp) / "Sparkle.framework", framework, symlinks=True)
+        shutil.copyfile(Path(temp) / "LICENSE", bundle / "Contents/Resources/Sparkle-LICENSE.txt")
+    subprocess.run(
+        [
+            "xcrun",
+            "clang",
+            "-dynamiclib",
+            "-fobjc-arc",
+            "-mmacosx-version-min=14.0",
+            "-F",
+            frameworks,
+            "-framework",
+            "Sparkle",
+            "-framework",
+            "Cocoa",
+            "-Wl,-rpath,@loader_path",
+            "-install_name",
+            "@rpath/GlideUpdates.dylib",
+            "native/Updates.m",
+            "-o",
+            driver,
+        ],
+        check=True,
+    )
+    identity = os.environ.get("GLIDE_SIGNING_IDENTITY")
+    sign = ["codesign", "--force", "--sign", identity or "-"]
+    if identity:
+        sign.extend(["--options", "runtime"])
+        # Hardened runtime requires the embedded code to share our Team ID.
+        for component in (
+            "Autoupdate",
+            "Updater.app",
+            "XPCServices/Installer.xpc",
+            "XPCServices/Downloader.xpc",
+        ):
+            subprocess.run([*sign, framework / "Versions/B" / component], check=True)
+        subprocess.run([*sign, framework], check=True)
+    subprocess.run([*sign, driver], check=True)
+    if identity:
+        sign.extend(["--entitlements", "native/Glide.entitlements"])
+    subprocess.run([*sign, bundle], check=True)
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", bundle], check=True)
 
 
 def app_icon(size):
@@ -86,6 +157,8 @@ def build():
         if not app_icon(256).save("build/Glide.ico"):
             raise RuntimeError("Unable to write app icon")
     subprocess.run([sys.executable, "-m", "PyInstaller", "--noconfirm", "Glide.spec"], check=True)
+    if sys.platform == "darwin":
+        embed_updater()
 
 
 DMG_SIZE = (600, 340)

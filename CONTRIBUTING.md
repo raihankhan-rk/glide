@@ -98,6 +98,15 @@ and launch the copy. Check Home, shortcuts and a local guide mark. Default build
 See [Mac signing](docs/guide.md#keep-mac-permissions-across-updates) for local development.
 Publish installers and matching checksums as release assets. Keep generated builds out of Git.
 
+### Publish a Mac update
+
+The Mac build downloads a pinned Sparkle framework, verifies its SHA-256 digest and bundles its license. The desktop app reads `appcast.xml` from the latest GitHub release. Forks distributing their own builds should change the release URL, bundle ID and public key under `[tool.glide.mac]` before building.
+
+1. Bump the project and MCP versions, increment `tool.glide.mac.build` for each release and run `uv lock`. Sparkle uses the build number to decide which release is newer.
+2. Build and test the final DMG as above. On a trusted signing host at the same revision, provide `GLIDE_UPDATE_SIGNING_KEY` through the secret store for the signing command only. It holds the base64-encoded 32-byte Ed25519 seed matching the public key already in installed copies. Keep it out of Git, logs and build artifacts.
+3. Run `uv run --locked python sign_update.py --notes "Short description of the changes"` with the final DMG in `dist/`. The command signs both the exact DMG bytes and the feed. Leave both files untouched after signing.
+4. Publish `Glide-macOS-arm64.dmg`, `Glide-macOS-arm64.dmg.sha256` and `appcast.xml` together in the latest GitHub release tagged `v<version>`. Verify the published download and use **Check for Updates…** on a Mac. Sparkle signatures are separate from Apple Developer ID signing and notarization.
+
 ## Send a pull request
 
 Push your branch and open a pull request against `main`. Explain the problem, the behavior

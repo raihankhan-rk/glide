@@ -1,6 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 import os
 import sys
+import tomllib
 from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
 
 mac = sys.platform == "darwin"
@@ -33,14 +34,27 @@ exe = EXE(
 )
 dist = COLLECT(exe, a.binaries, a.datas, name="Glide", upx=False)
 if mac:
+    with open("pyproject.toml", "rb") as source:
+        project = tomllib.load(source)
+    release = project["tool"]["glide"]["mac"]
     app = BUNDLE(
-        dist, name="Glide.app", bundle_identifier="app.glide.desktop",
+        dist, name="Glide.app", bundle_identifier=release["bundle-id"],
         icon="build/Glide.icns",
         info_plist={
-            "LSMinimumSystemVersion": "14.0",
+            "LSMinimumSystemVersion": release["minimum-system"],
             "NSMicrophoneUsageDescription": "Glide listens for voice requests on this Mac. Gemini Live sends audio to Google when enabled and in use.",
             "NSHighResolutionCapable": True,
-            "CFBundleShortVersionString": "0.8.0",
-            "CFBundleVersion": "4",
+            "CFBundleShortVersionString": project["project"]["version"],
+            "CFBundleVersion": str(release["build"]),
+            "SUFeedURL": release["releases"] + "/latest/download/appcast.xml",
+            "SUPublicEDKey": release["update-public-key"],
+            "SUEnableAutomaticChecks": True,
+            "SUAllowsAutomaticUpdates": False,
+            "SUEnableSystemProfiling": False,
+            "SURequireSignedFeed": True,
+            "SURequireFeedBundleIdentifier": True,
+            "SUVerifyUpdateBeforeExtraction": True,
+            "SUAllowsKeyRotationBeforeExtraction": False,
+            "SUAllowsPackageUpdates": False,
         },
     )
