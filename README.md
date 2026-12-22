@@ -40,6 +40,10 @@ Ask **“Where’s the Archive button?”** and Glide marks it on your screen. A
 
 4. Choose **Quit Glide** from the menu bar, reopen Glide from **Applications** and click **Check again** in Home. Closing the Home window leaves Glide running.
 
+**Updating from 0.8.0 or earlier?** Quit Glide, drag the new copy to **Applications** and choose **Replace**. Open the new copy. Your settings, voice packs and Echo routines stay in place. macOS may ask you to grant permissions again.
+
+**From 0.9.0 onward**, the Mac app checks GitHub Releases in the background. To check now, click Glide in the menu bar and choose **Check for Updates…** while idle. Click **Install Update** to download, verify and relaunch. Glide waits for an active task or call to finish. You can also choose **Remind Me Later**.
+
 <details>
 <summary>Verify the download, update or uninstall</summary>
 
@@ -50,7 +54,7 @@ cd ~/Downloads
 shasum -a 256 -c Glide-macOS-arm64.dmg.sha256
 ```
 
-Look for `Glide-macOS-arm64.dmg: OK`. To update, quit Glide and replace the app in Applications. macOS may ask you to grant permissions again after an update.
+Look for `Glide-macOS-arm64.dmg: OK`. If an in-app update fails, you can always quit Glide and replace the app in Applications using a verified download.
 
 To uninstall, remove any saved provider keys in **Model**, forget paired phones in **Call**, quit Glide and move the app to Trash. Preferences, downloaded models and Echo routines stay in `~/Library/Application Support/Glide` until you remove that folder.
 
@@ -115,6 +119,7 @@ Select **Model → Ollama**, choose the downloaded model and click **Test speed*
 
 ## Privacy and control
 
+- **Mac updates** use [Sparkle](https://sparkle-project.org/) to fetch a signed update feed from GitHub over HTTPS. GitHub receives your IP address and the app and updater versions. Glide verifies the update signature before unpacking it. Source runs and MCP server sessions skip these checks.
 - **Guide me** prevents clicking and typing. **Risky steps** is the default approval setting for actions Glide recognizes, including Send and Delete. Choose **Every step** to review routine model clicks and typing too. Labels can be wrong. Watch the target before approving and handle sign-in and payment details yourself. For local voice tasks, you can say the approval phrase and digits shown for that step. Anyone near the microphone can say the phrase.
 - **Screen requests** send screenshots, your request and recent conversation with that provider to the selected vision model. Offline speech recognition keeps audio local, but a hosted model still receives the transcript. **Gemini Live** streams microphone audio and screenshots to Google while connected.
 - **History** keeps up to 30 turns in memory until you clear it or quit. Typed and regular voice requests share context for the same provider and custom endpoint. Long replies and older turns may be shortened or omitted. Gemini Live has its own conversation. **Echo** stores small images of visual targets locally and replaces typed values with prompts. Those images may include nearby text.
