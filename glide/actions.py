@@ -211,7 +211,8 @@ class Action:
     def review(self, confirm="risky", direct=False, *, navigation=""):
         """Keep send shortcuts and named risky targets behind review even for direct input."""
         if self.kind == "key" and (
-            self.text in ("cmd+enter", "ctrl+enter") or self.text not in KEYS
+            self.text in ("cmd+enter", "ctrl+enter")
+            or (self.text not in KEYS and not selection_key(self.text))
         ):
             return True
         if self.kind == "open":
@@ -564,6 +565,17 @@ def inbox_launch(prompt, *, spoken=False):
                     browser = browsers.pop()
                 return Action("open", "linkedin messaging" + (f" in {browser}" if browser else ""))
     return None
+
+
+def selection_key(text):
+    """Shift or Option with a navigation key or letter moves or selects; it never submits."""
+    *mods, key = text.split("+")
+    return (
+        bool(mods)
+        and set(mods) <= {"shift", "alt"}
+        and key not in ("enter", "return", "delete", "backspace")
+        and (key in KEYS or len(key) == 1)
+    )
 
 
 def consequence(action):
