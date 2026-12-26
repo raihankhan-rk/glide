@@ -937,9 +937,9 @@ class Run:
                         )
                     if invalid:
                         if self.count:
-                            raise Problem(
-                                f"I completed {self.count} actions but couldn’t plan the next one. "
-                                "Tell me what to do from this screen."
+                            self.awaiting_reply = True
+                            return stalled_reply(
+                                self.count, done, "I couldn't plan the next step from this screen"
                             )
                         raise Problem(f"The model sent an invalid command. {invalid}")
                     raise Problem(
