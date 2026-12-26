@@ -1175,7 +1175,7 @@ class Controller(QObject):
                     "primary",
                     0,
                     38,
-                    color="#30212c",
+                    color="#ffffff",
                 ),
                 button(
                     f"Type   {TYPE_KEYS}",
@@ -1184,7 +1184,7 @@ class Controller(QObject):
                     "type",
                     0,
                     38,
-                    color="#30212c",
+                    color="#ffffff",
                 ),
                 None,
                 spacing=10,
@@ -1202,9 +1202,9 @@ class Controller(QObject):
         rows = []
         for check in sorted(checks or (), key=lambda item: item.state != "bad"):
             symbol, color = {
-                "good": ("check", "#95dcbe"),
-                "bad": ("alert", "#ffbd99"),
-                "off": ("minus", "#8994ab"),
+                "good": ("check", "#30d158"),
+                "bad": ("alert", "#ff9f0a"),
+                "off": ("minus", "#8e8e93"),
             }[check.state]
             status = label()
             status.setPixmap(icon(symbol, color).pixmap(18, 18))
@@ -1734,7 +1734,7 @@ class Controller(QObject):
         if not self.session:
             layout.addStretch()
             picture = label()
-            picture.setPixmap(icon("clock", "#897bb3").pixmap(44, 44))
+            picture.setPixmap(icon("clock", "#8e8e93").pixmap(44, 44))
             for item in [
                 picture,
                 label("No requests yet", "title"),

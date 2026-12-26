@@ -36,7 +36,6 @@ from .art import (
     ACCENT,
     INK,
     MUTED,
-    RED,
     CURSOR_COLORS,
     CURSOR_STYLES,
     CURSOR_MOTIONS,
@@ -47,77 +46,78 @@ TALK_KEYS = "⌃ ⌥ Space" if sys.platform == "darwin" else "Ctrl + Alt + Space
 TYPE_KEYS = "⌃ ⌥ ⇧ Space" if sys.platform == "darwin" else "Ctrl + Alt + Shift + Space"
 
 STYLE = """
-QWidget {color:#f9f5f4; font-size:14px;}
-QWidget#window, QWidget#page {background:#18171c;}
-QFrame#rail {background:#201e25;border-right:1px solid #35333d;}
+QWidget {color:#ffffff; font-size:14px;}
+QWidget#window, QWidget#page {background:#000000;}
+QFrame#rail {background:#1c1c1e;border-right:1px solid #2c2c2e;}
 QLabel#brand {font-size:21px;font-weight:700;}
-QLabel#section {font-size:25px;font-weight:700;}
-QLabel#category {font-size:12px;color:#a7a1b2;font-weight:600;padding-left:12px;}
-QLabel#warning {color:#ffbd99;font-weight:600;font-size:13px;}
-QLabel#caption {color:#d4befc;font-weight:600;font-size:13px;}
-QLabel#keycap {border-radius:6px;background:#2f2b37;border:1px solid #35333d;padding:3px 7px;font-size:12px;}
-QMenu {background:#232129;color:#f9f5f4;}
-QMenu::item:selected {background:#463854;}
-QToolTip {color:#f9f5f4;background:#2c2933;padding:6px;border:1px solid #35333d;}
-QLabel#small, QLabel#hint {font-size:12px;color:#bcb6c5;}
+QLabel#section {font-size:28px;font-weight:700;}
+QLabel#category {font-size:12px;color:#8e8e93;font-weight:600;padding-left:12px;}
+QLabel#warning {color:#ff9f0a;font-weight:600;font-size:13px;}
+QLabel#caption {color:#8e8e93;font-weight:600;font-size:13px;}
+QLabel#keycap {border-radius:6px;background:#2c2c2e;border:0;padding:3px 7px;font-size:12px;}
+QMenu {background:#1c1c1e;color:#ffffff;}
+QMenu::item:selected {background:#0a84ff;}
+QToolTip {color:#ffffff;background:#2c2c2e;padding:6px;border:0;}
+QLabel#small, QLabel#hint {font-size:12px;color:#98989f;}
 QLabel#hint {font-size:13px;}
-QLabel#heading {font-size:15px;font-weight:600;color:#f7f3fc;}
+QLabel#heading {font-size:15px;font-weight:600;color:#ffffff;}
 QLabel#title {font-size:20px;font-weight:600;}
 QLabel#name {font-weight:600;font-size:13px;}
-QLabel#error {color:#ff989c;}
-QLabel#good {color:#95dcbe;font-size:13px;}
+QLabel#error {color:#ff453a;}
+QLabel#good {color:#30d158;font-size:13px;}
 QLabel#bubble, QLabel#error {background:transparent;}
 QLabel#bubble {font-size:15px;}
-QLabel#meta {font-size:12px;color:#bcb6c5;}
-QPushButton {border:0;background:transparent;padding:0;border-radius:9px;color:#e3dfed;font-weight:500;font-size:13px;}
-QPushButton:hover {background:#35313f;}
-QPushButton:pressed {background:#423a4d;}
-QPushButton:focus {border:1px solid #d4befc;}
-QPushButton:disabled {color:#898491;}
-QPushButton[role="nav"] {text-align:left;padding-left:12px;font-size:14px;color:#c7c1d2;}
-QPushButton[role="nav"]:checked {background:#40364e;color:#f5eaff;font-weight:600;border:1px solid #51455e;}
-QPushButton[role="nav"]:hover:!checked {background:#2a2731;}
-QPushButton[role="primary"], QPushButton[role="round"] {background:#ffbd99;color:#30212c;font-weight:600;border-radius:10px;padding:0 14px;}
-QPushButton[role="primary"]:hover, QPushButton[role="round"]:hover {background:#ffcfb6;}
-QPushButton[role="primary"]:pressed {background:#e5ac91;}
+QLabel#meta {font-size:12px;color:#98989f;}
+QPushButton {border:0;background:transparent;padding:0;border-radius:9px;color:#ffffff;font-weight:500;font-size:13px;}
+QPushButton:hover {background:#2c2c2e;}
+QPushButton:pressed {background:#3a3a3c;}
+QPushButton:focus {border:1px solid #0a84ff;}
+QPushButton:disabled {color:#636366;}
+QPushButton[role="nav"] {text-align:left;padding-left:12px;font-size:14px;color:#ebebf5;}
+QPushButton[role="nav"]:checked {background:#2c2c2e;color:#ffffff;font-weight:600;}
+QPushButton[role="nav"]:hover:!checked {background:#232325;}
+QPushButton[role="primary"], QPushButton[role="round"] {background:#0a84ff;color:#ffffff;font-weight:600;border-radius:12px;padding:0 16px;}
+QPushButton[role="primary"]:hover, QPushButton[role="round"]:hover {background:#409cff;}
+QPushButton[role="primary"]:pressed {background:#0071e3;}
 QPushButton[role="round"] {border-radius:15px;padding:0;}
-QPushButton[role="active"] {background:#453854;border-radius:15px;}
-QPushButton[role="endVoice"] {background:#494452;border-radius:13px;}
-QPushButton[role="endVoice"]:hover {background:#ad434e;}
-QLabel#voiceStatus {color:#ffffff;font-size:13px;font-weight:600;}
-QLabel#recording {background:#85e5b7;border-radius:4px;}
-QLabel#voiceStatus[active="true"] {color:#a3efcc;}
-QLabel#progress {color:#ffbd99;font-size:12px;font-weight:600;}
-QPushButton[role="quick"] {background:#41384c;border-radius:14px;}
-QPushButton[role="quick"]:hover {background:#605174;}
-QPushButton[role="type"] {background:#d4befc;border-radius:12px;color:#30212c;font-weight:600;padding:0 14px;}
-QLabel#transcript {color:#e2d8ff;font-size:13px;}
-QPushButton[role="halt"] {background:#4c282e;border-radius:13px;}
-QPushButton[role="halt"]:hover {background:#67343d;}
-QPushButton[role="soft"] {background:#2c2933;border:1px solid #484450;padding:0 12px;}
-QPushButton[role="soft"]:hover {background:#3b3546;border-color:#8d75ae;}
-QPushButton[role="soft"]:disabled {color:#a6a2b0;background:#29262d;}
-QPushButton[role="soft"]:focus {border-color:#d4befc;}
-QFrame#choices {background:#18171c;border-radius:10px;}
+QPushButton[role="active"] {background:#2c2c2e;border-radius:15px;}
+QPushButton[role="endVoice"] {background:#3a3a3c;border-radius:13px;}
+QPushButton[role="endVoice"]:hover {background:#ff453a;}
+QLabel#voiceStatus {color:#ffffff;font-size:14px;font-weight:600;}
+QLabel#recording {background:#30d158;border-radius:4px;}
+QLabel#voiceStatus[active="true"] {color:#ffffff;}
+QLabel#progress {color:#ffffff;font-size:13px;font-weight:600;}
+QPushButton[role="quick"] {background:#2c2c2e;border-radius:14px;}
+QPushButton[role="quick"]:hover {background:#3a3a3c;}
+QPushButton[role="type"] {background:#3a3a3c;border-radius:12px;color:#ffffff;font-weight:600;padding:0 16px;}
+QPushButton[role="type"]:hover {background:#48484a;}
+QLabel#transcript {color:#ebebf5;font-size:13px;}
+QPushButton[role="halt"] {background:#ebebf5;border-radius:13px;}
+QPushButton[role="halt"]:hover {background:#ffffff;}
+QPushButton[role="soft"] {background:#2c2c2e;border:0;padding:0 14px;border-radius:12px;font-weight:600;}
+QPushButton[role="soft"]:hover {background:#3a3a3c;}
+QPushButton[role="soft"]:disabled {color:#636366;background:#1c1c1e;}
+QPushButton[role="soft"]:focus {border:1px solid #0a84ff;}
+QFrame#choices {background:#1c1c1e;border-radius:10px;}
 QFrame#choices QPushButton {padding:0 11px;border-radius:8px;border:1px solid transparent;}
-QFrame#choices QPushButton:hover {background:#2e2a37;}
-QFrame#choices QPushButton:checked {background:#463854;border-color:#635079;color:#f0e4ff;}
-QFrame#choices QPushButton:focus {border-color:#c9abef;}
-QPushButton[role="danger"] {background:#4c282e;color:#ff989c;padding:0 12px;}
-QPushButton[role="danger"]:hover {background:#67343d;}
-QFrame#line {background:#37353d;}
-QFrame#group {background:#212026;border:1px solid #35333d;border-radius:15px;}
-QLineEdit, QComboBox {placeholder-text-color:#a9a1b7;border:1px solid #43404b;background:#19181e;border-radius:8px;padding:8px 10px;selection-background-color:#504068;selection-color:#f9f5f4;}
-QLineEdit:focus, QComboBox:focus {border-color:#b69bda;background:#201e25;}
+QFrame#choices QPushButton:hover {background:#2c2c2e;}
+QFrame#choices QPushButton:checked {background:#636366;color:#ffffff;}
+QFrame#choices QPushButton:focus {border-color:#0a84ff;}
+QPushButton[role="danger"] {background:#2c2c2e;color:#ff453a;padding:0 12px;}
+QPushButton[role="danger"]:hover {background:#3a3a3c;}
+QFrame#line {background:#38383a;}
+QFrame#group {background:#1c1c1e;border:0;border-radius:12px;}
+QLineEdit, QComboBox {placeholder-text-color:#8e8e93;border:0;background:#2c2c2e;border-radius:10px;padding:8px 10px;selection-background-color:#0a84ff;selection-color:#ffffff;}
+QLineEdit:focus, QComboBox:focus {border:1px solid #0a84ff;padding:7px 9px;}
 QComboBox::drop-down {border:0;width:22px;}
-QComboBox QAbstractItemView {background:#2c2933;border:1px solid #35333d;selection-background-color:#453950;selection-color:#f9f5f4;}
+QComboBox QAbstractItemView {background:#2c2c2e;border:0;selection-background-color:#0a84ff;selection-color:#ffffff;}
 QLineEdit#prompt {background:transparent;border:0;font-size:16px;padding:0;}
 QScrollArea,QScrollArea>QWidget {border:0;background:transparent;}
 QScrollBar:vertical {background:transparent;width:7px;}
-QScrollBar::handle:vertical {background:#544e61;border-radius:3px;min-height:24px;}
+QScrollBar::handle:vertical {background:#48484a;border-radius:3px;min-height:24px;}
 QScrollBar::add-line,QScrollBar::sub-line {height:0px;}
 QCheckBox {spacing:9px;font-size:14px;}
-QCheckBox:disabled {color:#a49faf;}
+QCheckBox:disabled {color:#636366;}
 """
 
 
@@ -141,11 +141,11 @@ class Switch(QCheckBox):
         p.setPen(Qt.NoPen)
         track = QRectF(self.width() - 38, (self.height() - 20) / 2, 36, 20)
         if self.hasFocus():
-            p.setBrush(QColor("#cdbcf8"))
+            p.setBrush(QColor("#0a84ff"))
             p.drawRoundedRect(track.adjusted(-2, -2, 2, 2), 12, 12)
-        p.setBrush(QColor(ACCENT if self.isChecked() else "#5d5967"))
+        p.setBrush(QColor("#30d158" if self.isChecked() else "#39393d"))
         p.drawRoundedRect(track, 10, 10)
-        p.setBrush(QColor("#302539") if self.isChecked() else Qt.white)
+        p.setBrush(Qt.white)
         p.drawEllipse(
             track.adjusted(18 if self.isChecked() else 2, 2, -2 if self.isChecked() else -18, -2)
         )
@@ -292,8 +292,8 @@ class StatusCopy(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        painter.setBrush(QColor("#272033"))
-        painter.setPen(QColor("#58436b"))
+        painter.setBrush(QColor("#000000"))
+        painter.setPen(QColor(255, 255, 255, 34))
         painter.drawRoundedRect(self.rect().adjusted(0, 0, -1, -1), 18, 18)
         painter.end()
 
@@ -351,7 +351,7 @@ class Bar(QWidget):
         self.progress = label("Thinking", "progress")
         self.progress.hide()
         self.stop_work = button(
-            "", controller.cancel, "stop", "halt", 26, 26, "Stop task  ·  Esc twice", RED
+            "", controller.cancel, "stop", "halt", 26, 26, "Stop task  ·  Esc twice", "#000000"
         )
         self.stop_work.hide()
         self.wave = Waveform(self.orb, dark=True)
@@ -376,8 +376,8 @@ class Bar(QWidget):
         self.edit.setAccessibleName("Ask Milo")
         self.edit.returnPressed.connect(controller.submit)
         self.mic = button("", controller.microphone, "mic", "", 30, 30, "Talk")
-        self.send = button("", controller.submit, "send", "round", 30, 30, "Run", color="#30212c")
-        self.halt = button("", controller.cancel, "stop", "halt", 30, 30, "Stop", color=RED)
+        self.send = button("", controller.submit, "send", "round", 30, 30, "Run", color="#ffffff")
+        self.halt = button("", controller.cancel, "stop", "halt", 30, 30, "Stop", color="#000000")
         self.halt.hide()
         self.more = button("", controller.preferences, "settings", "", 30, 30, "Settings")
         self.shut = button("", controller.minimize, "minus", "", 30, 30, "Minimize")
@@ -406,8 +406,8 @@ class Bar(QWidget):
         self.reply_heard.hide()
         self.text = label("", "bubble", True)
         self.meta = label("", "meta")
-        self.accept = button("Approve", controller.approve, role="primary", width=0, height=32)
-        self.reject = button("Stop", controller.cancel, role="soft", width=0, height=32)
+        self.accept = button("Approve", controller.approve, role="primary", width=0, height=36)
+        self.reject = button("Stop", controller.cancel, role="soft", width=0, height=36)
         self.dismiss = button("", self.say, "close", "", 24, 24, "Dismiss")
         self.area = QScrollArea()
         self.area.setWidgetResizable(True)
@@ -417,8 +417,8 @@ class Bar(QWidget):
         body.addLayout(row(self.caption, None, self.meta, self.dismiss, spacing=8))
         body.addWidget(self.reply_heard)
         body.addWidget(self.area)
-        self.actions = row_widget(None, self.reject, self.accept, spacing=8)
-        self.actions.setFixedHeight(32)
+        self.actions = row_widget(self.reject, self.accept, spacing=10)
+        self.actions.setFixedHeight(36)
         body.addWidget(self.actions)
         self.bubble.hide()
         self.motion = QVariantAnimation(self, duration=240)
@@ -563,7 +563,7 @@ class Bar(QWidget):
                 lines
                 + 30
                 + 8
-                + (self.caption.sizeHint().height() + 40 if self.actions_shown else 24)
+                + (self.caption.sizeHint().height() + 44 if self.actions_shown else 24)
             )
             if not self.reply_heard.isHidden():
                 tall += self.reply_heard.heightForWidth(width - 36) + 8
@@ -709,7 +709,7 @@ class Bar(QWidget):
         self.mic.setIcon(icon("wave" if listening else "mic", ACCENT if listening else MUTED))
 
     def task_status(self, status):
-        self.progress.setText(self.progress.fontMetrics().elidedText(status, Qt.ElideRight, 94))
+        self.progress.setText(self.progress.fontMetrics().elidedText(status, Qt.ElideRight, 180))
         self.progress.setToolTip(status)
         self.arrange()
 
@@ -724,7 +724,7 @@ class Bar(QWidget):
                 self.bubble.y(),
                 self.bubble.width() - 36,
                 1,
-                QColor("#433c4d"),
+                QColor("#2c2c2e"),
             )
         p.end()
 
@@ -775,8 +775,8 @@ class CursorPreview(QWidget):
         path.addRoundedRect(QRectF(self.rect()), 18, 18)
         p.setClipPath(path)
         sky = QLinearGradient(0, 0, 0, self.height())
-        sky.setColorAt(0, QColor("#201f3d"))
-        sky.setColorAt(0.64, QColor("#584986"))
+        sky.setColorAt(0, QColor("#1c1c1e"))
+        sky.setColorAt(0.64, QColor("#3a3a3c"))
         sky.setColorAt(1, QColor("#eb9a93"))
         p.fillRect(self.rect(), sky)
         for i in range(49):
@@ -787,7 +787,7 @@ class CursorPreview(QWidget):
                 p.fillRect(x, y - 3, 2, 8, QColor("#b0faeaff"))
         hills = (7, 8, 10, 11, 9, 7, 5, 6, 4, 3, 4, 3, 2, 3, 4, 6, 7, 6, 8, 7, 10, 11, 9, 7)
         foreground = (6, 5, 4, 3, 4, 5, 4, 3, 2, 1, 2, 2, 1, 1, 2, 1, 2, 3, 4, 5, 4, 5, 6, 7)
-        for ink, ridge in [("#544171", hills), ("#342c54", foreground)]:
+        for ink, ridge in [("#2c2c2e", hills), ("#1c1c1e", foreground)]:
             for i, level in enumerate(ridge):
                 x = i * self.width() // len(ridge)
                 p.fillRect(
@@ -829,7 +829,7 @@ class CursorChoice(QPushButton):
         p.setRenderHint(QPainter.Antialiasing)
         box = QRectF(self.rect()).adjusted(2, 2, -2, -2)
         selected = self.isChecked()
-        ring = "#fef3e2" if self.hasFocus() else ACCENT if selected else "#494351"
+        ring = "#ffffff" if self.hasFocus() else ACCENT if selected else "#3a3a3c"
         p.setPen(QPen(QColor(ring), 2 if selected else 1))
         if self.name in CURSOR_COLORS:
             if selected or self.hasFocus() or self.underMouse():
@@ -838,10 +838,10 @@ class CursorChoice(QPushButton):
             p.setBrush(QColor(CURSOR_COLORS[self.name]))
             p.drawEllipse(box.adjusted(4, 4, -4, -4))
             if selected:
-                icon("check", "#241f30").paint(p, 11, 11, 16, 16)
+                icon("check", "#1c1c1e").paint(p, 11, 11, 16, 16)
         else:
             p.setBrush(
-                QColor("#393049" if selected else "#2d2a34" if self.underMouse() else "#232129")
+                QColor("#2c2c2e" if selected else "#2c2c2e" if self.underMouse() else "#1c1c1e")
             )
             p.drawRoundedRect(box, 13, 13)
             p.save()
@@ -945,14 +945,14 @@ class Window(QWidget):
                 0,
                 38,
                 color={
-                    "home": "#ffbd99",
-                    "model": "#bcb2ee",
-                    "wave": "#efabbf",
-                    "settings": "#c9c1dc",
-                    "cursor": "#78d4fa",
-                    "echo": "#ffbd99",
-                    "phone": "#95dcbe",
-                    "clock": "#b3c6fb",
+                    "home": "#ff9f0a",
+                    "model": "#5e5ce6",
+                    "wave": "#ff375f",
+                    "settings": "#8e8e93",
+                    "cursor": "#64d2ff",
+                    "echo": "#0a84ff",
+                    "phone": "#30d158",
+                    "clock": "#bf5af2",
                 }[symbol],
             )
             item.setText("  " + name)

@@ -1,0 +1,8 @@
+<!doctype html><title>Outbox test</title>
+<body style="font:20px -apple-system;margin:60px">
+<h1>Draft message</h1>
+<p>To: test fixture (local page, nothing is sent)</p>
+<textarea rows=4 cols=50>Hello from the local test page.</textarea><br><br>
+<button id=s style="font-size:24px;padding:14px 40px">Send</button>
+<p id=n>Clicks: 0</p>
+<script>let c=0;s.onclick=()=>{c++;n.textContent='Clicks: '+c;fetch('/send',{method:'POST',body:String(c)})}</script>

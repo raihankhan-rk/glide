@@ -26,50 +26,23 @@ extension Color {
         )
     }
 
-    fileprivate static let ink = Color(0xf9f5f4)
-    fileprivate static let muted = Color(0xbcb6c5)
-    fileprivate static let peach = Color(0xffbd99)
+    fileprivate static let ink = Color.white
+    fileprivate static let muted = Color(0x98989f)
+    fileprivate static let warm = Color(0xff9f0a)
+    fileprivate static let accent = Color(0x0a84ff)
+    fileprivate static let good = Color(0x30d158)
     fileprivate static let lilac = Color(0xd4befc)
-    fileprivate static let seafoam = Color(0x95dcbe)
+    fileprivate static let grouped = Color(0x1c1c1e)
+    fileprivate static let fill = Color(0x2c2c2e)
     fileprivate static let rule = Color.white.opacity(0.08)
 }
 
-/// Keep the desktop pattern and flight trail separate from the animated face.
+/// A plain dark stage behind Milo, lit softly from the top.
 private struct Sky: View {
     var body: some View {
-        Canvas { context, size in
-            let center = size.width / 2
-            let bounds = Path(CGRect(origin: .zero, size: size))
-            context.fill(
-                bounds,
-                with: .radialGradient(
-                    Gradient(colors: [Color(0x594052), Color(0x332c40), Color(0x232129)]),
-                    center: CGPoint(x: center, y: 34), startRadius: 0, endRadius: 246
-                ))
-            var dots = Path()
-            for y in stride(from: CGFloat(10), to: size.height, by: 16) {
-                for x in stride(from: center.truncatingRemainder(dividingBy: 16), to: size.width, by: 16) {
-                    dots.addEllipse(in: CGRect(x: x, y: y, width: 1.6, height: 1.6))
-                }
-            }
-            context.fill(dots, with: .color(Color.lilac.opacity(0.16)))
-
-            context.translateBy(x: center, y: 0)
-            var trail = Path()
-            trail.move(to: CGPoint(x: -center, y: 112))
-            trail.addCurve(
-                to: CGPoint(x: -134, y: 70), control1: CGPoint(x: -200, y: 110),
-                control2: CGPoint(x: -151, y: 39))
-            trail.addCurve(
-                to: CGPoint(x: -166, y: 78), control1: CGPoint(x: -116, y: 102),
-                control2: CGPoint(x: -179, y: 100))
-            trail.addCurve(
-                to: CGPoint(x: -32, y: 47), control1: CGPoint(x: -143, y: 39),
-                control2: CGPoint(x: -92, y: 93))
-            context.stroke(
-                trail, with: .color(Color.lilac.opacity(0.48)),
-                style: StrokeStyle(lineWidth: 1.4, lineCap: .round, dash: [3, 5]))
-        }
+        RadialGradient(
+            colors: [Color(0x2c2c2e), Color.grouped], center: .top, startRadius: 0, endRadius: 260
+        )
         .accessibilityHidden(true)
     }
 }
@@ -111,7 +84,7 @@ private struct Glider: View {
             }
             .fill(
                 LinearGradient(
-                    colors: [Color(0xfff8e7), Color(0xffd6b6), .peach],
+                    colors: [Color(0xfff8e7), Color(0xffd6b6), .warm],
                     startPoint: .top, endPoint: .bottom))
         }
         .shadow(color: .black.opacity(0.22), radius: 5, y: 5)
@@ -150,12 +123,12 @@ private struct Glider: View {
                 .offset(y: hovering && !paused ? -3 : 0)
             Image(systemName: paused ? "zzz" : "sparkle")
                 .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(Color.lilac)
+                .foregroundStyle(Color.accent)
                 .offset(x: 77, y: -13)
             if !paused {
                 Image(systemName: "sparkle")
                     .font(.system(size: 10))
-                    .foregroundStyle(Color.peach)
+                    .foregroundStyle(Color.warm)
                     .offset(x: 90, y: 4)
             }
         }
@@ -191,7 +164,7 @@ private struct Home: View {
     private var status: some View {
         HStack(spacing: 7) {
             Circle()
-                .fill(state.paused ? Color.muted : state.live ? Color.peach : Color.seafoam)
+                .fill(state.paused ? Color.muted : state.live ? Color.warm : Color.good)
                 .frame(width: 7, height: 7)
             Text(state.paused ? "Paused" : state.live ? "Live voice" : state.listening ? "Listening" : "Running")
                 .font(.system(size: 12, weight: .medium))
@@ -224,17 +197,14 @@ private struct Home: View {
                     .font(.system(size: 11, weight: .medium))
                     .padding(.horizontal, 6)
                     .frame(height: 20)
-                    .background(Color.black.opacity(0.09), in: RoundedRectangle(cornerRadius: 5))
+                    .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 5))
                     .accessibilityHidden(true)
             }
             .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(Color(0x2d2131))
+            .foregroundStyle(.white)
             .padding(.horizontal, 16)
             .frame(height: 38)
-            .background(
-                LinearGradient(colors: [tint, tint.opacity(0.88)], startPoint: .top, endPoint: .bottom),
-                in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.white.opacity(0.3)))
+            .background(tint, in: Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -253,27 +223,26 @@ private struct Home: View {
                         .padding(.top, 3)
                 }
             } else {
-                Text("Hey, I’m ") + Text("Milo.").foregroundColor(.peach)
+                Text("Hey, I’m ") + Text("Milo.").foregroundColor(.accent)
             }
             HStack(spacing: 10) {
                 action(
                     state.listening ? "Stop" : "Talk", icon: state.listening ? "stop.fill" : "waveform",
-                    keys: "⌃ ⌥ Space", tint: .peach
+                    keys: "⌃ ⌥ Space", tint: .accent
                 ) { send("talk") }
                 .help("Control + Option + Space")
-                action("Type", icon: "keyboard", keys: "⌃ ⌥ ⇧ Space", tint: .lilac) { send("type") }
+                action("Type", icon: "keyboard", keys: "⌃ ⌥ ⇧ Space", tint: .fill) { send("type") }
                     .help("Control + Option + Shift + Space")
             }
             .padding(.top, 14)
         }
-        .font(.system(size: 26, weight: .semibold, design: .rounded))
+        .font(.system(size: 26, weight: .bold))
         .padding(.top, 12)
         .padding(.bottom, 19)
         .frame(maxWidth: .infinity)
         .overlay(alignment: .top) { status }
         .background(Sky())
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.rule))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private func row(_ check: Snapshot.Check) -> some View {
@@ -285,7 +254,7 @@ private struct Home: View {
                     ? "exclamationmark.triangle.fill" : ready ? "checkmark.circle.fill" : "minus.circle"
             )
             .font(.system(size: 15))
-            .foregroundStyle(issue ? Color.peach : ready ? Color.seafoam : Color.muted)
+            .foregroundStyle(issue ? Color.warm : ready ? Color.good : Color.muted)
             .frame(width: 18)
             .accessibilityLabel(issue ? "Needs attention" : ready ? "Ready" : "Off")
             Text(check.name)
@@ -302,11 +271,11 @@ private struct Home: View {
                 } label: {
                     Text(check.fix)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(issue ? Color(0x30212c) : Color.lilac)
+                        .foregroundStyle(issue ? Color.black : Color.accent)
                         .padding(.horizontal, 11)
                         .frame(minHeight: 25)
                         .background(
-                            issue ? Color.peach : Color.lilac.opacity(0.1),
+                            issue ? Color.warm : Color.accent.opacity(0.16),
                             in: RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
@@ -330,7 +299,7 @@ private struct Home: View {
                         send("recheck")
                     } label: {
                         Label("Check again", systemImage: "arrow.clockwise")
-                            .foregroundStyle(Color.lilac)
+                            .foregroundStyle(Color.accent)
                     }
                     .buttonStyle(.plain)
                     .disabled(state.checks == nil)
@@ -347,8 +316,7 @@ private struct Home: View {
                         }
                     }
                     .padding(.horizontal, 14)
-                    .background(Color(0x212026), in: RoundedRectangle(cornerRadius: 15))
-                    .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(Color.rule))
+                    .background(Color.grouped, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 Text("Closing this window leaves Glide running.")
                     .font(.system(size: 12))
@@ -359,7 +327,7 @@ private struct Home: View {
             .padding(.horizontal, 3)
             .padding(.top, 4)
         }
-        .background(Color(0x18171c))
+        .background(Color.black)
         .foregroundStyle(Color.ink)
         .font(.system(size: 13))
         .environment(\.colorScheme, .dark)

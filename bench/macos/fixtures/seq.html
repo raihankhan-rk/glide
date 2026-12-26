@@ -1,0 +1,5 @@
+<!doctype html><title>Steps</title><body style="font:20px -apple-system;margin:30px">
+<h2 id=h>Step 0 of 45</h2><p>Click the orange Next button. It moves after every click. The page says Done after 45 clicks.</p>
+<button id=b style="position:absolute;font-size:22px;padding:14px 34px;background:#f80;border:0;border-radius:8px">Next</button>
+<script>let c=0;function mv(){b.style.left=(60+Math.random()*900)+'px';b.style.top=(180+Math.random()*500)+'px'}mv();
+b.onclick=()=>{c++;fetch('/seq',{method:'POST',body:String(c)});if(c>=45){h.textContent='Done';b.remove()}else{h.textContent='Step '+c+' of 45';mv()}}</script>
