@@ -2368,9 +2368,18 @@ def test_exact_color_and_duplicate(monkeypatch):
 
 def test_repeat_guard(monkeypatch):
     task, _, actions = simulate(monkeypatch, script=[["click 575 310 Details"]] * 5)
-    with pytest.raises(Problem, match="repeating"):
-        task.execute("Find the price")
-    assert len(actions) == 2
+    reply = task.execute("Find the price")
+    assert "the same step keeps repeating" in reply and reply.endswith("keep going?")
+    assert len(actions) == 2 and task.awaiting_reply
+
+
+def test_model_can_open_an_installed_app_without_the_app_prefix(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "installed_app", lambda name: name == "Shotcut")
+    assert Action.line("open Shotcut") == Action("open", "app Shotcut")
+    with pytest.raises(Problem):
+        Action.line("open Nonexistent Thing")
 
 
 def test_video_seek_after_loading_and_recovery(monkeypatch):
