@@ -663,8 +663,9 @@ class Run:
             browser_bounds = desktop.check_browser(self.inbox_browser, self.display_rect)
             front = desktop.foreground()
             frame = self.see()
-            look = cv2.resize(frame, (160, 100), interpolation=cv2.INTER_AREA)
-            moving = last_look is None or cv2.absdiff(last_look, look).mean() > 0.6
+            # Count changed cells instead of averaging, so a filled field registers.
+            look = cv2.resize(frame, (320, 200), interpolation=cv2.INTER_AREA)
+            moving = last_look is None or (cv2.absdiff(last_look, look).max(axis=2) > 24).sum() >= 4
             still = 0 if moving else still + 1
             last_look = look
             if still >= STALL_LOOKS:
