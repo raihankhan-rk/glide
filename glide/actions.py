@@ -96,6 +96,7 @@ for modifier in ("cmd", "ctrl"):
         "z",
         "shift+z",
         "shift+t",
+        "shift+g",
         "enter",
         "left",
         "right",

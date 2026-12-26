@@ -3305,3 +3305,7 @@ def test_keep_going_on_a_game_may_still_chase(monkeypatch):
     task.device.chase = lambda *a: chased.append(a) or 1
     task.execute("keep going")
     assert len(chased) == 1
+
+
+def test_go_to_folder_needs_no_approval():
+    assert not Action("key", "cmd+shift+g").review()
