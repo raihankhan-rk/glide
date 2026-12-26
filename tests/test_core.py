@@ -3309,3 +3309,10 @@ def test_keep_going_on_a_game_may_still_chase(monkeypatch):
 
 def test_go_to_folder_needs_no_approval():
     assert not Action("key", "cmd+shift+g").review()
+
+
+def test_whac_a_mole_counts_as_a_game():
+    from glide.engine import CHASE_TASK
+
+    assert CHASE_TASK.search("Play Whac-A-Mole")
+    assert not CHASE_TASK.search("click Next on each step")
