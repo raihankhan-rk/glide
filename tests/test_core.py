@@ -1429,6 +1429,7 @@ def test_long_task_keeps_going_past_thirty_looks_and_asks_when_stalled(monkeypat
 
     script = ((f"click {100 + i * 37 % 800} {200 + i * 53 % 600} Clip {i}",) for i in range(10_000))
     task, _, actions = simulate(monkeypatch, script=script)
+
     def capture():
         image = screen()
         n = len(actions)
