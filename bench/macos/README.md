@@ -5,6 +5,8 @@ Drives a built `Glide.app` through its pill with synthetic mouse/keyboard events
 
 ## Requirements
 
+Run it on a dedicated test Mac or a separate macOS user. The scripts close every Safari tab except the first in the front window, quit Shotcut and delete its autosaved recovery files.
+
 - macOS (Apple Silicon), Safari, Calculator; Shotcut for the edit benchmark (`brew install --cask shotcut`); `ffmpeg`.
 - A Python with PyObjC Quartz for the event scripts: set `BENCH_PY` (the repo's uv venv works: `BENCH_PY=<repo>/.venv/bin/python`).
 - The terminal running the scripts needs Accessibility, Input Monitoring and Screen Recording permission; Glide needs its own.
