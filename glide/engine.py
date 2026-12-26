@@ -191,9 +191,9 @@ class ScreenChanged(Problem):
 STALL_LOOKS = 8
 
 
-def stalled_reply(count, done):
+def stalled_reply(count, done, reason="the screen stopped changing"):
     notes = [line for line in done if line.startswith("say ")]
-    reply = f"I've taken {count} step{'s' if count != 1 else ''} and the screen stopped changing."
+    reply = f"I've taken {count} step{'s' if count != 1 else ''} and {reason}."
     if notes:
         reply += " Last note: " + notes[-1][4:].strip('"')[:140].rstrip(".") + "."
     return reply + " Want me to keep going?"
@@ -798,9 +798,8 @@ class Run:
                         and action.command() in previous
                         and action.kind not in ("wait", "scroll", "move", "say")
                     ):
-                        raise Problem(
-                            "This step keeps repeating. I stopped before trying it again."
-                        )
+                        self.awaiting_reply = True
+                        return stalled_reply(self.count, done, "the same step keeps repeating")
                     # Only the first command is checked against the screenshot it was planned on;
                     # later ones in the same look land on a screen the earlier ones changed.
                     if line.lower().startswith("seek ") and batch:
@@ -958,7 +957,8 @@ class Run:
             # give the planner one fresh look with explicit recovery instructions.
             if batch and batch == previous and not waiting:
                 if repeated:
-                    raise Problem("This step keeps repeating. I couldn’t verify progress.")
+                    self.awaiting_reply = True
+                    return stalled_reply(self.count, done, "the same step keeps repeating")
                 done.append(
                     "(The last commands repeated. Check whether the goal is already met. "
                     "If not, use another control or ask for the missing detail. Do not repeat them.)"
