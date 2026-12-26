@@ -613,6 +613,12 @@ class Desktop:
             rect["X"] + rect["Width"],
             rect["Y"] + rect["Height"],
         )
+        start_point = (round(x * sx) + monitor["left"], round(y * sy) + monitor["top"])
+        if inside and not (
+            inside[0] <= start_point[0] < inside[2] and inside[1] <= start_point[1] < inside[3]
+        ):
+            # The target is in a visible window behind the front one.
+            inside = None
         hits, last, clicked = 0, None, 0.0
         start = seen = time.perf_counter()
         while not stop.is_set() and time.perf_counter() - start < limit and hits < 5000:
