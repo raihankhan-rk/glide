@@ -3316,3 +3316,4 @@ def test_whac_a_mole_counts_as_a_game():
 
     assert CHASE_TASK.search("Play Whac-A-Mole")
     assert not CHASE_TASK.search("click Next on each step")
+    assert not CHASE_TASK.search("click each mole on the lab results page")
