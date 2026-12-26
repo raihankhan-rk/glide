@@ -217,7 +217,12 @@ class Action:
             return True
         if self.kind == "open":
             target = self.text.partition(" in ")[0]
-            if target.startswith(("app ", "http://")):
+            if target.startswith("http://"):
+                return True
+            # An app the user named is routine. One chosen from the screen still asks.
+            if target.startswith("app ") and not re.search(
+                rf"(?<!\w){re.escape(target[4:])}(?!\w)", navigation, re.I
+            ):
                 return True
             if target.startswith("https://") and not direct:
                 if not navigation or not routine_web_url(target, navigation):
