@@ -117,7 +117,9 @@ app's menus, panels and shortcuts; drag clips, trim handles and sliders with dra
 playhead to inspect frames; verify each edit on the next screen. Add say notes at milestones.
 During a render, export or upload, use wait until it finishes.
 In a Mac Open dialog, press cmd+shift+g, type the folder path and press enter. Use cmd+a
-only when every file there was requested; otherwise open each requested file in turn.
+only when every file there was requested. For adjacent files, click the first and extend with
+shift+down. An editor adds each file it opens, so open others in turn there; an upload keeps
+only the last pick, so ask before uploading files one at a time.
 In a Save dialog, type the requested file name before pressing enter.
 In Calculator and other keypads, type the numbers and operators, then read the result on screen.
 Do every step you can yourself. Ask only for a decision, a missing detail or a sensitive step.
