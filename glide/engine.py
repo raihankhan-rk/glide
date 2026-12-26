@@ -909,6 +909,9 @@ class Run:
             finally:
                 lines.close()
             self.check()
+            if batch:
+                # Each completed step earns one more replan when the view moves.
+                refreshed = False
             if retry_mark:
                 continue
             if unmarked_answer and not last_mark:
