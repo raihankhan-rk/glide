@@ -279,7 +279,11 @@ class Action:
             return cls(kind, rest)
         if kind == "open":
             target = rest.strip('"')
-            return launch_command("open " + target, model=True) or cls(kind, target)
+            action = launch_command("open " + target, model=True)
+            if action is None and " in " not in target and installed_app(target):
+                # Models often drop the "app" prefix for an installed app such as Shotcut.
+                action = cls(kind, "app " + target)
+            return action or cls(kind, target)
         if kind == "key":
             return cls(kind, rest.strip('"').lower())
         if kind == "wait":
