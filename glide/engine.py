@@ -899,7 +899,8 @@ class Run:
             except ScreenChanged as change:
                 # Discard the entire stale stream. Only replan once, in the same
                 # app, and never retry a reviewed action or an agent's script.
-                if refreshed or front is None or change.approved or desktop.foreground() != front:
+                # An approved step is planned again and, if still risky, asked again.
+                if refreshed or front is None or desktop.foreground() != front:
                     raise
                 self.guard()
                 refreshed = True
