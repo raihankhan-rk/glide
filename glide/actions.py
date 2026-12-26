@@ -574,7 +574,9 @@ def named_app(app, request):
     """The request asks for this app, not to avoid it."""
     for match in re.finditer(rf"(?<!\w){re.escape(app)}(?!\w)", request, re.I):
         before = request[max(0, match.start() - 30) : match.start()].casefold()
-        if not re.search(r"\b(?:don'?t|do not|never|not|without|instead of|except|avoid)\b", before):
+        if not re.search(
+            r"\b(?:don'?t|do not|never|not|without|instead of|except|avoid)\b", before
+        ):
             return True
     return False
 
