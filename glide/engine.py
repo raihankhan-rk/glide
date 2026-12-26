@@ -971,5 +971,11 @@ class Run:
             previous = batch
             # Let the app redraw before the next look.
             start = monotonic()
+            if any(b.startswith("open app ") for b in batch):
+                # A launched app can take seconds to come forward.
+                deadline = monotonic() + 3
+                while desktop.foreground() == front and monotonic() < deadline:
+                    if self.stop.wait(0.1):
+                        break
             self.stop.wait(0.5 if any(b.startswith("open") for b in batch) else 0.12)
             self.timing("redraw", start)
