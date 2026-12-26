@@ -2,11 +2,11 @@
 # b7.sh n esc|mouse : start the stepwise task, interrupt after 12 s, measure when actions stop
 B=${BENCH:-$(cd "$(dirname "$0")" && pwd)}; export BENCH=$B; cur=$(cat $B/out/current); PY=${BENCH_PY:-python3}
 : > $B/out/events.log; n0=$(grep -c . $B/out/app-$cur.log)
-osascript -e 'tell application "Safari"
+osascript -e "tell application \"Safari\"
 activate
 close (every tab of front window whose index is not 1)
-set URL of front document to "http://127.0.0.1:${BENCH_PORT:-8790}/multi2.html"
-end tell'; sleep 2.5
+set URL of front document to \"http://127.0.0.1:${BENCH_PORT:-8790}/multi2.html\"
+end tell"; sleep 2.5
 $B/t.sh b7 "follow the instruction on this page step by step until the page says Done" --wait 12 >/dev/null
 t=$($PY $B/stim.py $2); sleep 8
 tail -n +$((n0+1)) $B/out/app-$cur.log > $B/out/b7-$cur-$1-$2.log
