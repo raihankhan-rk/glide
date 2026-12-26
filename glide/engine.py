@@ -188,6 +188,17 @@ class ScreenChanged(Problem):
         self.approved = approved
 
 
+STALL_LOOKS = 8
+
+
+def stalled_reply(count, done):
+    notes = [line for line in done if line.startswith("say ")]
+    reply = f"I've taken {count} step{'s' if count != 1 else ''} and the screen stopped changing."
+    if notes:
+        reply += " Last note: " + notes[-1][4:].strip('"')[:140].rstrip(".") + "."
+    return reply + " Want me to keep going?"
+
+
 @dataclass
 class Settings:
     provider: str = "openrouter"
@@ -642,12 +653,23 @@ class Run:
         last_navigation = None
         blocked = []
         complex_task = providers.needs_reasoning(prompt, self.history, [], self.settings)
-        for turn in range(30):
+        # Long tasks have no step limit. They run until done, interrupted or stalled.
+        still, last_look = 0, None
+        turn = -1
+        while True:
+            turn += 1
             self.check()
             self.guard()
             browser_bounds = desktop.check_browser(self.inbox_browser, self.display_rect)
             front = desktop.foreground()
             frame = self.see()
+            look = cv2.resize(frame, (160, 100), interpolation=cv2.INTER_AREA)
+            moving = last_look is None or cv2.absdiff(last_look, look).mean() > 0.6
+            still = 0 if moving else still + 1
+            last_look = look
+            if still >= STALL_LOOKS:
+                self.awaiting_reply = True
+                return stalled_reply(self.count, done)
             if inbox and turn == 0 and self.inbox_browser == "dia":
                 left, top, right, bottom = browser_bounds or (0, 0, 1000, 1000)
                 labels = {
@@ -926,7 +948,7 @@ class Run:
                 strikes = 0
             waiting = bool(batch) and all(cmd == "wait" for cmd in batch)
             waits = waits + 1 if waiting else 0
-            if waits >= 5:
+            if waits >= 5 and still >= 4:
                 raise Problem("The page is still loading. Try again once it’s ready.")
             # Repeated waits are normal on a slow page. After a duplicate action
             # give the planner one fresh look with explicit recovery instructions.
@@ -946,4 +968,3 @@ class Run:
             start = monotonic()
             self.stop.wait(0.5 if any(b.startswith("open") for b in batch) else 0.12)
             self.timing("redraw", start)
-        raise Problem("Reached 30 looks. Check progress before continuing.")

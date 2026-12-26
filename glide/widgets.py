@@ -640,15 +640,18 @@ class Bar(QWidget):
         self.motion.start()
 
     actions_shown = False
+    approve_label = ""
 
     def say(self, message="", error=False, meta="", approve="", *, compact=False):
         """Show a bubble under the pill: a reply, an error, or a step waiting for approval."""
         self.compact_timer.stop()
         self.clear_transcript()
         message = message if isinstance(message, str) else ""
+        self.approve_label = approve
+        review = approve == "Approve"
         self.caption.setText(
-            "Review this step"
-            if approve == "Approve"
+            "Waiting for you"
+            if review
             else "Walkthrough"
             if approve
             else "Needs attention"
@@ -664,8 +667,10 @@ class Bar(QWidget):
         self.text.style().unpolish(self.text)
         self.text.style().polish(self.text)
         self.meta.setText(meta)
-        self.accept.setText(approve)
-        self.accept.setAccessibleName(approve)
+        self.accept.setText("Allow" if review else approve)
+        self.accept.setAccessibleName("Allow" if review else approve)
+        self.reject.setText("Deny" if review else "Stop")
+        self.reject.setAccessibleName("Deny" if review else "Stop")
         self.accept.setVisible(bool(approve))
         self.reject.setVisible(bool(approve))
         self.dismiss.setVisible(not approve)

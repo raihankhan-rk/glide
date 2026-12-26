@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from glide import desktop, providers, voice
-from glide.actions import Action, Problem, PRIMARY, reflex
+from glide.actions import Action, Problem, PRIMARY, consequence, reflex
 from glide.echo import Step, load_library, save_library
 from glide.engine import Notice, Run, Settings, stable
 
@@ -1269,7 +1269,8 @@ def test_chat_payload_has_no_image(provider):
     settings.models[provider] = "example"
     _, data = providers.body(settings, "question", None, True)
     assert data["messages"][-1] == {"role": "user", "content": "question"}
-    assert data.get("system", data["messages"][0]["content"]) == providers.CHAT
+    system = data.get("system", data["messages"][0]["content"])
+    assert (system[0]["text"] if isinstance(system, list) else system) == providers.CHAT
     assert data["max_tokens"] == 4096
 
 
@@ -1394,16 +1395,57 @@ def test_local_voice_approval_is_bound_to_a_single_fresh_step(focus, monkeypatch
     previous = c.voice_turn
     event = Notice("approve", "Click Send", Action("click", "Send", 250, 300))
     c.handle(c.task, event)
-    assert len(event.voice_code) == 4
-    phrase = "Milo approve " + " ".join(event.voice_code)
-    c.speech(c.mic, previous, phrase, True)
-    c.speech(c.mic, c.voice_turn, phrase, False)
-    c.speech(c.mic, c.voice_turn, "Milo approve 0000", True)
+    assert event.voice_code and "Say “allow” or “deny”." in c.bar.text.text()
+    assert c.bar.accept.text() == "Allow" and c.bar.reject.text() == "Deny"
+    assert c.bar.approve_label == "Approve"
+    c.speech(c.mic, previous, "allow", True)
+    c.speech(c.mic, c.voice_turn, "allow", False)
+    c.speech(c.mic, c.voice_turn, "allow the other one", True)
     assert not focus.timers and not event.ready.is_set()
-    c.speech(c.mic, c.voice_turn, phrase, True)
+    c.speech(c.mic, c.voice_turn, "Milo, go ahead", True)
     focus.timers.pop(0)()
     assert event.ready.is_set() and not event.voice_code
-    assert voice.approval_code("approve two three four five") == "2345"
+
+
+def test_spoken_approval_words_and_consequences():
+    assert voice.approval_reply("Allow.") == voice.approval_reply("go ahead") == "allow"
+    assert voice.approval_reply("Deny") == voice.approval_reply("don’t") == "deny"
+    assert voice.approval_reply("yes") == voice.approval_reply("allow that email") == ""
+    assert "money" in consequence(Action("click", "Pay now", 1, 1))
+    assert "delete" in consequence(Action("click", "Delete file", 1, 1))
+    assert "send" in consequence(Action("click", "Send", 1, 1))
+
+
+def test_long_task_keeps_going_past_thirty_looks_and_asks_when_stalled(monkeypatch):
+    from glide import engine
+
+    script = ((f"click {100 + i * 37 % 800} {200 + i * 53 % 600} Clip {i}",) for i in range(10_000))
+    task, _, actions = simulate(monkeypatch, script=script)
+    def capture():
+        image = screen()
+        n = len(actions)
+        if n < 45:
+            cv2.putText(image, f"frame {n}", (40, 200), 0, 3, (0, 0, 0), 6)
+        return image
+
+    monkeypatch.setattr(desktop, "capture", capture)
+    reply = task.execute("Edit the footage in the video editor")
+    assert len(actions) > 40 and task.awaiting_reply
+    assert reply.endswith("Want me to keep going?")
+    assert engine.STALL_LOOKS == 8
+
+
+def test_speaking_open_x_and_opens_the_app_before_the_sentence_ends(focus, monkeypatch):
+    c = focus.controller
+    opened = []
+    monkeypatch.setattr(desktop, "open_app", opened.append)
+    monkeypatch.setattr("glide.app.background", lambda fn, *a: fn(*a))
+    c.mic = Event()
+    c.awake = True
+    c.speech(c.mic, c.voice_turn, "open calculator and multiply", False)
+    c.speech(c.mic, c.voice_turn, "open calculator and multiply forty two", False)
+    c.speech(c.mic, c.voice_turn, "open the door", False)
+    assert opened == ["calculator"]
 
 
 def test_approval_waits_for_original_window_and_fresh_consent(focus, monkeypatch):

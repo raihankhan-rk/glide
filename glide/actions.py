@@ -562,6 +562,22 @@ def inbox_launch(prompt, *, spoken=False):
     return None
 
 
+def consequence(action):
+    """One line on why a step waits for approval."""
+    text = action.text.casefold()
+    if action.kind == "key":
+        return "This shortcut could send or submit something."
+    if action.kind == "open":
+        return "This opens something that could change your account or computer."
+    if re.search(r"\b(?:pay|buy|order|purchase|checkout|subscribe|donate|transfer)", text):
+        return "This could spend money."
+    if re.search(r"\b(?:delete|remove|erase|trash|uninstall|discard|reset)", text):
+        return "This could delete something."
+    if re.search(r"\b(?:send|post|publish|share|submit|reply|tweet|invite)", text):
+        return "This could send or publish something."
+    return "This could change something that's hard to undo."
+
+
 def reflex(prompt: str, *, spoken=False) -> Action | None:
     """Only exact user commands bypass inference. Do not parse model prose here."""
     raw = prompt.strip()
