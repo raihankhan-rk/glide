@@ -1940,6 +1940,8 @@ class Controller(QObject):
         match = PREOPEN.match(command.strip())
         if not match or self.task or self.pending or self.on_call or self.settings.guide:
             return
+        if self.settings.confirm == "all":
+            return
         action = launch_command(f"open {match[1]}", spoken=True)
         if (
             not action
