@@ -1,0 +1,8 @@
+<!doctype html><title>Sequence</title><body style="font:20px -apple-system;margin:40px">
+<h2 id=h></h2><p>Follow the instruction above 45 times. Wrong clicks do not count.</p><div id=d></div><p id=w>Wrong clicks: 0</p>
+<script>const names=["Maple","Cedar","Birch","Willow","Aspen","Spruce"];let c=0,wr=0,t;
+function draw(){d.innerHTML="";const o=[...names].sort(()=>Math.random()-.5);t=names[Math.floor(Math.random()*6)];
+h.textContent=c>=45?"Done":"Step "+(c+1)+" of 45: click "+t;if(c>=45)return;
+o.forEach(n=>{const b=document.createElement("div");b.textContent=n;b.style="display:inline-block;font-size:22px;padding:16px 30px;margin:14px;background:#ddd;border-radius:8px;user-select:none";
+b.onclick=()=>{if(n==t){c++;fetch('/multi',{method:'POST',body:String(c)})}else{wr++;w.textContent="Wrong clicks: "+wr;fetch('/wrong',{method:'POST',body:String(wr)})}draw()};d.appendChild(b)})}
+draw()</script>

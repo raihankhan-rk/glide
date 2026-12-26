@@ -189,6 +189,12 @@ class ScreenChanged(Problem):
 
 
 STALL_LOOKS = 8
+# A chase clicks for seconds on its own, so only a game-like request may use one.
+CHASE_TASK = re.compile(
+    r"\b(?:games?|reaction|aim(?:ing)?|click(?:ing)?[ -]speed|cps|whack|moving targets?|"
+    r"as fast as (?:you can|possible)|chase)\b",
+    re.I,
+)
 
 
 def stalled_reply(count, done, reason="the screen stopped changing"):
@@ -780,6 +786,13 @@ class Run:
                             'Use ask "question" if blocked.)'
                         )
                         break
+                    if action.kind == "chase" and not CHASE_TASK.search(request):
+                        invalid = "chase is only for reaction and aim games."
+                        done.append(
+                            "(Command rejected: chase is only for reaction, aim and click-speed "
+                            "games. Click each target once instead.)"
+                        )
+                        break
                     if any(same_target(action, prior) for prior in blocked):
                         invalid = "The same target is unchanged."
                         done.append(
@@ -962,7 +975,8 @@ class Run:
                     return stalled_reply(self.count, done, "the same step keeps repeating")
                 done.append(
                     "(The last commands repeated. Check whether the goal is already met. "
-                    "If not, use another control or ask for the missing detail. Do not repeat them.)"
+                    "If not, use another control. Ask only for a decision or missing detail. "
+                    "Do not repeat them.)"
                 )
                 self.signal("status", "Rechecking")
                 repeated = True
