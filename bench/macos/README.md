@@ -23,7 +23,7 @@ Run it on a dedicated test Mac or a separate macOS user. The scripts close every
 | `BENCH` | Harness directory | the scripts' directory |
 | `BENCH_PORT` | Fixture server port | 8790 |
 | `PILL_X`, `PILL_Y` | Pill position in screen points | 780, 64 (1600x1200 display) |
-| `AX`, `DX`, `AY` | Allow x, Deny x, button y on the approval card (b5) | 988, 911, 186 |
+| `AX`, `DX`, `AY` | Allow x, Deny x, button y on the approval card (b5) | 916, 681, 203 |
 | `CLIP_DIR` | Where `mkclips.sh` writes | `~/Movies/glide-test` |
 
 Coordinates were measured on a 1600x1200-point display with the pill in its default top-centre spot; adjust for other screens.
@@ -63,7 +63,7 @@ Helpers: `reveal.sh name` clicks the collapsed pill to show the last reply and s
 ## Notes
 
 - Shotcut trials: delete project files left by earlier trials before each run; `shotcut.sh` lists them and clears Shotcut autosaves.
-- An approval card pauses a run until someone clicks it: `$BENCH_PY clk.py 988 186` (Allow). The `approve` log line gives the wait, to subtract from the total.
+- An approval card pauses a run until someone clicks it: `$BENCH_PY clk.py 916 203` (Allow). The `approve` log line gives the wait, to subtract from the total.
 - `total` in the log is per request; inputs = ` input ` lines, looks = `stream_to_line` lines, approvals = ` approve ` lines.
 - `fixtures/v-calc.wav` is macOS `say` speech: "Hey Milo, open Calculator and multiply 6 by 7" (48 kHz mono). Calculator restores its last
   result, so clear it between voice trials.

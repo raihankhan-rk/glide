@@ -366,7 +366,7 @@ class Bar(QWidget):
             spacing=8,
         )
         self.voice_chip.setParent(self)
-        self.voice_chip.layout().setContentsMargins(50, 0, 8, 0)
+        self.voice_chip.layout().setContentsMargins(60, 0, 8, 0)
         self.voice_chip.hide()
         self.orb.raise_()
         self.focus_requested = False
@@ -418,7 +418,8 @@ class Bar(QWidget):
         body.addWidget(self.reply_heard)
         body.addWidget(self.area)
         self.actions = row_widget(self.reject, self.accept, spacing=10)
-        self.actions.setFixedHeight(36)
+        self.actions.layout().setContentsMargins(0, 8, 0, 0)
+        self.actions.setFixedHeight(44)
         body.addWidget(self.actions)
         self.bubble.hide()
         self.motion = QVariantAnimation(self, duration=240)
@@ -563,7 +564,7 @@ class Bar(QWidget):
                 lines
                 + 30
                 + 8
-                + (self.caption.sizeHint().height() + 44 if self.actions_shown else 24)
+                + (self.caption.sizeHint().height() + 52 if self.actions_shown else 24)
             )
             if not self.reply_heard.isHidden():
                 tall += self.reply_heard.heightForWidth(width - 36) + 8
@@ -695,7 +696,7 @@ class Bar(QWidget):
         self.voice_label.setVisible(not busy)
         self.stop_work.setVisible(busy)
         self.end_voice.setVisible(not busy)
-        self.voice_chip.layout().setContentsMargins(42 if busy else 50, 0, 8, 0)
+        self.voice_chip.layout().setContentsMargins(48 if busy else 60, 0, 8, 0)
         if busy and not self.orb.busy:
             self.progress.setText("Thinking")
         self.send.setVisible(not busy)

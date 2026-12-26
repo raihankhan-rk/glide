@@ -3273,3 +3273,23 @@ def test_decoder_keeps_audio_after_bare_wake_phrase():
     assert decoder.woke
     decoder.segment(np.ones(800, np.float32))
     assert decoder.pending().tolist() == [1.0] * 800
+
+
+def test_chase_is_rejected_outside_games(monkeypatch):
+    chased = []
+    script = iter([("chase 500 500 Next button",), ('done "Done"',)])
+    task, _, actions = simulate(monkeypatch, script=script)
+    task.device.chase = lambda *a: chased.append(a) or 1
+    task.execute("follow the instruction on this page step by step until the page says Done")
+    assert not chased
+
+    script = iter([("chase 500 500 red square",), ('done "Done"',)])
+    task, _, actions = simulate(monkeypatch, script=script)
+    task.device.chase = lambda *a: chased.append(a) or 1
+    task.execute("play the aim trainer game")
+    assert len(chased) == 1
+
+
+def test_planner_knows_mac_file_dialogs_and_keypads():
+    assert "cmd+shift+g" in providers.SYSTEM and "cmd+a" in providers.SYSTEM
+    assert "type the numbers and operators" in providers.SYSTEM
