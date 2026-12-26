@@ -3293,3 +3293,13 @@ def test_chase_is_rejected_outside_games(monkeypatch):
 def test_planner_knows_mac_file_dialogs_and_keypads():
     assert "cmd+shift+g" in providers.SYSTEM and "cmd+a" in providers.SYSTEM
     assert "type the numbers and operators" in providers.SYSTEM
+
+
+def test_keep_going_on_a_game_may_still_chase(monkeypatch):
+    chased = []
+    script = iter([("chase 500 500 red square",), ('done "Done"',)])
+    task, _, _ = simulate(monkeypatch, script=script)
+    task.history = [{"request": "play the aim trainer game", "reply": "Want me to keep going?"}]
+    task.device.chase = lambda *a: chased.append(a) or 1
+    task.execute("keep going")
+    assert len(chased) == 1

@@ -786,7 +786,7 @@ class Run:
                             'Use ask "question" if blocked.)'
                         )
                         break
-                    if action.kind == "chase" and not CHASE_TASK.search(prompt):
+                    if action.kind == "chase" and not CHASE_TASK.search(request):
                         invalid = "chase is only for reaction and aim games."
                         done.append(
                             "(Command rejected: chase is only for reaction, aim and click-speed "
