@@ -1407,6 +1407,14 @@ def test_local_voice_approval_is_bound_to_a_single_fresh_step(focus, monkeypatch
     assert event.ready.is_set() and not event.voice_code
 
 
+def test_keep_going_answers_a_stalled_task_without_the_wake_phrase():
+    from glide.conversation import voice_follow_up
+
+    assert voice_follow_up("Keep going.", awaiting_reply=True)
+    assert voice_follow_up("yes, continue", awaiting_reply=True)
+    assert not voice_follow_up("keep going", awaiting_reply=False)
+
+
 def test_spoken_approval_words_and_consequences():
     assert voice.approval_reply("Allow.") == voice.approval_reply("go ahead") == "allow"
     assert voice.approval_reply("Deny") == voice.approval_reply("don’t") == "deny"
