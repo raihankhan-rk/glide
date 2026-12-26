@@ -161,8 +161,11 @@ Unlock a Secret Service keyring to save keys, or set the corresponding environme
 
 ## Benchmarks
 
+<p align="center"><img src="docs/assets/approval.png" width="440" alt="Glide asking to click Send, with Deny and Allow buttons"></p>
+<p align="center"><img src="docs/assets/home.png" width="600" alt="Glide Home listening, with every health check passing"></p>
+
 [docs/benchmarks.md](docs/benchmarks.md) compares each release on the same Mac tasks: launch speed, Calculator, browsing, approvals, long tasks, interruption and a Shotcut edit.
-In v0.10.0, every task passed except the Shotcut edit, which got all three clips onto the timeline but left gaps.
+In v0.10.0, every task passed except the Shotcut edit. Milo still reports it done before all three clips are on the timeline.
 The harness in [bench/macos](bench/macos) reruns them, and each release adds a column.
 
 ## Contribute
