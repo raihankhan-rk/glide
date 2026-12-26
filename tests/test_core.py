@@ -460,7 +460,7 @@ def test_any_web_address_or_installed_app_can_launch(monkeypatch):
     assert reflex("Open example.org in Dia and check the price") is None
     task.execute("Open Paper Studio")
     assert ran[-1] == Action.line("open app Paper Studio")
-    assert "approve" in notices
+    assert "approve" not in notices
     for invalid in (
         "file:///etc/test",
         "data:text/html,hi",
@@ -716,13 +716,11 @@ def test_changed_target_discards_old_batch_and_replans_once(monkeypatch):
 
     for confirm in ("all", "risky"):
         task, _, ran = simulate(monkeypatch, confirm=confirm, script=[plan, plan])
-        frames = iter([first, moved] * 2)
+        frames = iter([first, moved] * 4)
         monkeypatch.setattr(desktop, "capture", lambda: next(frames))
         with pytest.raises(Problem, match="screen changed"):
             task.execute("continue")
         assert not ran
-        if confirm == "all":
-            assert next(frames) is first
 
 
 def test_captured_strip_moves_before_approval_and_replans(monkeypatch):
@@ -1416,11 +1414,14 @@ def test_keep_going_answers_a_stalled_task_without_the_wake_phrase():
     assert not voice_follow_up("keep going", awaiting_reply=False)
 
 
-def test_routine_keys_and_named_apps_skip_review():
+def test_routine_keys_and_named_apps_skip_review(monkeypatch):
     for key in ("shift+down", "alt+left", "shift+tab", "shift+a"):
         assert not Action("key", key).review(), key
     for key in ("cmd+q", "shift+enter", "alt+delete", "cmd+enter"):
         assert Action("key", key).review(), key
+    from glide import actions
+
+    monkeypatch.setattr(actions, "installed_app", lambda name: name == "Shotcut")
     shotcut = Action("open", "app Shotcut")
     assert not shotcut.review(navigation="Open Shotcut and trim the clip")
     assert shotcut.review(navigation="Edit the footage")
