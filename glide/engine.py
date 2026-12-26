@@ -191,7 +191,7 @@ class ScreenChanged(Problem):
 STALL_LOOKS = 8
 # A chase clicks for seconds on its own, so only a game-like request may use one.
 CHASE_TASK = re.compile(
-    r"\b(?:games?|reaction|aim(?:ing)?|click(?:ing)?[ -]speed|cps|whack|whac?k?-a-mole|moving targets?|"
+    r"\b(?:games?|reaction|aim(?:ing)?|click(?:ing)?[ -]speed|cps|whack|whac?k?[ -]?a[ -]?mole|moving targets?|"
     r"as fast as (?:you can|possible)|chase)\b",
     re.I,
 )

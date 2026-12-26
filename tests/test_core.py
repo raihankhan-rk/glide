@@ -3315,5 +3315,6 @@ def test_whac_a_mole_counts_as_a_game():
     from glide.engine import CHASE_TASK
 
     assert CHASE_TASK.search("Play Whac-A-Mole")
+    assert CHASE_TASK.search("Play Whac A Mole") and CHASE_TASK.search("whackamole")
     assert not CHASE_TASK.search("click Next on each step")
     assert not CHASE_TASK.search("click each mole on the lab results page")
