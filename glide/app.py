@@ -3,8 +3,8 @@
 from dataclasses import asdict, replace
 from functools import partial
 import json
+import re
 import os
-import secrets
 import sys
 from threading import Event, Thread
 from time import monotonic, perf_counter
@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import desktop, health, providers, updates, voice
-from .actions import POINTER, Problem, launch_command
+from .actions import POINTER, Problem, consequence, launch_command
 from .art import (
     CURSOR_COLORS,
     CURSOR_MOTIONS,
@@ -515,6 +515,7 @@ class Controller(QObject):
 
     def start(self, prompt, routine=None, script=None, *, spoken=False, primary=False):
         started = monotonic()
+        self.preopened = None
         if prompt.casefold() in STOP_WORDS:
             self.cancel()
             return
@@ -683,6 +684,8 @@ class Controller(QObject):
         self.follow_ups.clear()
         self.step += 1
         message = event.message + ("?" if event.kind == "approve" else "")
+        if event.kind == "approve":
+            message += "\n" + consequence(event.action)
         event.voice_code = ""
         if (
             event.kind == "approve"
@@ -693,9 +696,10 @@ class Controller(QObject):
             and not self.stream
             and not self.on_call
         ):
+            # Only speech that starts after the card appears can answer it.
             self.voice_turn = object()
-            event.voice_code = "".join(secrets.choice("123456789") for _ in range(4))
-            message += f"\nSay “Milo, approve {' '.join(event.voice_code)}” or “Milo, stop”."
+            event.voice_code = "spoken"
+            message += "\nSay “allow” or “deny”."
         if event.kind == "approve" and event.action.kind in POINTER:
             self.overlay.mark(event.action, True, screen=self.display)
             self.bar.raise_()
@@ -926,7 +930,7 @@ class Controller(QObject):
             text=bar.text.text() if shown else "",
             error=shown and bar.text.objectName() == "error",
             meta=bar.meta.text() if shown else "",
-            approve=bar.accept.text() if shown and waiting else "",
+            approve=bar.approve_label if shown and waiting else "",
             step=self.step,
         )
 
@@ -1171,7 +1175,7 @@ class Controller(QObject):
                     "primary",
                     0,
                     38,
-                    color="#30212c",
+                    color="#ffffff",
                 ),
                 button(
                     f"Type   {TYPE_KEYS}",
@@ -1180,7 +1184,7 @@ class Controller(QObject):
                     "type",
                     0,
                     38,
-                    color="#30212c",
+                    color="#ffffff",
                 ),
                 None,
                 spacing=10,
@@ -1198,9 +1202,9 @@ class Controller(QObject):
         rows = []
         for check in sorted(checks or (), key=lambda item: item.state != "bad"):
             symbol, color = {
-                "good": ("check", "#95dcbe"),
-                "bad": ("alert", "#ffbd99"),
-                "off": ("minus", "#8994ab"),
+                "good": ("check", "#30d158"),
+                "bad": ("alert", "#ff9f0a"),
+                "off": ("minus", "#8e8e93"),
             }[check.state]
             status = label()
             status.setPixmap(icon(symbol, color).pixmap(18, 18))
@@ -1730,7 +1734,7 @@ class Controller(QObject):
         if not self.session:
             layout.addStretch()
             picture = label()
-            picture.setPixmap(icon("clock", "#897bb3").pixmap(44, 44))
+            picture.setPixmap(icon("clock", "#8e8e93").pixmap(44, 44))
             for item in [
                 picture,
                 label("No requests yet", "title"),
@@ -1929,6 +1933,33 @@ class Controller(QObject):
                 self.mic_test.status.setText("Listening…")
         self.bar.orb.level = value
 
+    preopened = None
+
+    def preopen(self, command):
+        """Open the named app while the rest of "open X and ..." is still being spoken."""
+        match = PREOPEN.match(command.strip())
+        if not match or self.task or self.pending or self.on_call or self.settings.guide:
+            return
+        if self.settings.confirm == "all":
+            return
+        action = launch_command(f"open {match[1]}", spoken=True)
+        if (
+            not action
+            or action.kind != "open"
+            or action.review(direct=True)
+            or action.text == self.preopened
+        ):
+            return
+        self.preopened = action.text
+        background(self.open_early, action.text)
+
+    def open_early(self, name):
+        try:
+            desktop.open_app(name)
+        except Exception:
+            # The task itself reports a failed launch once the request is final.
+            pass
+
     def speech(self, stop, turn, text, final):
         self.expire_follow_ups()
         if stop is not self.mic or (turn is not None and turn is not self.voice_turn):
@@ -1946,16 +1977,13 @@ class Controller(QObject):
         # Only a fresh local microphone turn can approve the displayed step.
         # Never interpret a late or misheard approval as another desktop request.
         command = voice.wake(text)
-        if command is not None and command.casefold().startswith("approve"):
-            if (
-                final
-                and turn is self.voice_turn
-                and self.pending
-                and self.pending.voice_code
-                and not self.on_call
-                and voice.approval_code(command.casefold()) == self.pending.voice_code
-            ):
-                self.approve()
+        answer = voice.approval_reply(command if command is not None else text)
+        if answer and self.pending and self.pending.kind == "approve":
+            if final and turn is self.voice_turn and self.pending.voice_code and not self.on_call:
+                if answer == "allow":
+                    self.approve()
+                else:
+                    self.cancel()
             return
         addressed = command is not None or self.awake or self.follow_until
         words = (command or text).casefold().rstrip(".!?")
@@ -1980,6 +2008,7 @@ class Controller(QObject):
             # Wake mode: ignore everything that does not start with the phrase.
             if not final:
                 if command is not None and not self.task:
+                    self.preopen(command)
                     self.wake_preview_until = monotonic() + 2.2
                     if not self.bar.voice_label.text():
                         self.refresh()
@@ -1995,6 +2024,8 @@ class Controller(QObject):
                 self.go_live(command)
                 return
         if not final:
+            if command is not None or self.awake:
+                self.preopen(command if command is not None else text)
             return
         if (
             self.follow_until
@@ -2027,6 +2058,9 @@ class Controller(QObject):
             self.approve()
         else:
             self.start(text, spoken=True)
+
+
+PREOPEN = re.compile(r"(?:please )?(?:open|launch|start) (.{2,40}?),? (?:and|then)\b", re.I)
 
 
 def main():

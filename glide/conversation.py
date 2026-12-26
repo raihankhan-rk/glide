@@ -137,7 +137,7 @@ def voice_follow_up(text, awaiting_reply=False):
     ):
         return False
     if awaiting_reply and re.fullmatch(
-        r"yes|no|ready|i(?:'m| am) (?:signed in|logged in|ready|done)(?: now)?|"
+        r"yes|no|ready|(?:yes,? )?(?:keep going|go on|continue|carry on)|i(?:'m| am) (?:signed in|logged in|ready|done)(?: now)?|"
         r"(?:use |choose )?(?:the )?(?:first|second|third|last) one|\d+(?: percent)?",
         words,
     ):

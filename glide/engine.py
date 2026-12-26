@@ -188,6 +188,23 @@ class ScreenChanged(Problem):
         self.approved = approved
 
 
+STALL_LOOKS = 8
+# A chase clicks for seconds on its own, so only a game-like request may use one.
+CHASE_TASK = re.compile(
+    r"\b(?:games?|reaction|aim(?:ing)?|click(?:ing)?[ -]speed|cps|whack|whac?k?[ -]?a[ -]?mole|moving targets?|"
+    r"as fast as (?:you can|possible)|chase)\b",
+    re.I,
+)
+
+
+def stalled_reply(count, done, reason="the screen stopped changing"):
+    notes = [line for line in done if line.startswith("say ")]
+    reply = f"I've taken {count} step{'s' if count != 1 else ''} and {reason}."
+    if notes:
+        reply += " Last note: " + notes[-1][4:].strip('"')[:140].rstrip(".") + "."
+    return reply + " Want me to keep going?"
+
+
 @dataclass
 class Settings:
     provider: str = "openrouter"
@@ -642,12 +659,24 @@ class Run:
         last_navigation = None
         blocked = []
         complex_task = providers.needs_reasoning(prompt, self.history, [], self.settings)
-        for turn in range(30):
+        # Long tasks have no step limit. They run until done, interrupted or stalled.
+        still, last_look = 0, None
+        turn = -1
+        while True:
+            turn += 1
             self.check()
             self.guard()
             browser_bounds = desktop.check_browser(self.inbox_browser, self.display_rect)
             front = desktop.foreground()
             frame = self.see()
+            # Count changed cells instead of averaging, so a filled field registers.
+            look = cv2.resize(frame, (320, 200), interpolation=cv2.INTER_AREA)
+            moving = last_look is None or (cv2.absdiff(last_look, look).max(axis=2) > 24).sum() >= 4
+            still = 0 if moving else still + 1
+            last_look = look
+            if still >= STALL_LOOKS:
+                self.awaiting_reply = True
+                return stalled_reply(self.count, done)
             if inbox and turn == 0 and self.inbox_browser == "dia":
                 left, top, right, bottom = browser_bounds or (0, 0, 1000, 1000)
                 labels = {
@@ -757,6 +786,13 @@ class Run:
                             'Use ask "question" if blocked.)'
                         )
                         break
+                    if action.kind == "chase" and not CHASE_TASK.search(request):
+                        invalid = "chase is only for reaction and aim games."
+                        done.append(
+                            "(Command rejected: chase is only for reaction, aim and click-speed "
+                            "games. Click each target once instead.)"
+                        )
+                        break
                     if any(same_target(action, prior) for prior in blocked):
                         invalid = "The same target is unchanged."
                         done.append(
@@ -775,9 +811,8 @@ class Run:
                         and action.command() in previous
                         and action.kind not in ("wait", "scroll", "move", "say")
                     ):
-                        raise Problem(
-                            "This step keeps repeating. I stopped before trying it again."
-                        )
+                        self.awaiting_reply = True
+                        return stalled_reply(self.count, done, "the same step keeps repeating")
                     # Only the first command is checked against the screenshot it was planned on;
                     # later ones in the same look land on a screen the earlier ones changed.
                     if line.lower().startswith("seek ") and batch:
@@ -877,7 +912,8 @@ class Run:
             except ScreenChanged as change:
                 # Discard the entire stale stream. Only replan once, in the same
                 # app, and never retry a reviewed action or an agent's script.
-                if refreshed or front is None or change.approved or desktop.foreground() != front:
+                # An approved step is planned again and, if still risky, asked again.
+                if refreshed or front is None or desktop.foreground() != front:
                     raise
                 self.guard()
                 refreshed = True
@@ -886,6 +922,9 @@ class Run:
             finally:
                 lines.close()
             self.check()
+            if batch:
+                # Each completed step earns one more replan when the view moves.
+                refreshed = False
             if retry_mark:
                 continue
             if unmarked_answer and not last_mark:
@@ -911,9 +950,9 @@ class Run:
                         )
                     if invalid:
                         if self.count:
-                            raise Problem(
-                                f"I completed {self.count} actions but couldn’t plan the next one. "
-                                "Tell me what to do from this screen."
+                            self.awaiting_reply = True
+                            return stalled_reply(
+                                self.count, done, "I couldn't plan the next step from this screen"
                             )
                         raise Problem(f"The model sent an invalid command. {invalid}")
                     raise Problem(
@@ -926,16 +965,18 @@ class Run:
                 strikes = 0
             waiting = bool(batch) and all(cmd == "wait" for cmd in batch)
             waits = waits + 1 if waiting else 0
-            if waits >= 5:
+            if waits >= 5 and still >= 4:
                 raise Problem("The page is still loading. Try again once it’s ready.")
             # Repeated waits are normal on a slow page. After a duplicate action
             # give the planner one fresh look with explicit recovery instructions.
             if batch and batch == previous and not waiting:
                 if repeated:
-                    raise Problem("This step keeps repeating. I couldn’t verify progress.")
+                    self.awaiting_reply = True
+                    return stalled_reply(self.count, done, "the same step keeps repeating")
                 done.append(
                     "(The last commands repeated. Check whether the goal is already met. "
-                    "If not, use another control or ask for the missing detail. Do not repeat them.)"
+                    "If not, use another control. Ask only for a decision or missing detail. "
+                    "Do not repeat them.)"
                 )
                 self.signal("status", "Rechecking")
                 repeated = True
@@ -944,6 +985,11 @@ class Run:
             previous = batch
             # Let the app redraw before the next look.
             start = monotonic()
+            if any(b.startswith("open app ") for b in batch):
+                # A launched app can take seconds to come forward.
+                deadline = monotonic() + 3
+                while desktop.foreground() == front and monotonic() < deadline:
+                    if self.stop.wait(0.1):
+                        break
             self.stop.wait(0.5 if any(b.startswith("open") for b in batch) else 0.12)
             self.timing("redraw", start)
-        raise Problem("Reached 30 looks. Check progress before continuing.")

@@ -604,6 +604,21 @@ class Desktop:
             raise Problem("That target does not stand out enough to chase.")
         smallest = 0.35 * max(area for area, _ in found)
         sx, sy = monitor["width"] / w, monitor["height"] / h
+        # Stay inside the window being played so a stray match never hits the Dock.
+        app = foreground() if sys.platform == "darwin" else None
+        rect = front_window_info(app)[1] if app else None
+        inside = rect and (
+            rect["X"],
+            rect["Y"],
+            rect["X"] + rect["Width"],
+            rect["Y"] + rect["Height"],
+        )
+        start_point = (round(x * sx) + monitor["left"], round(y * sy) + monitor["top"])
+        if inside and not (
+            inside[0] <= start_point[0] < inside[2] and inside[1] <= start_point[1] < inside[3]
+        ):
+            # The target is in a visible window behind the front one.
+            inside = None
         hits, last, clicked = 0, None, 0.0
         start = seen = time.perf_counter()
         while not stop.is_set() and time.perf_counter() - start < limit and hits < 5000:
@@ -615,6 +630,10 @@ class Desktop:
                 point = (round(cx * sx) + monitor["left"], round(cy * sy) + monitor["top"])
                 # The app may not have redrawn since the last click; give it a moment.
                 stale = last and math.dist(point, last) < 6 and now - clicked < 0.12
+                if inside and not (
+                    inside[0] <= point[0] < inside[2] and inside[1] <= point[1] < inside[3]
+                ):
+                    continue
                 if area >= smallest and not stale and (best is None or area > best[0]):
                     best = (area, point)
             if best:
@@ -624,6 +643,8 @@ class Desktop:
                 clicked = seen = time.perf_counter()
                 if hits % 25 == 0:
                     progress(hits)
+                    if app and foreground() != app:
+                        break
             elif now - seen > 1.5:
                 break
             else:

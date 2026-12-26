@@ -24,10 +24,10 @@ from PySide6.QtGui import (
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication, QWidget
 
-ACCENT = "#d4befc"
-INK = "#f9f5f4"
-MUTED = "#bcb6c5"
-RED = "#ff989c"
+ACCENT = "#0a84ff"
+INK = "#ffffff"
+MUTED = "#98989f"
+RED = "#ff453a"
 
 ICONS = {
     "cursor": "M3 3l17 7-7 3-3 7Z M13 13l7 7",
@@ -141,9 +141,9 @@ class Sky(QWidget):
         clip.addRoundedRect(rect, 20, 20)
         p.setClipPath(clip)
         sky = QRadialGradient(rect.center().x(), 34, 246)
-        sky.setColorAt(0, QColor("#594052"))
-        sky.setColorAt(0.5, QColor("#332c40"))
-        sky.setColorAt(1, QColor("#232129"))
+        sky.setColorAt(0, QColor("#1c1c1e"))
+        sky.setColorAt(0.5, QColor("#111113"))
+        sky.setColorAt(1, QColor("#000000"))
         p.fillRect(rect, sky)
         dots(p, rect, 16)
         p.end()
@@ -181,24 +181,18 @@ def card(p, rect, radius):
     p.setRenderHint(QPainter.Antialiasing)
     p.setPen(Qt.NoPen)
     for spread in range(10, 0, -1):
-        p.setBrush(QColor(14, 9, 23, 13 - spread))
+        p.setBrush(QColor(0, 0, 0, 2 * (11 - spread)))
         p.drawRoundedRect(
             rect.adjusted(-spread, -spread + 3, spread, spread + 3),
             radius + spread,
             radius + spread,
         )
     wash = QLinearGradient(rect.topLeft(), rect.bottomRight())
-    wash.setColorAt(0, QColor("#322b3e"))
-    wash.setColorAt(0.46, QColor("#211f28"))
-    wash.setColorAt(1, QColor("#18171c"))
+    wash.setColorAt(0, QColor("#111113"))
+    wash.setColorAt(1, QColor("#000000"))
     p.setBrush(wash)
-    p.setPen(QPen(QColor(255, 255, 255, 46), 1))
+    p.setPen(QPen(QColor(255, 255, 255, 34), 1))
     p.drawRoundedRect(rect, radius, radius)
-    if rect.height() > 58:
-        clip = QPainterPath()
-        clip.addRoundedRect(rect, radius, radius)
-        p.setClipPath(clip)
-        dots(p, rect, 15)
 
 
 class Orb(QWidget):
@@ -266,9 +260,9 @@ class Orb(QWidget):
         if self.busy:
             p.setRenderHint(QPainter.Antialiasing)
             sweep = QConicalGradient(rect.center(), -self.phase * 180 / pi)
-            sweep.setColorAt(0, QColor("#ffbd99"))
-            sweep.setColorAt(0.55, QColor(212, 190, 252, 120))
-            sweep.setColorAt(1, QColor(212, 190, 252, 0))
+            sweep.setColorAt(0, QColor("#0a84ff"))
+            sweep.setColorAt(0.55, QColor(100, 210, 255, 120))
+            sweep.setColorAt(1, QColor(100, 210, 255, 0))
             p.setPen(QPen(sweep, 2))
             p.drawEllipse(rect.adjusted(3, 3, -3, -3))
             rect.adjust(6, 6, -6, -6)
@@ -295,8 +289,8 @@ class Waveform(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         gradient = QLinearGradient(0, 0, self.width(), 0)
-        gradient.setColorAt(0, QColor("#b0a4ff" if self.dark else "#6952bb"))
-        gradient.setColorAt(1, QColor("#ffc8ab" if self.dark else "#d46e71"))
+        gradient.setColorAt(0, QColor("#64d2ff" if self.dark else "#0a84ff"))
+        gradient.setColorAt(1, QColor("#0a84ff" if self.dark else "#5e5ce6"))
         p.setPen(Qt.NoPen)
         p.setBrush(gradient)
         levels = self.orb.levels
@@ -791,12 +785,12 @@ class Overlay(QWidget):
             pointer.lineTo(18, 0)
             pointer.lineTo(23, 10)
             pointer.closeSubpath()
-            p.setPen(QPen(QColor("#33273f"), 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.setPen(QPen(QColor("#1c1c1e"), 1.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.setBrush(color)
             p.drawPath(pointer)
             p.restore()
         p.setPen(QPen(color, 1.5))
-        p.setBrush(QColor("#272033"))
+        p.setBrush(QColor("#1c1c1e"))
         p.drawRoundedRect(rect, 12, 12)
         if latest:
             glider(p, QRectF(rect.left() + 8, rect.top() + 5, 23, 22), tilt=-9)

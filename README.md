@@ -159,6 +159,15 @@ Unlock a Secret Service keyring to save keys, or set the corresponding environme
 
 **Experimental, x64.** The Python 3.12 dependencies resolve for Windows. Desktop operation remains unverified. After installing Git and uv, use the same commands in PowerShell or double-click **Start Glide.cmd**. Allow desktop apps to use the microphone for voice. Direct app launches are limited to Calculator, Notepad and Paint.
 
+## Benchmarks
+
+<p align="center"><img src="docs/assets/approval.png" width="440" alt="Glide asking to click Send, with Deny and Allow buttons"></p>
+<p align="center"><img src="docs/assets/home.png" width="600" alt="Glide Home listening, with every health check passing"></p>
+
+[docs/benchmarks.md](docs/benchmarks.md) compares each release on the same Mac tasks: launch speed, Calculator, browsing, approvals, long tasks, interruption and a Shotcut edit.
+In v0.10.0, every task passed except the Shotcut edit. Milo still reports it done before all three clips are on the timeline.
+The harness in [bench/macos](bench/macos) reruns them, and each release adds a column.
+
 ## Contribute
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the project map, development setup, tests, benchmarks, packaging and pull request guidelines. For help with setup, see [Troubleshooting](docs/guide.md#troubleshooting).

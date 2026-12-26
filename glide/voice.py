@@ -118,6 +118,17 @@ def approval_code(command):
     return "".join(digits.get(word, word) for word in words[1:])
 
 
+ALLOW = ("allow", "allow it", "approve", "approved", "go ahead", "confirm", "do it", "yes allow")
+DENY = ("deny", "don't", "do not", "reject", "decline", "no", "no don't", "cancel")
+
+
+def approval_reply(text):
+    """An exact spoken answer to an approval card: allow, deny or nothing."""
+    words = " ".join(re.findall(r"[\w']+", text.casefold().replace("’", "'")))
+    words = words.removeprefix("please ").removesuffix(" please")
+    return "allow" if words in ALLOW else "deny" if words in DENY else ""
+
+
 def wake(text):
     """Return the command that follows the wake phrase, or None when it was not said."""
     match = WAKE.search(text.lower())

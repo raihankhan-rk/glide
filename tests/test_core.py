@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from glide import desktop, providers, voice
-from glide.actions import Action, Problem, PRIMARY, reflex
+from glide.actions import Action, Problem, PRIMARY, consequence, reflex
 from glide.echo import Step, load_library, save_library
 from glide.engine import Notice, Run, Settings, stable
 
@@ -75,7 +75,7 @@ def test_reject_bad_actions(invalid):
         "click 1200 10 Off screen",
         "Sure! I will click the button.",
         "key ctrl+alt+delete",
-        "open Terminal",
+        "open Definitely Not An App",
         'type "a\nb"',
     ],
 )
@@ -299,6 +299,7 @@ def test_chase_clicks_each_target_as_it_moves(monkeypatch):
 
     monitor = {"left": 0, "top": 0, "width": 800, "height": 500}
     monkeypatch.setattr(desktop, "screen", lambda: (SimpleNamespace(grab=grab), monitor))
+    monkeypatch.setattr(desktop, "foreground", lambda: None)
     instance = Desktop.__new__(Desktop)
     instance.mouse = Mouse()
     instance.buttons = SimpleNamespace(left="left")
@@ -459,7 +460,7 @@ def test_any_web_address_or_installed_app_can_launch(monkeypatch):
     assert reflex("Open example.org in Dia and check the price") is None
     task.execute("Open Paper Studio")
     assert ran[-1] == Action.line("open app Paper Studio")
-    assert "approve" in notices
+    assert "approve" not in notices
     for invalid in (
         "file:///etc/test",
         "data:text/html,hi",
@@ -715,13 +716,11 @@ def test_changed_target_discards_old_batch_and_replans_once(monkeypatch):
 
     for confirm in ("all", "risky"):
         task, _, ran = simulate(monkeypatch, confirm=confirm, script=[plan, plan])
-        frames = iter([first, moved] * 2)
+        frames = iter([first, moved] * 4)
         monkeypatch.setattr(desktop, "capture", lambda: next(frames))
         with pytest.raises(Problem, match="screen changed"):
             task.execute("continue")
         assert not ran
-        if confirm == "all":
-            assert next(frames) is first
 
 
 def test_captured_strip_moves_before_approval_and_replans(monkeypatch):
@@ -1269,7 +1268,8 @@ def test_chat_payload_has_no_image(provider):
     settings.models[provider] = "example"
     _, data = providers.body(settings, "question", None, True)
     assert data["messages"][-1] == {"role": "user", "content": "question"}
-    assert data.get("system", data["messages"][0]["content"]) == providers.CHAT
+    system = data.get("system", data["messages"][0]["content"])
+    assert (system[0]["text"] if isinstance(system, list) else system) == providers.CHAT
     assert data["max_tokens"] == 4096
 
 
@@ -1394,16 +1394,80 @@ def test_local_voice_approval_is_bound_to_a_single_fresh_step(focus, monkeypatch
     previous = c.voice_turn
     event = Notice("approve", "Click Send", Action("click", "Send", 250, 300))
     c.handle(c.task, event)
-    assert len(event.voice_code) == 4
-    phrase = "Milo approve " + " ".join(event.voice_code)
-    c.speech(c.mic, previous, phrase, True)
-    c.speech(c.mic, c.voice_turn, phrase, False)
-    c.speech(c.mic, c.voice_turn, "Milo approve 0000", True)
+    assert event.voice_code and "Say “allow” or “deny”." in c.bar.text.text()
+    assert c.bar.accept.text() == "Allow" and c.bar.reject.text() == "Deny"
+    assert c.bar.approve_label == "Approve"
+    c.speech(c.mic, previous, "allow", True)
+    c.speech(c.mic, c.voice_turn, "allow", False)
+    c.speech(c.mic, c.voice_turn, "allow the other one", True)
     assert not focus.timers and not event.ready.is_set()
-    c.speech(c.mic, c.voice_turn, phrase, True)
+    c.speech(c.mic, c.voice_turn, "Milo, go ahead", True)
     focus.timers.pop(0)()
     assert event.ready.is_set() and not event.voice_code
-    assert voice.approval_code("approve two three four five") == "2345"
+
+
+def test_keep_going_answers_a_stalled_task_without_the_wake_phrase():
+    from glide.conversation import voice_follow_up
+
+    assert voice_follow_up("Keep going.", awaiting_reply=True)
+    assert voice_follow_up("yes, continue", awaiting_reply=True)
+    assert not voice_follow_up("keep going", awaiting_reply=False)
+
+
+def test_routine_keys_and_named_apps_skip_review(monkeypatch):
+    for key in ("shift+down", "alt+left", "shift+tab", "shift+a"):
+        assert not Action("key", key).review(), key
+    for key in ("cmd+q", "shift+enter", "alt+delete", "cmd+enter", "alt+s"):
+        assert Action("key", key).review(), key
+    from glide import actions
+
+    monkeypatch.setattr(actions, "installed_app", lambda name: name == "Shotcut")
+    shotcut = Action("open", "app Shotcut")
+    assert not shotcut.review(navigation="Open Shotcut and trim the clip")
+    assert shotcut.review(navigation="Edit the footage")
+    assert shotcut.review(navigation="Trim the clip but don't open Shotcut")
+
+
+def test_spoken_approval_words_and_consequences():
+    assert voice.approval_reply("Allow.") == voice.approval_reply("go ahead") == "allow"
+    assert voice.approval_reply("Deny") == voice.approval_reply("don’t") == "deny"
+    assert voice.approval_reply("yes") == voice.approval_reply("allow that email") == ""
+    assert "money" in consequence(Action("click", "Pay now", 1, 1))
+    assert "delete" in consequence(Action("click", "Delete file", 1, 1))
+    assert "send" in consequence(Action("click", "Send", 1, 1))
+
+
+def test_long_task_keeps_going_past_thirty_looks_and_asks_when_stalled(monkeypatch):
+    from glide import engine
+
+    script = ((f"click {100 + i * 37 % 800} {200 + i * 53 % 600} Clip {i}",) for i in range(10_000))
+    task, _, actions = simulate(monkeypatch, script=script)
+
+    def capture():
+        image = screen()
+        n = len(actions)
+        if n < 45:
+            cv2.putText(image, f"frame {n}", (40, 200), 0, 3, (0, 0, 0), 6)
+        return image
+
+    monkeypatch.setattr(desktop, "capture", capture)
+    reply = task.execute("Edit the footage in the video editor")
+    assert len(actions) > 40 and task.awaiting_reply
+    assert reply.endswith("Want me to keep going?")
+    assert engine.STALL_LOOKS == 8
+
+
+def test_speaking_open_x_and_opens_the_app_before_the_sentence_ends(focus, monkeypatch):
+    c = focus.controller
+    opened = []
+    monkeypatch.setattr(desktop, "open_app", opened.append)
+    monkeypatch.setattr("glide.app.background", lambda fn, *a: fn(*a))
+    c.mic = Event()
+    c.awake = True
+    c.speech(c.mic, c.voice_turn, "open calculator and multiply", False)
+    c.speech(c.mic, c.voice_turn, "open calculator and multiply forty two", False)
+    c.speech(c.mic, c.voice_turn, "open the door", False)
+    assert opened == ["calculator"]
 
 
 def test_approval_waits_for_original_window_and_fresh_consent(focus, monkeypatch):
@@ -2317,9 +2381,18 @@ def test_exact_color_and_duplicate(monkeypatch):
 
 def test_repeat_guard(monkeypatch):
     task, _, actions = simulate(monkeypatch, script=[["click 575 310 Details"]] * 5)
-    with pytest.raises(Problem, match="repeating"):
-        task.execute("Find the price")
-    assert len(actions) == 2
+    reply = task.execute("Find the price")
+    assert "the same step keeps repeating" in reply and reply.endswith("keep going?")
+    assert len(actions) == 2 and task.awaiting_reply
+
+
+def test_model_can_open_an_installed_app_without_the_app_prefix(monkeypatch):
+    from glide import actions
+
+    monkeypatch.setattr(actions, "installed_app", lambda name: name == "Shotcut")
+    assert Action.line("open Shotcut") == Action("open", "app Shotcut")
+    with pytest.raises(Problem):
+        Action.line("open Nonexistent Thing")
 
 
 def test_video_seek_after_loading_and_recovery(monkeypatch):
@@ -3200,3 +3273,48 @@ def test_decoder_keeps_audio_after_bare_wake_phrase():
     assert decoder.woke
     decoder.segment(np.ones(800, np.float32))
     assert decoder.pending().tolist() == [1.0] * 800
+
+
+def test_chase_is_rejected_outside_games(monkeypatch):
+    chased = []
+    script = iter([("chase 500 500 Next button",), ('done "Done"',)])
+    task, _, actions = simulate(monkeypatch, script=script)
+    task.device.chase = lambda *a: chased.append(a) or 1
+    task.execute("follow the instruction on this page step by step until the page says Done")
+    assert not chased
+
+    script = iter([("chase 500 500 red square",), ('done "Done"',)])
+    task, _, actions = simulate(monkeypatch, script=script)
+    task.device.chase = lambda *a: chased.append(a) or 1
+    task.execute("play the aim trainer game")
+    assert len(chased) == 1
+
+
+def test_planner_knows_mac_file_dialogs_and_keypads():
+    assert "cmd+shift+g" in providers.SYSTEM and "only when every file" in providers.SYSTEM
+    assert "type the requested file name" in providers.SYSTEM
+    assert "shift+down" in providers.SYSTEM
+    assert "type the numbers and operators" in providers.SYSTEM
+
+
+def test_keep_going_on_a_game_may_still_chase(monkeypatch):
+    chased = []
+    script = iter([("chase 500 500 red square",), ('done "Done"',)])
+    task, _, _ = simulate(monkeypatch, script=script)
+    task.history = [{"request": "play the aim trainer game", "reply": "Want me to keep going?"}]
+    task.device.chase = lambda *a: chased.append(a) or 1
+    task.execute("keep going")
+    assert len(chased) == 1
+
+
+def test_go_to_folder_needs_no_approval():
+    assert not Action("key", "cmd+shift+g").review()
+
+
+def test_whac_a_mole_counts_as_a_game():
+    from glide.engine import CHASE_TASK
+
+    assert CHASE_TASK.search("Play Whac-A-Mole")
+    assert CHASE_TASK.search("Play Whac A Mole") and CHASE_TASK.search("whackamole")
+    assert not CHASE_TASK.search("click Next on each step")
+    assert not CHASE_TASK.search("click each mole on the lab results page")

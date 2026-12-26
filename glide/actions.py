@@ -96,6 +96,7 @@ for modifier in ("cmd", "ctrl"):
         "z",
         "shift+z",
         "shift+t",
+        "shift+g",
         "enter",
         "left",
         "right",
@@ -211,12 +212,16 @@ class Action:
     def review(self, confirm="risky", direct=False, *, navigation=""):
         """Keep send shortcuts and named risky targets behind review even for direct input."""
         if self.kind == "key" and (
-            self.text in ("cmd+enter", "ctrl+enter") or self.text not in KEYS
+            self.text in ("cmd+enter", "ctrl+enter")
+            or (self.text not in KEYS and not selection_key(self.text))
         ):
             return True
         if self.kind == "open":
             target = self.text.partition(" in ")[0]
-            if target.startswith(("app ", "http://")):
+            if target.startswith("http://"):
+                return True
+            # An app the user named is routine. One chosen from the screen still asks.
+            if target.startswith("app ") and not named_app(target[4:], navigation):
                 return True
             if target.startswith("https://") and not direct:
                 if not navigation or not routine_web_url(target, navigation):
@@ -279,7 +284,11 @@ class Action:
             return cls(kind, rest)
         if kind == "open":
             target = rest.strip('"')
-            return launch_command("open " + target, model=True) or cls(kind, target)
+            action = launch_command("open " + target, model=True)
+            if action is None and " in " not in target and installed_app(target):
+                # Models often drop the "app" prefix for an installed app such as Shotcut.
+                action = cls(kind, "app " + target)
+            return action or cls(kind, target)
         if kind == "key":
             return cls(kind, rest.strip('"').lower())
         if kind == "wait":
@@ -560,6 +569,44 @@ def inbox_launch(prompt, *, spoken=False):
                     browser = browsers.pop()
                 return Action("open", "linkedin messaging" + (f" in {browser}" if browser else ""))
     return None
+
+
+def named_app(app, request):
+    """The request asks for this app, not to avoid it."""
+    for match in re.finditer(rf"(?<!\w){re.escape(app)}(?!\w)", request, re.I):
+        before = request[max(0, match.start() - 30) : match.start()].casefold()
+        if not re.search(
+            r"\b(?:don'?t|do not|never|not|without|instead of|except|avoid)\b", before
+        ):
+            return True
+    return False
+
+
+def selection_key(text):
+    """Shift or Option with a navigation key moves or selects. Alt+letter can be Send."""
+    *mods, key = text.split("+")
+    return (
+        bool(mods)
+        and set(mods) <= {"shift", "alt"}
+        and key not in ("enter", "return", "delete", "backspace")
+        and (key in KEYS or (mods == ["shift"] and len(key) == 1))
+    )
+
+
+def consequence(action):
+    """One line on why a step waits for approval."""
+    text = action.text.casefold()
+    if action.kind == "key":
+        return "This shortcut could send or submit something."
+    if action.kind == "open":
+        return "This opens something that could change your account or computer."
+    if re.search(r"\b(?:pay|buy|order|purchase|checkout|subscribe|donate|transfer)", text):
+        return "This could spend money."
+    if re.search(r"\b(?:delete|remove|erase|trash|uninstall|discard|reset)", text):
+        return "This could delete something."
+    if re.search(r"\b(?:send|post|publish|share|submit|reply|tweet|invite)", text):
+        return "This could send or publish something."
+    return "This could change something that's hard to undo."
 
 
 def reflex(prompt: str, *, spoken=False) -> Action | None:
