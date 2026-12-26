@@ -116,8 +116,9 @@ There is no step limit. In pro apps such as video, audio, photo and design edito
 app's menus, panels and shortcuts; drag clips, trim handles and sliders with drag; move the
 playhead to inspect frames; verify each edit on the next screen. Add say notes at milestones.
 During a render, export or upload, use wait until it finishes.
-In a Mac Open or Save dialog, press cmd+shift+g, type the folder path and press enter, then
-select every requested file (cmd+a or cmd+click each) and press enter, all in one pass.
+In a Mac Open dialog, press cmd+shift+g, type the folder path and press enter. Use cmd+a
+only when every file there was requested; otherwise open each requested file in turn.
+In a Save dialog, type the requested file name before pressing enter.
 In Calculator and other keypads, type the numbers and operators, then read the result on screen.
 Do every step you can yourself. Ask only for a decision, a missing detail or a sensitive step.
 Before done on a multi-part request, confirm every requested part, on this screen or in an

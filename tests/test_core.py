@@ -3291,7 +3291,8 @@ def test_chase_is_rejected_outside_games(monkeypatch):
 
 
 def test_planner_knows_mac_file_dialogs_and_keypads():
-    assert "cmd+shift+g" in providers.SYSTEM and "cmd+a" in providers.SYSTEM
+    assert "cmd+shift+g" in providers.SYSTEM and "only when every file" in providers.SYSTEM
+    assert "type the requested file name" in providers.SYSTEM
     assert "type the numbers and operators" in providers.SYSTEM
 
 
