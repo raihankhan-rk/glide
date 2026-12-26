@@ -573,13 +573,13 @@ def inbox_launch(prompt, *, spoken=False):
 
 
 def selection_key(text):
-    """Shift or Option with a navigation key or letter moves or selects; it never submits."""
+    """Shift or Option with a navigation key moves or selects. Alt+letter can be Send."""
     *mods, key = text.split("+")
     return (
         bool(mods)
         and set(mods) <= {"shift", "alt"}
         and key not in ("enter", "return", "delete", "backspace")
-        and (key in KEYS or len(key) == 1)
+        and (key in KEYS or (mods == ["shift"] and len(key) == 1))
     )
 
 

@@ -1417,7 +1417,7 @@ def test_keep_going_answers_a_stalled_task_without_the_wake_phrase():
 def test_routine_keys_and_named_apps_skip_review(monkeypatch):
     for key in ("shift+down", "alt+left", "shift+tab", "shift+a"):
         assert not Action("key", key).review(), key
-    for key in ("cmd+q", "shift+enter", "alt+delete", "cmd+enter"):
+    for key in ("cmd+q", "shift+enter", "alt+delete", "cmd+enter", "alt+s"):
         assert Action("key", key).review(), key
     from glide import actions
 
