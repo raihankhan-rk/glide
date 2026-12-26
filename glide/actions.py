@@ -220,9 +220,7 @@ class Action:
             if target.startswith("http://"):
                 return True
             # An app the user named is routine. One chosen from the screen still asks.
-            if target.startswith("app ") and not re.search(
-                rf"(?<!\w){re.escape(target[4:])}(?!\w)", navigation, re.I
-            ):
+            if target.startswith("app ") and not named_app(target[4:], navigation):
                 return True
             if target.startswith("https://") and not direct:
                 if not navigation or not routine_web_url(target, navigation):
@@ -570,6 +568,15 @@ def inbox_launch(prompt, *, spoken=False):
                     browser = browsers.pop()
                 return Action("open", "linkedin messaging" + (f" in {browser}" if browser else ""))
     return None
+
+
+def named_app(app, request):
+    """The request asks for this app, not to avoid it."""
+    for match in re.finditer(rf"(?<!\w){re.escape(app)}(?!\w)", request, re.I):
+        before = request[max(0, match.start() - 30) : match.start()].casefold()
+        if not re.search(r"\b(?:don'?t|do not|never|not|without|instead of|except|avoid)\b", before):
+            return True
+    return False
 
 
 def selection_key(text):

@@ -1425,6 +1425,7 @@ def test_routine_keys_and_named_apps_skip_review(monkeypatch):
     shotcut = Action("open", "app Shotcut")
     assert not shotcut.review(navigation="Open Shotcut and trim the clip")
     assert shotcut.review(navigation="Edit the footage")
+    assert shotcut.review(navigation="Trim the clip but don't open Shotcut")
 
 
 def test_spoken_approval_words_and_consequences():
