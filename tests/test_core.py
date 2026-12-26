@@ -75,7 +75,7 @@ def test_reject_bad_actions(invalid):
         "click 1200 10 Off screen",
         "Sure! I will click the button.",
         "key ctrl+alt+delete",
-        "open Terminal",
+        "open Definitely Not An App",
         'type "a\nb"',
     ],
 )
@@ -299,6 +299,7 @@ def test_chase_clicks_each_target_as_it_moves(monkeypatch):
 
     monitor = {"left": 0, "top": 0, "width": 800, "height": 500}
     monkeypatch.setattr(desktop, "screen", lambda: (SimpleNamespace(grab=grab), monitor))
+    monkeypatch.setattr(desktop, "foreground", lambda: None)
     instance = Desktop.__new__(Desktop)
     instance.mouse = Mouse()
     instance.buttons = SimpleNamespace(left="left")
@@ -1413,6 +1414,16 @@ def test_keep_going_answers_a_stalled_task_without_the_wake_phrase():
     assert voice_follow_up("Keep going.", awaiting_reply=True)
     assert voice_follow_up("yes, continue", awaiting_reply=True)
     assert not voice_follow_up("keep going", awaiting_reply=False)
+
+
+def test_routine_keys_and_named_apps_skip_review():
+    for key in ("shift+down", "alt+left", "shift+tab", "shift+a"):
+        assert not Action("key", key).review(), key
+    for key in ("cmd+q", "shift+enter", "alt+delete", "cmd+enter"):
+        assert Action("key", key).review(), key
+    shotcut = Action("open", "app Shotcut")
+    assert not shotcut.review(navigation="Open Shotcut and trim the clip")
+    assert shotcut.review(navigation="Edit the footage")
 
 
 def test_spoken_approval_words_and_consequences():
