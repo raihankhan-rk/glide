@@ -3339,6 +3339,7 @@ def test_tell_me_when_watches_a_still_screen_without_stalling(monkeypatch):
     from glide.conversation import text_only
 
     assert not text_only("Tell me when the render finishes", [])
+    assert not engine.WATCH.search("tell me if 17 is prime")
     resumed = [{"request": "Tell me when the render finishes", "awaiting_reply": True}]
     task, _, _ = simulate(monkeypatch, script=[["wait"]] * 7 + [['done "It finished."']])
     task.history = resumed

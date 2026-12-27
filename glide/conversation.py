@@ -157,7 +157,7 @@ def voice_follow_up(text, awaiting_reply=False):
 
 # A request to watch the screen until something happens.
 WATCH = re.compile(
-    r"\b(?:tell|let|notify|alert|ping|ring) (?:me|us) (?:know )?(?:when|once|as soon as|if)\b"
+    r"\b(?:tell|let|notify|alert|ping|ring) (?:me|us) (?:know )?(?:when|once|as soon as)\b"
     r"|\b(?:wait|watch) (?:until|till|for)\b|\bkeep an eye on\b",
     re.I,
 )

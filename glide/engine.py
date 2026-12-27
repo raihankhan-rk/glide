@@ -669,7 +669,7 @@ class Run:
             WATCH.search(prompt)
             or (resumed.get("awaiting_reply") and WATCH.search(resumed.get("request", "")))
         )
-        watch_started = monotonic()
+        watch_started, overtime = monotonic(), False
         turn = -1
         while True:
             turn += 1
@@ -685,7 +685,9 @@ class Run:
             last_look = look
             watched = monotonic() - watch_started >= WATCH_LIMIT
             patient = watching and waits and not watched
-            if (still >= STALL_LOOKS and not patient) or (watching and waits and watched):
+            # At the limit the planner still gets this screen once, so a late change counts.
+            overtime, late = watching and waits and watched, overtime
+            if (still >= STALL_LOOKS and not patient) or (overtime and late):
                 self.awaiting_reply = True
                 return stalled_reply(
                     self.count, done, "it still hasn't happened" if watching else None
