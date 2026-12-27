@@ -3356,6 +3356,7 @@ def test_applescript_limits_and_failures(monkeypatch):
         Action("script", "\n".join(["beep"] * 13))
     with pytest.raises(Problem):
         Action("script", "x" * 601)
+    assert Action("script", "\n".join(["beep"] * 12) + "\n").kind == "script"
     assert "\\n between lines" in providers.SYSTEM
     task, notices, ran = simulate(monkeypatch)
     task.device.act = lambda action, *args: (False, "Error: no such app")

@@ -177,7 +177,7 @@ class Action:
         if self.kind == "script" and not self.text.strip():
             raise Problem("Write the AppleScript to run.")
         if self.kind == "script" and (
-            len(self.text) > SCRIPT_CHARS or self.text.count("\n") >= SCRIPT_LINES
+            len(self.text) > SCRIPT_CHARS or self.text.strip().count("\n") >= SCRIPT_LINES
         ):
             # The approval card shows the whole script, so it has to fit there.
             raise Problem(f"Keep the script to {SCRIPT_LINES} lines and {SCRIPT_CHARS} characters.")

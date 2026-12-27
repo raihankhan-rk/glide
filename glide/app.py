@@ -687,6 +687,8 @@ class Controller(QObject):
         if event.kind == "approve" and event.action.kind == "script":
             # Show the whole script, so Allow means allowing what it actually does.
             message = "Run this AppleScript?\n" + event.action.text.strip()
+            if getattr(self.task, "job", None):
+                message += "\nIts output goes back to the agent that sent this request."
         if event.kind == "approve":
             message += "\n" + consequence(event.action)
         event.voice_code = ""
