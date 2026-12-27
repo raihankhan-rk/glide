@@ -3318,3 +3318,21 @@ def test_whac_a_mole_counts_as_a_game():
     assert CHASE_TASK.search("Play Whac A Mole") and CHASE_TASK.search("whackamole")
     assert not CHASE_TASK.search("click Next on each step")
     assert not CHASE_TASK.search("click each mole on the lab results page")
+
+
+def test_tell_me_when_watches_a_still_screen_without_stalling(monkeypatch):
+    from glide import engine
+
+    script = [["wait"]] * 12 + [['done "The render finished."']]
+    task, notices, actions = simulate(monkeypatch, script=script)
+    pauses = []
+    monkeypatch.setattr(task.stop, "wait", lambda seconds: pauses.append(seconds) or False)
+    assert task.execute("Tell me when the render finishes") == "The render finished."
+    assert not actions and max(pauses) == 15 and "status" in notices
+    task, _, _ = simulate(monkeypatch, script=[["wait"]] * 12)
+    monkeypatch.setattr(task.stop, "wait", lambda seconds: False)
+    with pytest.raises(Problem):
+        task.execute("Open the downloads page")
+    assert engine.WATCH.search("let me know when Bob replies")
+    assert engine.WATCH.search("keep an eye on the build")
+    assert not engine.WATCH.search("tell me what this says")

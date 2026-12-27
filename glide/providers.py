@@ -116,6 +116,8 @@ There is no step limit. In pro apps such as video, audio, photo and design edito
 app's menus, panels and shortcuts; drag clips, trim handles and sliders with drag; move the
 playhead to inspect frames; verify each edit on the next screen. Add say notes at milestones.
 During a render, export or upload, use wait until it finishes.
+For "tell me when …" or "wait until …", look at the screen and use wait while it hasn't
+happened yet, without touching anything. Once it happens, finish with done saying what you saw.
 In a Mac Open dialog, press cmd+shift+g, type the folder path and press enter. Use cmd+a
 only when every file there was requested. For adjacent files, click the first and extend with
 shift+down. An editor adds each file it opens, so open others in turn there; an upload keeps

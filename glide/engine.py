@@ -189,6 +189,13 @@ class ScreenChanged(Problem):
 
 
 STALL_LOOKS = 8
+# "Tell me when …" watches an unchanging screen for up to an hour, looking less often over time.
+WATCH = re.compile(
+    r"\b(?:tell|let|notify|alert|ping|ring) (?:me|us) (?:know )?(?:when|once|as soon as|if)\b"
+    r"|\b(?:wait|watch) (?:until|till|for)\b|\bkeep an eye on\b",
+    re.I,
+)
+WATCH_LIMIT = 3600
 # A chase clicks for seconds on its own, so only a game-like request may use one.
 CHASE_TASK = re.compile(
     r"\b(?:games?|reaction|aim(?:ing)?|click(?:ing)?[ -]speed|cps|whack|whac?k?[ -]?a[ -]?mole|moving targets?|"
@@ -197,7 +204,8 @@ CHASE_TASK = re.compile(
 )
 
 
-def stalled_reply(count, done, reason="the screen stopped changing"):
+def stalled_reply(count, done, reason=None):
+    reason = reason or "the screen stopped changing"
     notes = [line for line in done if line.startswith("say ")]
     reply = f"I've taken {count} step{'s' if count != 1 else ''} and {reason}."
     if notes:
@@ -661,6 +669,7 @@ class Run:
         complex_task = providers.needs_reasoning(prompt, self.history, [], self.settings)
         # Long tasks have no step limit. They run until done, interrupted or stalled.
         still, last_look = 0, None
+        watching, watch_started = bool(WATCH.search(prompt)), monotonic()
         turn = -1
         while True:
             turn += 1
@@ -674,9 +683,12 @@ class Run:
             moving = last_look is None or (cv2.absdiff(last_look, look).max(axis=2) > 24).sum() >= 4
             still = 0 if moving else still + 1
             last_look = look
-            if still >= STALL_LOOKS:
+            patient = watching and waits and monotonic() - watch_started < WATCH_LIMIT
+            if still >= STALL_LOOKS and not patient:
                 self.awaiting_reply = True
-                return stalled_reply(self.count, done)
+                return stalled_reply(
+                    self.count, done, "it still hasn't happened" if watching else None
+                )
             if inbox and turn == 0 and self.inbox_browser == "dia":
                 left, top, right, bottom = browser_bounds or (0, 0, 1000, 1000)
                 labels = {
@@ -965,7 +977,7 @@ class Run:
                 strikes = 0
             waiting = bool(batch) and all(cmd == "wait" for cmd in batch)
             waits = waits + 1 if waiting else 0
-            if waits >= 5 and still >= 4:
+            if waits >= 5 and still >= 4 and not watching:
                 raise Problem("The page is still loading. Try again once it’s ready.")
             # Repeated waits are normal on a slow page. After a duplicate action
             # give the planner one fresh look with explicit recovery instructions.
@@ -992,4 +1004,8 @@ class Run:
                     if self.stop.wait(0.1):
                         break
             self.stop.wait(0.5 if any(b.startswith("open") for b in batch) else 0.12)
+            if watching and waiting:
+                # Nothing to do until it happens: look less often, up to every 15 seconds.
+                self.signal("status", "Watching")
+                self.stop.wait(min(2**waits, 15))
             self.timing("redraw", start)
