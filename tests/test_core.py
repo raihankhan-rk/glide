@@ -3322,7 +3322,7 @@ def test_whac_a_mole_counts_as_a_game():
 
 
 def first(text):
-    return json.loads(text.split("\n", 1)[0])
+    return json.JSONDecoder().raw_decode(text[text.index("{") :])[0]
 
 
 def test_front_window_controls_reach_the_planner_in_image_coordinates():
@@ -3332,13 +3332,11 @@ def test_front_window_controls_reach_the_planner_in_image_coordinates():
         "button 'Export' 500 100",
         "field 'Name = clip 1' 0 1000",
     ]
-    claude = json.loads(
+    claude = first(
         providers.context("Export", [], [], Settings(), pixels=(1280, 811), controls=named)
     )
     assert claude["front window controls"][0] == "button 'Export' 640 81"
-    assert "front window controls" not in json.loads(
-        providers.context("Export", [], [], Settings())
-    )
+    assert "front window controls" not in first(providers.context("Export", [], [], Settings()))
 
 
 def test_controls_are_empty_off_macos(monkeypatch):
