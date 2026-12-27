@@ -545,7 +545,7 @@ def needs_reasoning(prompt, history, done, settings):
     return bool(MULTI_STEP.search(request) or FORM.search(request)) or stripe_coupon(request)
 
 
-def context(prompt, history, done, settings, pointer=None, pixels=None):
+def context(prompt, history, done, settings, pointer=None, pixels=None, controls=()):
     state = {
         "platform": sys.platform,
         "launch shortcuts": list(APPS),
@@ -658,6 +658,16 @@ def context(prompt, history, done, settings, pointer=None, pixels=None):
         state["coordinates"] = "Integers 0..1000 on each axis. Bottom right is 1000 1000."
         if pointer is not None:
             state["user pointer X Y (0..1000)"] = [pointer.x, pointer.y]
+    if controls:
+        w, h = pixels or (1001, 1001)
+        state["front window controls"] = [
+            f"{kind} {name!r} {round(x * (w - 1) / 1000)} {round(y * (h - 1) / 1000)}"
+            for kind, name, x, y in controls
+        ]
+        state["controls note"] = (
+            "Named by the app's Accessibility data, at the same coordinates as the image. "
+            "Prefer a listed position when it matches your target; the image wins if they differ."
+        )
     if re.search(r"\b(you ?tube|video|skip to|seek|timestamp|chapter)\b", prompt, re.I):
         state["video controls"] = VIDEO
     if re.search(r"\bprofiles?\b", prompt, re.I):
@@ -708,7 +718,7 @@ def normalize_coordinates(line, pixels):
     return " ".join([verb, *parts])
 
 
-def stream(frame, prompt, history, done, settings, stop, pointer=None):
+def stream(frame, prompt, history, done, settings, stop, pointer=None, controls=()):
     """Yield complete command lines as they arrive. Returns promptly when stop is set."""
     claude = settings.provider == "anthropic" or (
         settings.provider == "openrouter"
@@ -716,7 +726,7 @@ def stream(frame, prompt, history, done, settings, stop, pointer=None):
     )
     pixels = image_size(frame) if claude else None
     reason = needs_reasoning(prompt, history, done, settings)
-    text = context(prompt, history, done, settings, pointer, pixels)
+    text = context(prompt, history, done, settings, pointer, pixels, controls)
     started = perf_counter()
     view = pointer_view(frame, pointer) if pointer is not None else frame
     image = jpeg(view, settings.provider == "ollama")

@@ -40,6 +40,7 @@ def simulate(monkeypatch, *, guide=False, confirm="risky", respond=None, script=
 
     monkeypatch.setattr(desktop, "capture", screen)
     monkeypatch.setattr(desktop, "label_command", lambda *_: None)
+    monkeypatch.setattr(desktop, "controls", lambda *_: [])
     looks = iter(script)
     monkeypatch.setattr(providers, "stream", lambda *_: (line for line in next(looks, ())))
     task = Run(device, Settings(guide=guide, confirm=confirm), received)
@@ -1691,7 +1692,7 @@ def test_reasoning_on_complex_requests_and_stalled_navigation(monkeypatch):
     )
     decisions = []
 
-    def stream(frame, prompt, history, done, settings, stop, pointer):
+    def stream(frame, prompt, history, done, settings, stop, pointer, *_):
         decisions.append(providers.needs_reasoning(prompt, history, done, settings))
         yield next(attempts)
 
@@ -1787,7 +1788,7 @@ def test_hover_guide_draws_multiple_marks_and_finishes_explanation(monkeypatch):
     )
     original = task.settings
 
-    def answer(frame, prompt, history, done, settings, stop, pointer):
+    def answer(frame, prompt, history, done, settings, stop, pointer, *_):
         assert settings.guide
         assert pointer == Action("point", "", 575, 310)
         view = providers.pointer_view(frame, pointer)
@@ -1846,7 +1847,7 @@ def test_help_defaults_to_drawing_even_for_text_only_responses(monkeypatch):
     task, _, actions = simulate(monkeypatch, respond=receive)
     task.history = [{"request": "Where should I apply?", "reply": "Use Apply."}]
 
-    def planner(frame, prompt, history, done, settings, stop, pointer):
+    def planner(frame, prompt, history, done, settings, stop, pointer, *_):
         assert settings.guide and history == task.history
         assert providers.body(settings, "", "")[1]["messages"][0]["content"] == providers.GUIDE
         if not done:
@@ -3318,3 +3319,28 @@ def test_whac_a_mole_counts_as_a_game():
     assert CHASE_TASK.search("Play Whac A Mole") and CHASE_TASK.search("whackamole")
     assert not CHASE_TASK.search("click Next on each step")
     assert not CHASE_TASK.search("click each mole on the lab results page")
+
+
+def first(text):
+    return json.loads(text.split("\n", 1)[0])
+
+
+def test_front_window_controls_reach_the_planner_in_image_coordinates():
+    named = [("button", "Export", 500, 100), ("field", "Name = clip 1", 0, 1000)]
+    plain = first(providers.context("Export", [], [], Settings(), controls=named))
+    assert plain["front window controls"] == [
+        "button 'Export' 500 100",
+        "field 'Name = clip 1' 0 1000",
+    ]
+    claude = json.loads(
+        providers.context("Export", [], [], Settings(), pixels=(1280, 811), controls=named)
+    )
+    assert claude["front window controls"][0] == "button 'Export' 640 81"
+    assert "front window controls" not in json.loads(
+        providers.context("Export", [], [], Settings())
+    )
+
+
+def test_controls_are_empty_off_macos(monkeypatch):
+    monkeypatch.setattr(desktop.sys, "platform", "linux")
+    assert desktop.controls() == []
