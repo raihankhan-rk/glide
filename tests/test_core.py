@@ -3352,7 +3352,7 @@ def test_milo_speaks_answers_and_ignores_its_own_voice(focus):
             return self.on
 
         def echo(self, heard):
-            return heard.casefold().startswith("milo is")
+            return heard.casefold().startswith("milo is") or "stop" in heard.casefold()
 
         def hush(self):
             self.on = False

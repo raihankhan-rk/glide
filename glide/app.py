@@ -2001,13 +2001,14 @@ class Controller(QObject):
             return
         if self.mouth.busy():
             # The microphone hears Milo's own reply. Only "Milo …" or a bare stop cuts in.
-            if text.casefold().strip(" .!?") in STOP_WORDS:
+            asked = voice.wake(text)
+            if (text if asked is None else asked).casefold().strip(" ,.!?") in STOP_WORDS:
                 if final:
                     self.stop()
                 else:
                     self.mouth.hush()
                 return
-            if voice.wake(text) is None or self.mouth.echo(text):
+            if asked is None or self.mouth.echo(text):
                 return
             self.mouth.hush()
         # Only a fresh local microphone turn can approve the displayed step.
