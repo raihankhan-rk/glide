@@ -3352,6 +3352,8 @@ def test_questions_about_app_data_reach_the_desktop():
         "What's on my calendar tomorrow?",
         "How many reminders do I have in Reminders?",
         "What's the latest message in the Messages app?",
+        "How many unread emails do I have in Mail?",
+        "What are my events tomorrow?",
     ):
         assert not text_only(prompt, []), prompt
     assert text_only("How many notes are in a major scale?", [])
