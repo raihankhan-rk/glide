@@ -741,6 +741,7 @@ class Run:
             start = monotonic()
             named = desktop.controls()
             self.timing("controls", start)
+            self.check()
             lines = providers.stream(
                 frame, prompt, self.history, done, self.settings, self.stop, pointer, named
             )

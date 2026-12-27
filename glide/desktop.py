@@ -499,7 +499,7 @@ def _mac_controls(pid, limit, budget):
         if children:
             queue.extend(children)
         kind = CONTROL_ROLES.get(role)
-        if not kind:
+        if not kind or perf_counter() >= deadline:
             continue
         secure = (get(element, "AXSubrole") or "") == "AXSecureTextField"
         name = ""
@@ -508,7 +508,8 @@ def _mac_controls(pid, limit, budget):
             if isinstance(value, str) and value.strip():
                 name = value.strip()
                 break
-        if kind in ("field", "text area", "combo box", "pop-up") and not secure:
+        # Only single-line values: a text area's start can be scrolled out of view.
+        if kind in ("field", "combo box", "pop-up") and not secure:
             value = get(element, "AXValue")
             if isinstance(value, str) and value.strip():
                 shown = " ".join(value.split())
