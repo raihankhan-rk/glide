@@ -308,6 +308,7 @@ class Run:
         self.steps = []
         self.busy = False
         self.watch = None
+        self.watching = False
         self.target = None
         self.prompt = ""
         self.spoken = False
@@ -693,6 +694,7 @@ class Run:
                 and WATCH.search(self.unfinished_watch())
             )
         )
+        self.watching = watching
         watch_started, overtime = monotonic(), False
         turn = -1
         while True:

@@ -792,7 +792,9 @@ class Controller(QObject):
                 task.prompt,
                 message,
                 seen_by(task.settings),
-                awaiting_reply=task.awaiting_reply and not error,
+                # A watch the user stopped can still pick up with "keep going".
+                awaiting_reply=(task.awaiting_reply and not error)
+                or bool(error and getattr(task, "watching", False)),
                 chat=task.chat and not error,
             )
             self.session = (self.session + [turn])[-30:]
