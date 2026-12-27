@@ -42,6 +42,7 @@ def simulate(monkeypatch, *, guide=False, confirm="risky", respond=None, script=
     monkeypatch.setattr(desktop, "label_command", lambda *_: None)
     looks = iter(script)
     monkeypatch.setattr(providers, "stream", lambda *_: (line for line in next(looks, ())))
+    monkeypatch.setattr(providers, "second_look", lambda *_: "")
     task = Run(device, Settings(guide=guide, confirm=confirm), received)
     return task, notices, actions
 
@@ -3318,3 +3319,54 @@ def test_whac_a_mole_counts_as_a_game():
     assert CHASE_TASK.search("Play Whac A Mole") and CHASE_TASK.search("whackamole")
     assert not CHASE_TASK.search("click Next on each step")
     assert not CHASE_TASK.search("click each mole on the lab results page")
+
+
+def test_second_look_sends_a_gap_back_before_done(monkeypatch):
+    from glide import engine
+
+    plans = iter(
+        [
+            ["click 100 300 Clip 1", "click 200 300 Clip 2", "click 300 300 Clip 3", 'done "Done"'],
+            ["drag 300 300 400 400 Clip 3", 'done "All three clips are on the timeline"'],
+        ]
+    )
+    seen, gaps = [], iter(["clip 3 is not on the timeline", ""])
+    task, _, ran = simulate(monkeypatch)
+    monkeypatch.setattr(engine, "same", lambda *_: False, raising=False)
+
+    def planner(frame, prompt, history, done, *_):
+        seen.append(list(done))
+        return (line for line in next(plans, ['done "Done"']))
+
+    monkeypatch.setattr(providers, "stream", planner)
+    monkeypatch.setattr(providers, "second_look", lambda *_: next(gaps))
+    reply = task.execute("Put the three clips on the timeline")
+    assert reply == "All three clips are on the timeline"
+    assert len(ran) == 4
+    assert any("clip 3 is not on the timeline" in step for step in seen[1])
+
+
+def test_second_look_skips_opens_questions_and_stops_after_two(monkeypatch):
+    task, _, _ = simulate(monkeypatch)
+    done = ["open app Calculator"]
+    assert not task.needs_second_look("Open Calculator", done, Action("done", "Done"))
+    many = ["click 1 300 A", "click 2 300 B", "type hello"]
+    assert task.needs_second_look("Write hello", many, Action("done", "Done"))
+    assert not task.needs_second_look("Write hello", many, Action("done", "Which file?"))
+    assert not task.needs_second_look("Click A", many[:1], Action("done", "Done"))
+    task.second_looks = 2
+    assert not task.needs_second_look("Write hello", many, Action("done", "Done"))
+
+
+def test_second_look_reads_only_a_named_gap(monkeypatch):
+    replies = iter([['gap "clip 3 is missing"'], ["ok"], ["Looks fine, gap free."]])
+    monkeypatch.setattr(providers, "_receive", lambda *_: iter(next(replies)))
+    settings = Settings(provider="gemini")
+    look = lambda: providers.second_look(screen(), "Edit", ["click 1 300 A"], settings, Event())  # noqa: E731
+    assert look() == "clip 3 is missing"
+    assert look() == ""
+    assert look() == ""
+    assert (
+        providers.body(settings, "x", "img", system=providers.CHECK)[1]["messages"][0]["content"]
+        == providers.CHECK
+    )

@@ -189,6 +189,8 @@ class ScreenChanged(Problem):
 
 
 STALL_LOOKS = 8
+# Fresh eyes check a finished multi-step task this many times at most.
+SECOND_LOOKS = 2
 # A chase clicks for seconds on its own, so only a game-like request may use one.
 CHASE_TASK = re.compile(
     r"\b(?:games?|reaction|aim(?:ing)?|click(?:ing)?[ -]speed|cps|whack|whac?k?[ -]?a[ -]?mole|moving targets?|"
@@ -309,6 +311,7 @@ class Run:
         self.inbox_browser = None
         self.display_rect = None
         self.awaiting_reply = False
+        self.second_looks = 0
         self.trace = os.environ.get("GLIDE_TIMINGS") == "1"
 
     def timing(self, stage, start):
@@ -511,6 +514,31 @@ class Run:
         raise Problem(
             "I opened Gmail’s compose link but couldn’t verify a draft. Is the right account signed in?"
         )
+
+    def needs_second_look(self, request, done, action):
+        """Plain opens and questions show their own result; multi-step work gets checked."""
+        if self.settings.guide or self.second_looks >= SECOND_LOOKS or "?" in action.text:
+            return False
+        acted = [step for step in done if not step.startswith(("(", "say ", "wait"))]
+        if not acted or all(step.startswith("open ") for step in acted):
+            return False
+        return len(acted) >= 3 or bool(providers.MULTI_STEP.search(request))
+
+    def second_look(self, request, done):
+        """Ask a separate model call, which sees only the request, the steps and the screen."""
+        self.second_looks += 1
+        self.signal("status", "Checking the result")
+        # Let the last step land before the screenshot.
+        self.stop.wait(0.4)
+        self.check()
+        start = monotonic()
+        try:
+            gap = providers.second_look(self.see(), request, done, self.settings, self.stop)
+        except Problem:
+            gap = ""
+        self.check()
+        self.timing("second_look", start)
+        return gap
 
     def answer(self, prompt):
         question = CHAT_PREFIX.sub("", prompt).strip()
@@ -865,6 +893,16 @@ class Run:
                     ):
                         # Inspect the completed form before approving a submit or claiming success.
                         break
+                    if action.kind == "done" and self.needs_second_look(request, done, action):
+                        gap = self.second_look(request, done)
+                        if gap:
+                            done.append(
+                                f"(Second look, may be wrong: {gap} Check this against the "
+                                "request and the screen. Fix only what is really missing, then "
+                                "finish with done. Never send, pay, order or delete twice.)"
+                            )
+                            retry_mark = True
+                            break
                     # A draft summary can precede a conversation click in the same look.
                     # The summary does not change the page, so still verify the click.
                     reply = self.operate(action, frame if inbox or not batch else None)

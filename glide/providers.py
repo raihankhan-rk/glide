@@ -315,9 +315,9 @@ def headers(settings):
     return {"Authorization": f"Bearer {secret}", **extra} if secret else extra
 
 
-def body(settings, text, image, reason=False):
+def body(settings, text, image, reason=False, system=None):
     model = settings.models.get(settings.provider) or ""
-    system = CHAT if image is None else GUIDE if settings.guide else SYSTEM
+    system = system or (CHAT if image is None else GUIDE if settings.guide else SYSTEM)
     limit = 4096 if image is None else 500
     if not model:
         raise Problem("Choose a model in Settings.")
@@ -403,10 +403,10 @@ def explain(settings, status, detail):
     return f"{name} could not run this request ({status})."
 
 
-def _pump(settings, text, image, out, quit, reason=False):
+def _pump(settings, text, image, out, quit, reason=False, system=None):
     try:
         base = base_url(settings)
-        path, data = body(settings, text, image, reason)
+        path, data = body(settings, text, image, reason, system)
         for attempt in range(3):
             with client(base).stream(
                 "POST", base + path, json=data, headers=headers(settings)
@@ -752,6 +752,38 @@ def closed(text):
     return text.endswith('"') and not text.endswith('\\"')
 
 
+CHECK = """You check the work of an assistant that operated a person's computer for them.
+The person relies on the result and will not look again, so a gap you miss stays there.
+You get the request, the commands that ran and a screenshot of the screen after them.
+Judge it as someone who knows this app well and looks closely:
+- Is every part of the request done, including names, places, order, counts and format?
+- Did each change take effect, on the thing they meant and not something with a similar name?
+- Is a dialog, menu, unsent draft or unsaved change still waiting that the request needs finished?
+- Was something done that nobody asked for?
+A command that ran is not proof it worked. Something removed, sent or closed is gone from the
+screen because of it: that is no gap. Content beyond the edge of a list or window is not
+missing. Name a gap only with a concrete reason from the steps, the screen or how the app works.
+Reply with exactly one line and nothing else:
+ok
+or
+gap "what is missing or wrong and how to fix it, at most 40 words"
+"""
+GAP = re.compile(r'\W*gap\b\W*(.+?)"?\s*$', re.I | re.S)
+
+
+def second_look(frame, request, done, settings, stop):
+    """Fresh eyes on the final screen. Returns what is missing, or an empty string."""
+    steps = [step for step in done if not step.startswith("(")][-40:]
+    text = (
+        json.dumps({"request": request, "commands run": steps}, ensure_ascii=False)
+        + "\nThe screenshot shows the screen after these commands."
+    )
+    image = jpeg(frame, settings.provider == "ollama")
+    reply = " ".join(_receive(settings, text, image, stop, False, CHECK)).strip()
+    found = GAP.match(reply)
+    return found[1].strip().strip('"').strip()[:400] if found else ""
+
+
 def chat(prompt, history, settings, stop):
     """Stream prose as-is. It must never enter the desktop command parser."""
     text = json.dumps(
@@ -761,9 +793,10 @@ def chat(prompt, history, settings, stop):
     yield from _receive(settings, text, None, stop, reason=True)
 
 
-def _receive(settings, text, image, stop, reason):
+def _receive(settings, text, image, stop, reason, system=None):
     out, quit = Queue(), []
-    Thread(target=_pump, args=(settings, text, image, out, quit, reason), daemon=True).start()
+    args = (settings, text, image, out, quit, reason) + ((system,) if system else ())
+    Thread(target=_pump, args=args, daemon=True).start()
     try:
         while not stop.is_set():
             try:
