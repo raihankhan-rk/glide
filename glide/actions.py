@@ -287,7 +287,11 @@ class Action:
         rest = rest.strip()
         if not kind:
             raise Problem("Unsupported action. Try a smaller step.")
-        if kind == "script" and not (len(rest) > 1 and rest[0] == rest[-1] == '"'):
+        # An escaped quote at the end means the model broke the script over real lines.
+        closed = len(rest) > 1 and rest[0] == rest[-1] == '"'
+        if kind == "script" and not (
+            closed and (len(rest[1:-1]) - len(rest[1:-1].rstrip("\\"))) % 2 == 0
+        ):
             raise Problem('Write the script on one line: script "line one\\nline two".')
         if kind in ("type", "done", "ask", "say", "script"):
             if len(rest) > 1 and rest[0] == rest[-1] == '"':

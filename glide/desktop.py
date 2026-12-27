@@ -666,7 +666,13 @@ class Desktop:
 
     def act(self, action, speed, stop):
         if action.kind == "script":
-            return applescript(action.text, stop=stop)
+            # Moving the pointer stops a script, as it stops every other step.
+            start = self.mouse.position
+            moved = threading.Event()
+            ran = applescript(action.text, stop=_Either(stop, moved, self.mouse, start))
+            if moved.is_set():
+                raise Problem("You moved the pointer, so I stopped.")
+            return ran
         if stop.is_set():
             return
         if action.kind == "open":
@@ -762,6 +768,18 @@ def shortcuts(summon, cancel, takeover, talk):
 
 SCRIPT_SECONDS = 60
 SCRIPT_OUTPUT = 1500
+
+
+class _Either:
+    """A stop flag that is also set when the pointer moves away from where it was."""
+
+    def __init__(self, stop, moved, mouse, start):
+        self.stop, self.moved, self.mouse, self.start = stop, moved, mouse, start
+
+    def is_set(self):
+        if not self.moved.is_set() and math.dist(self.mouse.position, self.start) > 36:
+            self.moved.set()
+        return self.stop.is_set() or self.moved.is_set()
 
 
 def applescript(source, timeout=SCRIPT_SECONDS, stop=None):
