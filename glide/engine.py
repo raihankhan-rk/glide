@@ -191,6 +191,12 @@ class ScreenChanged(Problem):
 STALL_LOOKS = 8
 # "Tell me when …" watches an unchanging screen for up to an hour, looking less often over time.
 WATCH_LIMIT = 3600
+# A request that opens with a watch, not one that names a "Notify me when …" button.
+WATCH_START = re.compile(
+    r"\s*(?:(?:hey )?(?:glide|milo)[, ]+)?(?:please[, ]+)?(?:(?:can|could|would|will) you )?"
+    r"(?:please[, ]+)?(?:" + WATCH.pattern + ")",
+    re.I,
+)
 CARRY_ON = re.compile(
     r"(?:ok(?:ay)?[, ]+)?(?:keep (?:going|watching|looking)|continue|go on|carry on)[.!]?", re.I
 )
@@ -596,7 +602,7 @@ class Run:
             self.navigation = prompt
         show_and_open = SHOW_AND_OPEN.fullmatch(prompt.strip())
         # "Tell me when …" watches the screen; only other "tell me" questions are guidance.
-        if GUIDANCE.match(prompt.strip()) and not show_and_open and not WATCH.search(prompt):
+        if GUIDANCE.match(prompt.strip()) and not show_and_open and not WATCH_START.match(prompt):
             self.settings = replace(self.settings, guide=True)
         if not self.settings.guide and (draft := draft_launch(prompt, spoken=self.spoken)):
             return self.blank_draft(draft)
@@ -673,7 +679,16 @@ class Run:
             WATCH.search(prompt)
             or (
                 (resumed.get("awaiting_reply") or CARRY_ON.fullmatch(prompt.strip()))
-                and WATCH.search(resumed.get("request", ""))
+                and WATCH.search(
+                    next(
+                        (
+                            item.get("request", "")
+                            for item in reversed(self.history)
+                            if not CARRY_ON.fullmatch(item.get("request", "").strip())
+                        ),
+                        "",
+                    )
+                )
             )
         )
         watch_started, overtime = monotonic(), False
