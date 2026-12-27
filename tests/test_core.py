@@ -3354,6 +3354,7 @@ def test_questions_about_app_data_reach_the_desktop():
         "What's the latest message in the Messages app?",
         "How many unread emails do I have in Mail?",
         "What are my events tomorrow?",
+        "Anything new in Mail?",
     ):
         assert not text_only(prompt, []), prompt
     assert text_only("How many notes are in a major scale?", [])
@@ -3363,6 +3364,8 @@ def test_questions_about_app_data_reach_the_desktop():
     assert not text_only("How many unread messages do I have?", [])
     assert not text_only("How many unread do I have?", [])
     assert not text_only("How many unread texts do I have?", [])
+    for prompt in ("How many unread?", "Do I have any unread?", "How many unread DMs do I have?"):
+        assert not text_only(prompt, []), prompt
     assert text_only("What's the best app for learning Spanish?", [])
 
 
