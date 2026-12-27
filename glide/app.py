@@ -2001,11 +2001,15 @@ class Controller(QObject):
             return
         if self.mouth.busy():
             # The microphone hears Milo's own reply. Only "Milo …" or a bare stop cuts in.
-            if voice.wake(text) is None and text.casefold().strip(" .!?") not in STOP_WORDS:
+            if text.casefold().strip(" .!?") in STOP_WORDS:
+                if final:
+                    self.stop()
+                else:
+                    self.mouth.hush()
+                return
+            if voice.wake(text) is None or self.mouth.echo(text):
                 return
             self.mouth.hush()
-            if voice.wake(text) is None and not self.task:
-                return
         # Only a fresh local microphone turn can approve the displayed step.
         # Never interpret a late or misheard approval as another desktop request.
         command = voice.wake(text)

@@ -3333,6 +3333,7 @@ def test_spoken_replies_read_plainly_and_hush():
     mouth = Mouth((sys.executable, "-c", "import sys, time; sys.stdin.read(); time.sleep(5)"))
     assert mouth.speak("Hello there")
     assert mouth.speaking() and mouth.busy()
+    assert mouth.echo("hello there") and not mouth.echo("milo open safari")
     mouth.hush()
     assert not mouth.speaking() and mouth.busy()
     assert not mouth.speak("**  **")
@@ -3349,6 +3350,9 @@ def test_milo_speaks_answers_and_ignores_its_own_voice(focus):
 
         def busy(self):
             return self.on
+
+        def echo(self, heard):
+            return heard.casefold().startswith("milo is")
 
         def hush(self):
             self.on = False
@@ -3369,11 +3373,18 @@ def test_milo_speaks_answers_and_ignores_its_own_voice(focus):
     speak("Milo, stop")
     assert not mouth.on and not c.task
     mouth.on = True
+    speak("Milo is your assistant")
+    assert mouth.on and not c.task
     speak("Milo open a new tab")
     assert not mouth.on and c.task.prompt == "open a new tab"
     c.finish(c.task, "Opened a new tab", False)
     assert len(mouth.said) == 1
+    speak("Milo what is 3 plus 3")
+    c.finish(c.task, "3 plus 3 is 6.", False)
+    assert mouth.on and c.listening
+    speak("stop")
+    assert not mouth.on and not c.listening
     c.settings.speak = False
     speak("Milo what is 2 plus 2")
     c.finish(c.task, "2 plus 2 is 4.", False)
-    assert len(mouth.said) == 1
+    assert len(mouth.said) == 2
