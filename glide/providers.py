@@ -756,8 +756,9 @@ CHECK = """You check the work of an assistant that operated a person's computer 
 The person relies on the result and will not look again, so a gap you miss stays there.
 You get the request, the commands that ran, the reply the assistant is about to give and a
 screenshot of the screen after them. An answer the request asked for counts if it is in the reply.
-If the request continues or clarifies earlier requests, they must be done too. If it starts
-something unrelated, judge only the request.
+If the request continues or clarifies earlier requests, their remaining work counts too, as the
+request changes it; what the request cancels or replaces is not needed. If it starts something
+unrelated, judge only the request.
 Judge it as someone who knows this app well and looks closely:
 - Is every part of the request done, including names, places, order, counts and format?
 - Did each change take effect, on the thing they meant and not something with a similar name?
