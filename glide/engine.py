@@ -191,6 +191,11 @@ class ScreenChanged(Problem):
 STALL_LOOKS = 8
 # Fresh eyes check a finished multi-step task this many times at most.
 SECOND_LOOKS = 2
+LOOKUP = re.compile(
+    r"\b(?:what|which|who|when|where|how (?:many|much|long|old)|compute|calculate|"
+    r"tell me|find out|look up)\b",
+    re.I,
+)
 # A chase clicks for seconds on its own, so only a game-like request may use one.
 CHASE_TASK = re.compile(
     r"\b(?:games?|reaction|aim(?:ing)?|click(?:ing)?[ -]speed|cps|whack|whac?k?[ -]?a[ -]?mole|moving targets?|"
@@ -312,6 +317,7 @@ class Run:
         self.display_rect = None
         self.awaiting_reply = False
         self.second_looks = 0
+        self.last_gap = ""
         self.trace = os.environ.get("GLIDE_TIMINGS") == "1"
 
     def timing(self, stage, start):
@@ -518,15 +524,21 @@ class Run:
     def needs_second_look(self, request, done, action):
         """Plain opens and questions show their own result; multi-step work gets checked."""
         asked = action.text.rstrip().rstrip('"\u201d').endswith("?")
-        if self.settings.guide or self.second_looks >= SECOND_LOOKS or asked:
+        # One more look after the last fix, only to tell the user what is still missing.
+        limit = SECOND_LOOKS + bool(self.last_gap)
+        if self.settings.guide or self.second_looks >= limit or asked:
             return False
         acted = [step for step in done if not step.startswith(("(", "say ", "wait"))]
         several = bool(providers.MULTI_STEP.search(request))
         if not acted or (all(step.startswith("open ") for step in acted) and not several):
             return False
+        # A short lookup that ends with its answer shows the result in the reply itself.
+        answered = action.text.strip().strip('"').casefold() not in ("", "done")
+        if answered and len(acted) <= 4 and LOOKUP.search(request):
+            return False
         return len(acted) >= 3 or several
 
-    def second_look(self, request, done):
+    def second_look(self, request, done, reply=""):
         """Ask a separate model call, which sees only the request, the steps and the screen."""
         self.second_looks += 1
         self.signal("status", "Checking the result")
@@ -535,7 +547,7 @@ class Run:
         self.check()
         start = monotonic()
         try:
-            gap = providers.second_look(self.see(), request, done, self.settings, self.stop)
+            gap = providers.second_look(self.see(), request, done, self.settings, self.stop, reply)
         except Problem:
             gap = ""
         self.check()
@@ -896,7 +908,22 @@ class Run:
                         # Inspect the completed form before approving a submit or claiming success.
                         break
                     if action.kind == "done" and self.needs_second_look(request, done, action):
-                        gap = self.second_look(request, done)
+                        # A long new request after a question is its own task; check only that.
+                        checked = request if len(prompt.split()) <= 6 else prompt
+                        gap = self.second_look(checked, done, action.text)
+                        if gap and self.second_looks > SECOND_LOOKS:
+                            # Out of fixes: say so instead of a plain Done.
+                            told = action.text.strip()
+                            told = "" if told.casefold() in ("", "done") else told + "\n\n"
+                            action = replace(
+                                action,
+                                kind="ask",
+                                text=(
+                                    f"{told}This may not be finished: {gap} Want me to keep going?"
+                                ),
+                            )
+                            gap = ""
+                        self.last_gap = gap or self.last_gap
                         if gap:
                             done.append(
                                 f"(Second look, may be wrong: {gap} This is a hint from a "

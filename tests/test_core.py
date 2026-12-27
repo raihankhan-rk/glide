@@ -3358,8 +3358,36 @@ def test_second_look_skips_opens_questions_and_stops_after_two(monkeypatch):
     assert task.needs_second_look("Write hello", many, Action("done", "Done"))
     assert not task.needs_second_look("Write hello", many, Action("done", "Which file?"))
     assert not task.needs_second_look("Click A", many[:1], Action("done", "Done"))
+    lookup = "Open Calculator and then compute 1234 × 5678"
+    assert not task.needs_second_look(lookup, many, Action("done", "7006652"))
+    assert task.needs_second_look(lookup, many, Action("done", "Done"))
     task.second_looks = 2
     assert not task.needs_second_look("Write hello", many, Action("done", "Done"))
+    task.last_gap = "clip 3 is missing"
+    assert task.needs_second_look("Write hello", many, Action("done", "Done"))
+    task.second_looks = 3
+    assert not task.needs_second_look("Write hello", many, Action("done", "Done"))
+
+
+def test_second_look_says_when_it_is_still_unfinished(monkeypatch):
+    from glide import engine
+
+    task, _, _ = simulate(monkeypatch)
+    monkeypatch.setattr(engine, "same", lambda *_: False, raising=False)
+    steps = ["click 100 300 A", "click 200 300 B", "click 300 300 C", 'done "Done"']
+    monkeypatch.setattr(providers, "stream", lambda *_: (line for line in steps))
+    asked = []
+    monkeypatch.setattr(
+        providers,
+        "second_look",
+        lambda frame, request, done, settings, stop, reply: asked.append((request, reply))
+        or "clip 3 is missing",
+    )
+    task.history = [{"request": "Is the page stuck?", "reply": "Should I wait?"}]
+    reply = task.execute("Put the three clips on the Shotcut timeline in order")
+    assert reply == "This may not be finished: clip 3 is missing Want me to keep going?"
+    assert task.awaiting_reply and len(asked) == 3
+    assert asked[0] == ("Put the three clips on the Shotcut timeline in order", "Done")
 
 
 def test_second_look_reads_only_a_named_gap(monkeypatch):

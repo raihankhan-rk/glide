@@ -754,7 +754,8 @@ def closed(text):
 
 CHECK = """You check the work of an assistant that operated a person's computer for them.
 The person relies on the result and will not look again, so a gap you miss stays there.
-You get the request, the commands that ran and a screenshot of the screen after them.
+You get the request, the commands that ran, the reply the assistant is about to give and a
+screenshot of the screen after them. An answer the request asked for counts if it is in the reply.
 Judge it as someone who knows this app well and looks closely:
 - Is every part of the request done, including names, places, order, counts and format?
 - Did each change take effect, on the thing they meant and not something with a similar name?
@@ -772,11 +773,14 @@ gap "what is missing or wrong and how to fix it, at most 40 words"
 GAP = re.compile(r'[\s*]*gap\b[\s:"\u201c]*(.+?)["\u201d]?\s*$', re.I | re.S)
 
 
-def second_look(frame, request, done, settings, stop):
+def second_look(frame, request, done, settings, stop, reply=""):
     """Fresh eyes on the final screen. Returns what is missing, or an empty string."""
     steps = [step for step in done if not step.startswith("(")][-40:]
     text = (
-        json.dumps({"request": request, "commands run": steps}, ensure_ascii=False)
+        json.dumps(
+            {"request": request, "commands run": steps, "reply": reply[:600]},
+            ensure_ascii=False,
+        )
         + "\nThe screenshot shows the screen after these commands."
     )
     image = jpeg(frame, settings.provider == "ollama")
