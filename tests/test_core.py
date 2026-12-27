@@ -3358,6 +3358,8 @@ def test_questions_about_app_data_reach_the_desktop():
         assert not text_only(prompt, []), prompt
     assert text_only("How many notes are in a major scale?", [])
     assert text_only("What is counterpoint in music?", [])
+    assert text_only("What does unread mean?", [])
+    assert not text_only("How many unread messages do I have?", [])
     assert text_only("What's the best app for learning Spanish?", [])
 
 
