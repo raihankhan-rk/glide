@@ -544,14 +544,13 @@ def _mac_controls(pid, limit, budget):
         size = MacAnchor.geometry(element, ax.kAXSizeAttribute, ax.kAXValueCGSizeType)
         if not position or not size or size.width < 2 or size.height < 2:
             continue
-        cx, cy = position.x + size.width / 2, position.y + size.height / 2
-        if not (
-            left <= cx < left + width
-            and top <= cy < top + height
-            and clip[0] <= cx < clip[2]
-            and clip[1] <= cy < clip[3]
-        ):
+        # A control half scrolled out is still clickable on the part that shows.
+        x0, y0 = max(position.x, clip[0], left), max(position.y, clip[1], top)
+        x1 = min(position.x + size.width, clip[2], left + width)
+        y1 = min(position.y + size.height, clip[3], top + height)
+        if x1 - x0 < 2 or y1 - y0 < 2:
             continue
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
         x = round(1000 * (cx - left) / max(width - 1, 1))
         y = round(1000 * (cy - top) / max(height - 1, 1))
         if get(element, "AXEnabled") is False:
