@@ -3348,18 +3348,20 @@ def test_tell_me_when_watches_a_still_screen_without_stalling(monkeypatch):
     assert task.execute("keep going") == "It finished."
     # "Keep going" typed mid-watch, before Milo asked, still watches.
     task, _, _ = simulate(monkeypatch, script=[["wait"]] * 12 + [['done "It finished."']])
-    task.history = [{"request": "Tell me when the render finishes", "reply": ""}]
+    task.history = [{"request": "Tell me when the render finishes", "reply": engine.INTERRUPTED}]
     pauses = []
     monkeypatch.setattr(task.stop, "wait", lambda seconds: pauses.append(seconds) or False)
     assert task.execute("Keep watching") == "It finished." and max(pauses) == 15
     task, _, _ = simulate(monkeypatch, script=[["wait"]] * 12 + [['done "It finished."']])
     task.history = [
-        {"request": "Tell me when the render finishes", "reply": ""},
-        {"request": "Keep watching", "reply": ""},
+        {"request": "Tell me when the render finishes", "reply": engine.INTERRUPTED},
+        {"request": "Keep watching", "reply": engine.INTERRUPTED},
     ]
     pauses = []
     monkeypatch.setattr(task.stop, "wait", lambda seconds: pauses.append(seconds) or False)
     assert task.execute("keep going") == "It finished." and max(pauses) == 15
+    task.history[-1]["reply"] = "It finished."
+    assert task.unfinished_watch() == ""
     assert engine.WATCH_START.match("Hey Milo, tell me when it says Ready")
     assert not engine.WATCH_START.match("Where is the Notify Me When Available button?")
     clock = iter(range(0, 10**6, 600))

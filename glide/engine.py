@@ -197,6 +197,7 @@ WATCH_START = re.compile(
     r"(?:please[, ]+)?(?:" + WATCH.pattern + ")",
     re.I,
 )
+INTERRUPTED = "User changed direction"
 CARRY_ON = re.compile(
     r"(?:ok(?:ay)?[, ]+)?(?:keep (?:going|watching|looking)|continue|go on|carry on)[.!]?", re.I
 )
@@ -565,6 +566,16 @@ class Run:
         self.operate(Action("open", destination), None)
         return f"Opened {destination}"
 
+    def unfinished_watch(self):
+        """The watch request that the latest turns interrupted or asked about, if any."""
+        for item in reversed(self.history):
+            if not item.get("awaiting_reply") and item.get("reply") != INTERRUPTED:
+                return ""
+            request = item.get("request", "")
+            if not CARRY_ON.fullmatch(request.strip()):
+                return request
+        return ""
+
     def execute(self, prompt, routine=None, script=None):
         if self.chat:
             return self.answer(prompt)
@@ -679,16 +690,7 @@ class Run:
             WATCH.search(prompt)
             or (
                 (resumed.get("awaiting_reply") or CARRY_ON.fullmatch(prompt.strip()))
-                and WATCH.search(
-                    next(
-                        (
-                            item.get("request", "")
-                            for item in reversed(self.history)
-                            if not CARRY_ON.fullmatch(item.get("request", "").strip())
-                        ),
-                        "",
-                    )
-                )
+                and WATCH.search(self.unfinished_watch())
             )
         )
         watch_started, overtime = monotonic(), False

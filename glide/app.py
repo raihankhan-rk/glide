@@ -45,7 +45,7 @@ from .conversation import (
     voice_follow_up,
 )
 from .echo import DATA, load_library, save_library, write_local
-from .engine import Run, Settings
+from .engine import INTERRUPTED, Run, Settings
 from .live import Session
 from .mcp import Job
 from .mic_test import MicTest
@@ -533,9 +533,7 @@ class Controller(QObject):
                 self.bar.say(str(exc), True)
                 return
         if self.task:
-            interrupted = Turn(
-                self.task.prompt, "User changed direction", seen_by(self.task.settings)
-            )
+            interrupted = Turn(self.task.prompt, INTERRUPTED, seen_by(self.task.settings))
             self.session = (self.session + [interrupted])[-30:]
             self.cancel(replacing=True)
         else:
