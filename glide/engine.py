@@ -33,6 +33,12 @@ TYPE_REFERENCE = re.compile(
     r"(?:the )?(?:first|second|third|last) (?:one|option|suggestion))\b",
     re.I,
 )
+# Work on a document or app, which a short reply can't prove.
+EDITS = re.compile(
+    r"\b(?:enter|fill|add|type|write|save|send|edit|change|update|put|insert|paste|move|"
+    r"delete|remove|rename|set|create|export|upload|reply|post)\b",
+    re.I,
+)
 FORM_NAVIGATION = re.compile(r"\b(?:next|continue|back|previous|review|proceed)\b", re.I)
 QUIET = ("status", "acted", "say", "answer")
 GUIDANCE = re.compile(
@@ -534,11 +540,11 @@ class Run:
             return False
         # A short lookup that ends with its answer shows the result in the reply itself.
         answered = action.text.strip().strip('"').casefold() not in ("", "done")
-        if answered and len(acted) <= 4 and LOOKUP.search(request):
+        if answered and len(acted) <= 4 and LOOKUP.search(request) and not EDITS.search(request):
             return False
         return len(acted) >= 3 or several
 
-    def second_look(self, request, done, reply=""):
+    def second_look(self, request, done, reply="", latest=None):
         """Ask a separate model call, which sees only the request, the steps and the screen."""
         self.second_looks += 1
         self.signal("status", "Checking the result")
@@ -547,7 +553,9 @@ class Run:
         self.check()
         start = monotonic()
         try:
-            gap = providers.second_look(self.see(), request, done, self.settings, self.stop, reply)
+            gap = providers.second_look(
+                self.see(), request, done, self.settings, self.stop, reply, latest
+            )
         except Problem:
             gap = ""
         self.check()
@@ -908,9 +916,7 @@ class Run:
                         # Inspect the completed form before approving a submit or claiming success.
                         break
                     if action.kind == "done" and self.needs_second_look(request, done, action):
-                        # A long new request after a question is its own task; check only that.
-                        checked = request if len(prompt.split()) <= 6 else prompt
-                        gap = self.second_look(checked, done, action.text)
+                        gap = self.second_look(request, done, action.text, prompt)
                         if gap and self.second_looks > SECOND_LOOKS:
                             # Out of fixes: say so instead of a plain Done.
                             told = action.text.strip()

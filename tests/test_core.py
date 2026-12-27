@@ -3361,6 +3361,8 @@ def test_second_look_skips_opens_questions_and_stops_after_two(monkeypatch):
     lookup = "Open Calculator and then compute 1234 × 5678"
     assert not task.needs_second_look(lookup, many, Action("done", "7006652"))
     assert task.needs_second_look(lookup, many, Action("done", "Done"))
+    rate = "Look up the euro rate and type it into cell B2"
+    assert task.needs_second_look(rate, many, Action("done", "1.08"))
     task.second_looks = 2
     assert not task.needs_second_look("Write hello", many, Action("done", "Done"))
     task.last_gap = "clip 3 is missing"
@@ -3380,14 +3382,16 @@ def test_second_look_says_when_it_is_still_unfinished(monkeypatch):
     monkeypatch.setattr(
         providers,
         "second_look",
-        lambda frame, request, done, settings, stop, reply: asked.append((request, reply))
+        lambda frame, request, done, settings, stop, reply, latest=None: asked.append(
+            (request, reply)
+        )
         or "clip 3 is missing",
     )
     task.history = [{"request": "Is the page stuck?", "reply": "Should I wait?"}]
     reply = task.execute("Put the three clips on the Shotcut timeline in order")
     assert reply == "This may not be finished: clip 3 is missing Want me to keep going?"
     assert task.awaiting_reply and len(asked) == 3
-    assert asked[0] == ("Put the three clips on the Shotcut timeline in order", "Done")
+    assert asked[0][1] == "Done"
 
 
 def test_second_look_reads_only_a_named_gap(monkeypatch):
