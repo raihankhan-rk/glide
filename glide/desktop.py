@@ -489,15 +489,37 @@ def _mac_controls(pid, limit, budget):
     window = get(root, "AXFocusedWindow")
     if window is None:
         return []
+    ax.AXUIElementSetMessagingTimeout(window, 0.05)
+
+    def bounds(element):
+        position = MacAnchor.geometry(element, ax.kAXPositionAttribute, ax.kAXValueCGPointType)
+        size = MacAnchor.geometry(element, ax.kAXSizeAttribute, ax.kAXValueCGSizeType)
+        if not position or not size:
+            return None
+        return position.x, position.y, position.x + size.width, position.y + size.height
+
     deadline = perf_counter() + budget
-    queue, found, seen, visited = deque([window]), [], set(), 0
+    # Only what shows: clip to the window and to every scroll view a control sits in.
+    shown = bounds(window) or (left, top, left + width, top + height)
+    queue, found, seen, visited = deque([(window, shown)]), [], set(), 0
     while queue and len(found) < limit and visited < 3000 and perf_counter() < deadline:
-        element = queue.popleft()
+        element, clip = queue.popleft()
         visited += 1
         role = get(element, "AXRole") or ""
         children = get(element, "AXChildren")
         if children:
-            queue.extend(children)
+            inner = clip
+            if role == "AXScrollArea":
+                box = bounds(element)
+                if box:
+                    inner = (
+                        max(clip[0], box[0]),
+                        max(clip[1], box[1]),
+                        min(clip[2], box[2]),
+                        min(clip[3], box[3]),
+                    )
+            if inner[0] < inner[2] and inner[1] < inner[3]:
+                queue.extend((child, inner) for child in children)
         kind = CONTROL_ROLES.get(role)
         if not kind or perf_counter() >= deadline:
             continue
@@ -516,14 +538,19 @@ def _mac_controls(pid, limit, budget):
                 name = f"{name} = {shown[:40]}" if name else f"= {shown[:40]}"
         if secure:
             name = f"{name} (password)".strip()
-        if not name:
+        if not name or perf_counter() >= deadline:
             continue
         position = MacAnchor.geometry(element, ax.kAXPositionAttribute, ax.kAXValueCGPointType)
         size = MacAnchor.geometry(element, ax.kAXSizeAttribute, ax.kAXValueCGSizeType)
         if not position or not size or size.width < 2 or size.height < 2:
             continue
         cx, cy = position.x + size.width / 2, position.y + size.height / 2
-        if not (left <= cx < left + width and top <= cy < top + height):
+        if not (
+            left <= cx < left + width
+            and top <= cy < top + height
+            and clip[0] <= cx < clip[2]
+            and clip[1] <= cy < clip[3]
+        ):
             continue
         x = round(1000 * (cx - left) / max(width - 1, 1))
         y = round(1000 * (cy - top) / max(height - 1, 1))
