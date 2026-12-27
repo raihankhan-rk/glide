@@ -3,6 +3,7 @@
 from collections import deque
 from dataclasses import replace
 import json
+import sys
 from threading import Event
 from types import SimpleNamespace
 
@@ -3329,7 +3330,7 @@ def test_applescript_step_asks_runs_and_feeds_back(monkeypatch):
     with pytest.raises(Problem):
         Action("script", " ")
     task, notices, ran = simulate(monkeypatch)
-    task.device.act = lambda action, *args: ran.append(action) or "3 calendars"
+    task.device.act = lambda action, *args: ran.append(action) or (True, "3 calendars")
     prompts = []
     looks = iter([['script "count calendars"', "click 1 1 never"], ['done "You have 3."']])
 
@@ -3345,4 +3346,34 @@ def test_applescript_step_asks_runs_and_feeds_back(monkeypatch):
 
 def test_applescript_off_mac(monkeypatch):
     monkeypatch.setattr(desktop.sys, "platform", "linux")
-    assert desktop.applescript("return 1") == "AppleScript runs only on macOS."
+    assert desktop.applescript("return 1") == (False, "AppleScript runs only on macOS.")
+
+
+def test_applescript_limits_and_failures(monkeypatch):
+    with pytest.raises(Problem):
+        Action.line('script "tell application')
+    with pytest.raises(Problem):
+        Action("script", "\n".join(["beep"] * 13))
+    with pytest.raises(Problem):
+        Action("script", "x" * 601)
+    assert "\\n between lines" in providers.SYSTEM
+    task, notices, ran = simulate(monkeypatch)
+    task.device.act = lambda action, *args: (False, "Error: no such app")
+    with pytest.raises(Problem, match="no such app"):
+        task.execute("", script=['script "tell application \\"Nope\\" to quit"'])
+    task, notices, ran = simulate(monkeypatch)
+    task.device.act = lambda action, *args: (True, "42")
+    assert task.execute("", script=['script "return 42"']) == "Ran 1 command\nScript output: 42"
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="osascript is macOS only")
+def test_applescript_runs_and_stops():
+    assert desktop.applescript("return 6 * 7") == (True, "42")
+    ok, text = desktop.applescript('error "nope"')
+    assert not ok and "nope" in text
+    stop = Event()
+    stop.set()
+    assert desktop.applescript("delay 30", stop=stop) == (
+        False,
+        "Stopped before the script finished.",
+    )

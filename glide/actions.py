@@ -9,6 +9,7 @@ from .navigation import TAB_TARGET, browser_ids, installed_app, routine_web_url,
 
 POINTER = ("click", "double_click", "right_click", "move", "drag", "chase")
 MARKS = ("circle", "arrow", "box", "label", "point", "highlight", "underline")
+SCRIPT_LINES, SCRIPT_CHARS = 12, 600
 PAIRS = ("drag", "arrow", "box", "highlight", "underline")
 KINDS = (*POINTER, *MARKS, "type", "key", "scroll", "wait", "ask", "done", "say", "open", "script")
 SITES = {
@@ -175,6 +176,11 @@ class Action:
                 raise Problem("Choose a browser installed on this computer.")
         if self.kind == "script" and not self.text.strip():
             raise Problem("Write the AppleScript to run.")
+        if self.kind == "script" and (
+            len(self.text) > SCRIPT_CHARS or self.text.count("\n") >= SCRIPT_LINES
+        ):
+            # The approval card shows the whole script, so it has to fit there.
+            raise Problem(f"Keep the script to {SCRIPT_LINES} lines and {SCRIPT_CHARS} characters.")
         if self.kind == "type" and (not self.text or "\n" in self.text):
             raise Problem("Type a single line at a time.")
         if self.kind == "scroll" and (
@@ -281,6 +287,8 @@ class Action:
         rest = rest.strip()
         if not kind:
             raise Problem("Unsupported action. Try a smaller step.")
+        if kind == "script" and not (len(rest) > 1 and rest[0] == rest[-1] == '"'):
+            raise Problem('Write the script on one line: script "line one\\nline two".')
         if kind in ("type", "done", "ask", "say", "script"):
             if len(rest) > 1 and rest[0] == rest[-1] == '"':
                 rest = rest[1:-1]

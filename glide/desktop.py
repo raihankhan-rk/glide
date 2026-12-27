@@ -666,7 +666,7 @@ class Desktop:
 
     def act(self, action, speed, stop):
         if action.kind == "script":
-            return applescript(action.text)
+            return applescript(action.text, stop=stop)
         if stop.is_set():
             return
         if action.kind == "open":
@@ -764,26 +764,40 @@ SCRIPT_SECONDS = 60
 SCRIPT_OUTPUT = 1500
 
 
-def applescript(source, timeout=SCRIPT_SECONDS):
-    """Run an approved AppleScript and return what it printed or the error, trimmed."""
+def applescript(source, timeout=SCRIPT_SECONDS, stop=None):
+    """Run an approved AppleScript. Returns (ok, what it printed or the error), trimmed.
+
+    Stop ends the script at once, so nothing keeps changing apps after the task stops."""
     if sys.platform != "darwin":
-        return "AppleScript runs only on macOS."
+        return False, "AppleScript runs only on macOS."
     import subprocess
 
     try:
         # The script goes through stdin, never the command line.
-        done = subprocess.run(
+        process = subprocess.Popen(
             ["/usr/bin/osascript", "-"],
-            input=source.encode(),
-            capture_output=True,
-            timeout=timeout,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
         )
-    except subprocess.TimeoutExpired:
-        return f"The script was still running after {timeout} s and was stopped."
     except OSError as exc:
-        return f"The script could not start: {exc.strerror or exc}."
-    out = (done.stdout or b"").decode(errors="replace").strip()
-    if done.returncode:
-        out = "Error: " + ((done.stderr or b"").decode(errors="replace").strip() or "failed")
-    out = out or "(no output)"
-    return out if len(out) <= SCRIPT_OUTPUT else out[:SCRIPT_OUTPUT] + " …(cut)"
+        return False, f"The script could not start: {exc.strerror or exc}."
+    deadline, given = time.monotonic() + timeout, source.encode()
+    while True:
+        try:
+            out, err = process.communicate(given, timeout=0.1)
+            break
+        except subprocess.TimeoutExpired:
+            given = None
+            stopped = stop is not None and stop.is_set()
+            if stopped or time.monotonic() >= deadline:
+                process.kill()
+                process.communicate()
+                if stopped:
+                    return False, "Stopped before the script finished."
+                return False, f"The script was still running after {timeout} s and was stopped."
+    ok = process.returncode == 0
+    text = (out if ok else err).decode(errors="replace").strip()
+    text = text or ("(no output)" if ok else "failed")
+    text = text if ok else "Error: " + text
+    return ok, text if len(text) <= SCRIPT_OUTPUT else text[:SCRIPT_OUTPUT] + " …(cut)"

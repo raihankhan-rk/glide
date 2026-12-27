@@ -77,7 +77,7 @@ type "text"               key cmd+t                open AppName
 wait                      chase X Y name
 circle X Y note           arrow X1 Y1 X2 Y2 note   box X1 Y1 X2 Y2 note   label X Y note
 point X Y note            highlight X1 Y1 X2 Y2 note    underline X1 Y1 X2 Y2 note
-say "short progress note"      script "AppleScript"   (Mac only, \n for line breaks)
+say "short progress note"      script "AppleScript"   (Mac only, \\n between lines)
 ask "question for the user"
 done "result or answer"
 
