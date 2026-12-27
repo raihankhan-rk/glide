@@ -1246,9 +1246,10 @@ def test_a_question_still_gets_an_answer_without_desktop_access(focus, monkeypat
     controller.start("How many unread DMs do I have?")
     focus.timers.pop(0)()
     assert controller.task.chat
-    controller.task = None
-    controller.start("Open Safari")
-    assert controller.task is None and "OS permissions" in controller.bar.text.text()
+    for request in ("Open Safari", "Will you open Safari?"):
+        controller.task = None
+        controller.start(request)
+        assert controller.task is None and "OS permissions" in controller.bar.text.text()
 
 
 @pytest.mark.parametrize("ready", [True, False])
@@ -3370,6 +3371,7 @@ def test_questions_about_app_data_reach_the_desktop():
         "What's the latest message in the Messages app?",
         "How many unread emails do I have in Mail?",
         "What are my events tomorrow?",
+        "What's new in Mail?",
     ):
         assert not text_only(prompt, []), prompt
     assert text_only("How many notes are in a major scale?", [])

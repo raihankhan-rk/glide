@@ -38,6 +38,7 @@ from .art import (
 from .call import Call, tunnel_ready
 from .conversation import (
     CHAT_PREFIX,
+    DESKTOP,
     QUESTION,
     Turn,
     acknowledgement,
@@ -548,7 +549,8 @@ class Controller(QObject):
             try:
                 self.device = desktop.Desktop()
             except Exception:
-                if routine or script or not QUESTION.match(prompt.strip().casefold()):
+                words = prompt.strip().casefold()
+                if routine or script or not QUESTION.match(words) or DESKTOP.search(words):
                     self.bar.say(
                         "Could not reach the mouse and keyboard. Check OS permissions.", True
                     )
