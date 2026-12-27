@@ -38,6 +38,7 @@ from .art import (
 from .call import Call, tunnel_ready
 from .conversation import (
     CHAT_PREFIX,
+    QUESTION,
     Turn,
     acknowledgement,
     history_for,
@@ -547,8 +548,13 @@ class Controller(QObject):
             try:
                 self.device = desktop.Desktop()
             except Exception:
-                self.bar.say("Could not reach the mouse and keyboard. Check OS permissions.", True)
-                return
+                if routine or script or not QUESTION.match(prompt.strip().casefold()):
+                    self.bar.say(
+                        "Could not reach the mouse and keyboard. Check OS permissions.", True
+                    )
+                    return
+                # A question can still get an answer without the screen.
+                chat = True
         # Collapse the editor before the first screen observation.
         self.bar.collapse_for_task()
         self.present_bar()

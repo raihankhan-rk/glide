@@ -58,7 +58,7 @@ SCREEN = re.compile(
     r"on my|my (?:mac|computer|desktop|files?|emails?|browser|notes|reminders|calendars?|"
     r"contacts|photos|messages|downloads|inbox|(?:upcoming )?(?:events|meetings))|(?:how many|any) unread(?: (?:do|have|are)|(?=[?.!]*$))|"
     r"unread (?:e?mails?|messages|texts|chats|dms|notifications)|"
-    r"in (?:gmail|safari|dia|chrome|notes|reminders|calendar|finder|contacts)|in mail(?=[?.!]*$)|"
+    r"in (?:gmail|safari|dia|chrome|notes|reminders|calendar|finder|contacts)|"
     r"the (?:notes|reminders|calendar|finder|mail|messages|contacts|photos|music) app)\b"
 )
 DESKTOP = re.compile(
