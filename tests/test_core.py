@@ -3355,6 +3355,8 @@ def test_questions_about_app_data_reach_the_desktop():
     ):
         assert not text_only(prompt, []), prompt
     assert text_only("How many notes are in a major scale?", [])
+    assert text_only("What is counterpoint in music?", [])
+    assert text_only("What's the best app for learning Spanish?", [])
 
 
 def test_moving_the_pointer_stops_a_script(monkeypatch):
@@ -3370,9 +3372,24 @@ def test_moving_the_pointer_stops_a_script(monkeypatch):
     device = object.__new__(desktop.Desktop)
     device.mouse = mouse
     monkeypatch.setattr(desktop, "applescript", run)
+    monkeypatch.setattr(desktop, "consent_showing", lambda: False)
     with pytest.raises(Problem, match="moved the pointer"):
         device.act(Action("script", "delay 20"), 0.1, Event())
     assert seen == ["delay 20"]
+
+    # Clicking Allow on the macOS Automation prompt is not a stop.
+    prompt = iter([True, True, False])
+    path = iter([(10, 10), (300, 300), (600, 400), (600, 400)])
+
+    def consent(source, stop):
+        for mouse.position in path:
+            assert not stop.is_set()
+        return True, "3"
+
+    mouse.position = (10, 10)
+    monkeypatch.setattr(desktop, "applescript", consent)
+    monkeypatch.setattr(desktop, "consent_showing", lambda: next(prompt))
+    assert device.act(Action("script", "count notes"), 0.1, Event()) == (True, "3")
 
 
 def test_applescript_off_mac(monkeypatch):

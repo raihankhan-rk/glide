@@ -770,6 +770,19 @@ SCRIPT_SECONDS = 60
 SCRIPT_OUTPUT = 1500
 
 
+# macOS shows its Automation and password prompts from these.
+CONSENT = (
+    "com.apple.UserNotificationCenter",
+    "com.apple.SecurityAgent",
+    "com.apple.accessibility.universalAccessAuthWarn",
+)
+
+
+def consent_showing():
+    app = foreground() if sys.platform == "darwin" else None
+    return bool(app) and app.bundleIdentifier() in CONSENT
+
+
 class _Either:
     """A stop flag that is also set when the pointer moves away from where it was."""
 
@@ -777,8 +790,13 @@ class _Either:
         self.stop, self.moved, self.mouse, self.start = stop, moved, mouse, start
 
     def is_set(self):
-        if not self.moved.is_set() and math.dist(self.mouse.position, self.start) > 36:
-            self.moved.set()
+        here = self.mouse.position
+        if not self.moved.is_set() and math.dist(here, self.start) > 36:
+            if consent_showing():
+                # The user is answering the macOS prompt the script is waiting on.
+                self.start = here
+            else:
+                self.moved.set()
         return self.stop.is_set() or self.moved.is_set()
 
 
