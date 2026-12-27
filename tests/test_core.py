@@ -3350,6 +3350,10 @@ def test_second_look_skips_opens_questions_and_stops_after_two(monkeypatch):
     task, _, _ = simulate(monkeypatch)
     done = ["open app Calculator"]
     assert not task.needs_second_look("Open Calculator", done, Action("done", "Done"))
+    edit = "Open Shotcut and then add the three clips"
+    assert task.needs_second_look(edit, ["open app Shotcut"], Action("done", "Done"))
+    titled = Action("done", 'Renamed it to "What\u2019s next?" and saved')
+    assert task.needs_second_look("Write hello", ["click 1 300 A"] * 3, titled)
     many = ["click 1 300 A", "click 2 300 B", "type hello"]
     assert task.needs_second_look("Write hello", many, Action("done", "Done"))
     assert not task.needs_second_look("Write hello", many, Action("done", "Which file?"))
@@ -3359,7 +3363,9 @@ def test_second_look_skips_opens_questions_and_stops_after_two(monkeypatch):
 
 
 def test_second_look_reads_only_a_named_gap(monkeypatch):
-    replies = iter([['gap "clip 3 is missing"'], ["ok"], ["Looks fine, gap free."]])
+    replies = iter(
+        [['gap "clip 3 is missing"'], ["ok"], ["Looks fine, gap free."], ['gap "-3 dB on clip 2"']]
+    )
     monkeypatch.setattr(providers, "_receive", lambda *_: iter(next(replies)))
     settings = Settings(provider="gemini")
     look = lambda: providers.second_look(screen(), "Edit", ["click 1 300 A"], settings, Event())  # noqa: E731

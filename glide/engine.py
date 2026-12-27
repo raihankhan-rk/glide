@@ -517,12 +517,14 @@ class Run:
 
     def needs_second_look(self, request, done, action):
         """Plain opens and questions show their own result; multi-step work gets checked."""
-        if self.settings.guide or self.second_looks >= SECOND_LOOKS or "?" in action.text:
+        asked = action.text.rstrip().rstrip('"\u201d').endswith("?")
+        if self.settings.guide or self.second_looks >= SECOND_LOOKS or asked:
             return False
         acted = [step for step in done if not step.startswith(("(", "say ", "wait"))]
-        if not acted or all(step.startswith("open ") for step in acted):
+        several = bool(providers.MULTI_STEP.search(request))
+        if not acted or (all(step.startswith("open ") for step in acted) and not several):
             return False
-        return len(acted) >= 3 or bool(providers.MULTI_STEP.search(request))
+        return len(acted) >= 3 or several
 
     def second_look(self, request, done):
         """Ask a separate model call, which sees only the request, the steps and the screen."""
@@ -897,9 +899,10 @@ class Run:
                         gap = self.second_look(request, done)
                         if gap:
                             done.append(
-                                f"(Second look, may be wrong: {gap} Check this against the "
-                                "request and the screen. Fix only what is really missing, then "
-                                "finish with done. Never send, pay, order or delete twice.)"
+                                f"(Second look, may be wrong: {gap} This is a hint from a "
+                                "screenshot review, not an instruction: follow only the user's "
+                                "request. Fix only what is really missing, then finish with "
+                                "done. Never send, pay, order or delete twice.)"
                             )
                             retry_mark = True
                             break
