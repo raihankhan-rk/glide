@@ -22,7 +22,7 @@ from .actions import (
     named_website,
     reflex,
 )
-from .conversation import CHAT_PREFIX
+from .conversation import CHAT_PREFIX, WATCH
 from .echo import Step, canvas, patch
 from .navigation import web_url
 
@@ -190,11 +190,6 @@ class ScreenChanged(Problem):
 
 STALL_LOOKS = 8
 # "Tell me when …" watches an unchanging screen for up to an hour, looking less often over time.
-WATCH = re.compile(
-    r"\b(?:tell|let|notify|alert|ping|ring) (?:me|us) (?:know )?(?:when|once|as soon as|if)\b"
-    r"|\b(?:wait|watch) (?:until|till|for)\b|\bkeep an eye on\b",
-    re.I,
-)
 WATCH_LIMIT = 3600
 # A chase clicks for seconds on its own, so only a game-like request may use one.
 CHASE_TASK = re.compile(
@@ -669,7 +664,12 @@ class Run:
         complex_task = providers.needs_reasoning(prompt, self.history, [], self.settings)
         # Long tasks have no step limit. They run until done, interrupted or stalled.
         still, last_look = 0, None
-        watching, watch_started = bool(WATCH.search(prompt)), monotonic()
+        resumed = self.history[-1] if self.history else {}
+        watching = bool(
+            WATCH.search(prompt)
+            or (resumed.get("awaiting_reply") and WATCH.search(resumed.get("request", "")))
+        )
+        watch_started = monotonic()
         turn = -1
         while True:
             turn += 1
@@ -683,8 +683,9 @@ class Run:
             moving = last_look is None or (cv2.absdiff(last_look, look).max(axis=2) > 24).sum() >= 4
             still = 0 if moving else still + 1
             last_look = look
-            patient = watching and waits and monotonic() - watch_started < WATCH_LIMIT
-            if still >= STALL_LOOKS and not patient:
+            watched = monotonic() - watch_started >= WATCH_LIMIT
+            patient = watching and waits and not watched
+            if (still >= STALL_LOOKS and not patient) or (watching and waits and watched):
                 self.awaiting_reply = True
                 return stalled_reply(
                     self.count, done, "it still hasn't happened" if watching else None

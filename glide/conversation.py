@@ -155,6 +155,14 @@ def voice_follow_up(text, awaiting_reply=False):
     )
 
 
+# A request to watch the screen until something happens.
+WATCH = re.compile(
+    r"\b(?:tell|let|notify|alert|ping|ring) (?:me|us) (?:know )?(?:when|once|as soon as|if)\b"
+    r"|\b(?:wait|watch) (?:until|till|for)\b|\bkeep an eye on\b",
+    re.I,
+)
+
+
 def text_only(prompt, history):
     """An explicit Ask always wins. Leave screen references and task answers to the planner."""
     if CHAT_PREFIX.match(prompt):
@@ -167,7 +175,7 @@ def text_only(prompt, history):
         r"^(?:what (?:did i ask|did you (?:just )?do)|do you remember|remind me what)\b", words
     ):
         return True
-    if SCREEN.search(words) or DESKTOP.search(words):
+    if SCREEN.search(words) or DESKTOP.search(words) or WATCH.search(words):
         return False
     if re.match(r"^(?:where|which one|what should i do)\b", words):
         return False

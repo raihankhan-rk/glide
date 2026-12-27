@@ -3336,3 +3336,16 @@ def test_tell_me_when_watches_a_still_screen_without_stalling(monkeypatch):
     assert engine.WATCH.search("let me know when Bob replies")
     assert engine.WATCH.search("keep an eye on the build")
     assert not engine.WATCH.search("tell me what this says")
+    from glide.conversation import text_only
+
+    assert not text_only("Tell me when the render finishes", [])
+    resumed = [{"request": "Tell me when the render finishes", "awaiting_reply": True}]
+    task, _, _ = simulate(monkeypatch, script=[["wait"]] * 7 + [['done "It finished."']])
+    task.history = resumed
+    monkeypatch.setattr(task.stop, "wait", lambda seconds: False)
+    assert task.execute("keep going") == "It finished."
+    clock = iter(range(0, 10**6, 600))
+    monkeypatch.setattr(engine, "monotonic", lambda: next(clock))
+    task, _, _ = simulate(monkeypatch, script=[["wait"]] * 30)
+    monkeypatch.setattr(task.stop, "wait", lambda seconds: False)
+    assert "hasn't happened" in task.execute("Tell me when it finishes")
