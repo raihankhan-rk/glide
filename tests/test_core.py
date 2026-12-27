@@ -3364,7 +3364,13 @@ def test_second_look_skips_opens_questions_and_stops_after_two(monkeypatch):
 
 def test_second_look_reads_only_a_named_gap(monkeypatch):
     replies = iter(
-        [['gap "clip 3 is missing"'], ["ok"], ["Looks fine, gap free."], ['gap "-3 dB on clip 2"']]
+        [
+            ['gap "clip 3 is missing"'],
+            ["ok"],
+            ["Looks fine, gap free."],
+            ['gap "-3 dB on clip 2"'],
+            ['gap ""'],
+        ]
     )
     monkeypatch.setattr(providers, "_receive", lambda *_: iter(next(replies)))
     settings = Settings(provider="gemini")

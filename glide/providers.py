@@ -782,7 +782,7 @@ def second_look(frame, request, done, settings, stop):
     image = jpeg(frame, settings.provider == "ollama")
     reply = " ".join(_receive(settings, text, image, stop, False, CHECK)).strip()
     found = GAP.match(reply)
-    return found[1].strip()[:400] if found else ""
+    return found[1].strip().strip('"“”').strip()[:400] if found else ""
 
 
 def chat(prompt, history, settings, stop):
