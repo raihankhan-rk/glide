@@ -191,6 +191,9 @@ class ScreenChanged(Problem):
 STALL_LOOKS = 8
 # "Tell me when …" watches an unchanging screen for up to an hour, looking less often over time.
 WATCH_LIMIT = 3600
+CARRY_ON = re.compile(
+    r"(?:ok(?:ay)?[, ]+)?(?:keep (?:going|watching|looking)|continue|go on|carry on)[.!]?", re.I
+)
 # A chase clicks for seconds on its own, so only a game-like request may use one.
 CHASE_TASK = re.compile(
     r"\b(?:games?|reaction|aim(?:ing)?|click(?:ing)?[ -]speed|cps|whack|whac?k?[ -]?a[ -]?mole|moving targets?|"
@@ -592,7 +595,8 @@ class Run:
         ):
             self.navigation = prompt
         show_and_open = SHOW_AND_OPEN.fullmatch(prompt.strip())
-        if GUIDANCE.match(prompt.strip()) and not show_and_open:
+        # "Tell me when …" watches the screen; only other "tell me" questions are guidance.
+        if GUIDANCE.match(prompt.strip()) and not show_and_open and not WATCH.search(prompt):
             self.settings = replace(self.settings, guide=True)
         if not self.settings.guide and (draft := draft_launch(prompt, spoken=self.spoken)):
             return self.blank_draft(draft)
@@ -667,7 +671,10 @@ class Run:
         resumed = self.history[-1] if self.history else {}
         watching = bool(
             WATCH.search(prompt)
-            or (resumed.get("awaiting_reply") and WATCH.search(resumed.get("request", "")))
+            or (
+                (resumed.get("awaiting_reply") or CARRY_ON.fullmatch(prompt.strip()))
+                and WATCH.search(resumed.get("request", ""))
+            )
         )
         watch_started, overtime = monotonic(), False
         turn = -1

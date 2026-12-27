@@ -3329,6 +3329,7 @@ def test_tell_me_when_watches_a_still_screen_without_stalling(monkeypatch):
     monkeypatch.setattr(task.stop, "wait", lambda seconds: pauses.append(seconds) or False)
     assert task.execute("Tell me when the render finishes") == "The render finished."
     assert not actions and max(pauses) == 15 and "status" in notices
+    assert not task.settings.guide
     task, _, _ = simulate(monkeypatch, script=[["wait"]] * 12)
     monkeypatch.setattr(task.stop, "wait", lambda seconds: False)
     with pytest.raises(Problem):
@@ -3345,8 +3346,23 @@ def test_tell_me_when_watches_a_still_screen_without_stalling(monkeypatch):
     task.history = resumed
     monkeypatch.setattr(task.stop, "wait", lambda seconds: False)
     assert task.execute("keep going") == "It finished."
+    # "Keep going" typed mid-watch, before Milo asked, still watches.
+    task, _, _ = simulate(monkeypatch, script=[["wait"]] * 12 + [['done "It finished."']])
+    task.history = [{"request": "Tell me when the render finishes", "reply": ""}]
+    pauses = []
+    monkeypatch.setattr(task.stop, "wait", lambda seconds: pauses.append(seconds) or False)
+    assert task.execute("Keep watching") == "It finished." and max(pauses) == 15
     clock = iter(range(0, 10**6, 600))
     monkeypatch.setattr(engine, "monotonic", lambda: next(clock))
     task, _, _ = simulate(monkeypatch, script=[["wait"]] * 30)
     monkeypatch.setattr(task.stop, "wait", lambda seconds: False)
     assert "hasn't happened" in task.execute("Tell me when it finishes")
+
+
+def test_settings_from_another_version_keep_what_they_know(monkeypatch, tmp_path):
+    from glide import app
+
+    path = tmp_path / "preferences.json"
+    path.write_text(json.dumps({"provider": "anthropic", "from_a_newer_version": True}))
+    monkeypatch.setattr(app, "CONFIG", path)
+    assert app.read_settings().provider == "anthropic"

@@ -1,6 +1,6 @@
 """Glide desktop entry point. Widgets and focus changes stay on Qt's main thread."""
 
-from dataclasses import asdict, replace
+from dataclasses import asdict, fields, replace
 from functools import partial
 import json
 import re
@@ -96,7 +96,9 @@ def read_settings():
         settings.models.update(
             {k: v for k, v in saved.pop("models", {}).items() if k in PROVIDERS and type(v) is str}
         )
-        settings = replace(settings, **saved)
+        # A setting another version added must not reset all the others.
+        known = {item.name for item in fields(Settings)}
+        settings = replace(settings, **{k: v for k, v in saved.items() if k in known})
         for field_name, options in (
             ("cursor_style", CURSOR_STYLES),
             ("cursor_color", CURSOR_COLORS),
