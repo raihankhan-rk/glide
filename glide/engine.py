@@ -223,6 +223,7 @@ class Settings:
     live: bool = False
     live_model: str = "gemini-live-1"
     parakeet: bool = False
+    speak: bool = True
     cursor_style: str = "Scout"
     cursor_color: str = "Apricot"
     cursor_motion: str = "Float"
