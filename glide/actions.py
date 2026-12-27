@@ -10,7 +10,7 @@ from .navigation import TAB_TARGET, browser_ids, installed_app, routine_web_url,
 POINTER = ("click", "double_click", "right_click", "move", "drag", "chase")
 MARKS = ("circle", "arrow", "box", "label", "point", "highlight", "underline")
 PAIRS = ("drag", "arrow", "box", "highlight", "underline")
-KINDS = (*POINTER, *MARKS, "type", "key", "scroll", "wait", "ask", "done", "say", "open")
+KINDS = (*POINTER, *MARKS, "type", "key", "scroll", "wait", "ask", "done", "say", "open", "script")
 SITES = {
     "youtube": "https://www.youtube.com/",
     "github": "https://github.com/",
@@ -173,6 +173,8 @@ class Action:
                 or browser not in APPS
             ):
                 raise Problem("Choose a browser installed on this computer.")
+        if self.kind == "script" and not self.text.strip():
+            raise Problem("Write the AppleScript to run.")
         if self.kind == "type" and (not self.text or "\n" in self.text):
             raise Problem("Type a single line at a time.")
         if self.kind == "scroll" and (
@@ -207,10 +209,16 @@ class Action:
             return f"Click every target like {self.text or 'this one'}"
         if self.kind in (*MARKS, "ask", "done", "say"):
             return self.text or self.kind.title()
+        if self.kind == "script":
+            first = self.text.strip().splitlines()[0]
+            return f"Run AppleScript: {first[:80]}{'…' if len(self.text) > len(first[:80]) else ''}"
         return f"{self.kind.replace('_', ' ').capitalize()} {self.text}".strip()
 
     def review(self, confirm="risky", direct=False, *, navigation=""):
         """Keep send shortcuts and named risky targets behind review even for direct input."""
+        if self.kind == "script":
+            # A script can do anything the user can, so it always asks first.
+            return True
         if self.kind == "key" and (
             self.text in ("cmd+enter", "ctrl+enter")
             or (self.text not in KEYS and not selection_key(self.text))
@@ -273,7 +281,7 @@ class Action:
         rest = rest.strip()
         if not kind:
             raise Problem("Unsupported action. Try a smaller step.")
-        if kind in ("type", "done", "ask", "say"):
+        if kind in ("type", "done", "ask", "say", "script"):
             if len(rest) > 1 and rest[0] == rest[-1] == '"':
                 rest = rest[1:-1]
                 if kind == "type":
@@ -308,7 +316,7 @@ class Action:
         verb = next(k for k, v in VERBS.items() if v == self.kind)
         if self.kind == "type":
             return f'{verb} "{self.text}"'
-        if self.kind in ("done", "ask", "say"):
+        if self.kind in ("done", "ask", "say", "script"):
             text = self.text.replace("\\", "\\\\").replace("\n", "\\n")
             return f'{verb} "{text}"'
         if self.kind in ("key", "open"):
@@ -332,6 +340,7 @@ VERBS = {
     "type": "type",
     "key": "key",
     "open": "open",
+    "script": "script",
     "wait": "wait",
     "circle": "circle",
     "arrow": "arrow",
@@ -598,6 +607,8 @@ def consequence(action):
     text = action.text.casefold()
     if action.kind == "key":
         return "This shortcut could send or submit something."
+    if action.kind == "script":
+        return "This AppleScript can control your apps and files."
     if action.kind == "open":
         return "This opens something that could change your account or computer."
     if re.search(r"\b(?:pay|buy|order|purchase|checkout|subscribe|donate|transfer)", text):

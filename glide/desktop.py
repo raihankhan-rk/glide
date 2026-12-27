@@ -665,6 +665,8 @@ class Desktop:
                 self.keyboard.release(key)
 
     def act(self, action, speed, stop):
+        if action.kind == "script":
+            return applescript(action.text)
         if stop.is_set():
             return
         if action.kind == "open":
@@ -756,3 +758,32 @@ def shortcuts(summon, cancel, takeover, talk):
     listener = Listener(on_press=press, on_release=release)
     listener.start()
     return listener
+
+
+SCRIPT_SECONDS = 60
+SCRIPT_OUTPUT = 1500
+
+
+def applescript(source, timeout=SCRIPT_SECONDS):
+    """Run an approved AppleScript and return what it printed or the error, trimmed."""
+    if sys.platform != "darwin":
+        return "AppleScript runs only on macOS."
+    import subprocess
+
+    try:
+        # The script goes through stdin, never the command line.
+        done = subprocess.run(
+            ["/usr/bin/osascript", "-"],
+            input=source.encode(),
+            capture_output=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired:
+        return f"The script was still running after {timeout} s and was stopped."
+    except OSError as exc:
+        return f"The script could not start: {exc.strerror or exc}."
+    out = (done.stdout or b"").decode(errors="replace").strip()
+    if done.returncode:
+        out = "Error: " + ((done.stderr or b"").decode(errors="replace").strip() or "failed")
+    out = out or "(no output)"
+    return out if len(out) <= SCRIPT_OUTPUT else out[:SCRIPT_OUTPUT] + " …(cut)"

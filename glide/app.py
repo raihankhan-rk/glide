@@ -684,6 +684,12 @@ class Controller(QObject):
         self.follow_ups.clear()
         self.step += 1
         message = event.message + ("?" if event.kind == "approve" else "")
+        if event.kind == "approve" and event.action.kind == "script":
+            # Show the script itself, so Allow means allowing what it actually does.
+            lines = event.action.text.strip().splitlines()
+            shown = "\n".join(lines[:8])[:400]
+            cut = len(shown) < len(event.action.text.strip())
+            message = "Run this AppleScript?\n" + shown + ("\n…" if cut else "")
         if event.kind == "approve":
             message += "\n" + consequence(event.action)
         event.voice_code = ""
