@@ -3370,6 +3370,8 @@ def test_tell_me_when_watches_a_still_screen_without_stalling(monkeypatch):
     pauses = []
     monkeypatch.setattr(task.stop, "wait", lambda seconds: pauses.append(seconds) or False)
     assert task.execute("keep going") == "It finished." and max(pauses) == 15
+    task.history.append({"request": "Yes", "reply": engine.INTERRUPTED})
+    assert task.unfinished_watch() == "Tell me when the render finishes"
     task.history[-1]["reply"] = "It finished."
     assert task.unfinished_watch() == ""
     assert engine.WATCH_START.match("Hey Milo, tell me when it says Ready")

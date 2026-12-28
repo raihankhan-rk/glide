@@ -198,6 +198,9 @@ WATCH_START = re.compile(
     re.I,
 )
 INTERRUPTED = "User changed direction"
+AGREE = re.compile(
+    r"(?:yes|yeah|yep|sure|ok(?:ay)?|go ahead|please do|do it)(?:[, ]+please)?[.!]?", re.I
+)
 CARRY_ON = re.compile(
     r"(?:ok(?:ay)?[, ]+)?(?:keep (?:going|watching|looking)|continue|go on|carry on)[.!]?", re.I
 )
@@ -573,7 +576,7 @@ class Run:
             if not item.get("awaiting_reply") and item.get("reply") != INTERRUPTED:
                 return ""
             request = item.get("request", "")
-            if not CARRY_ON.fullmatch(request.strip()):
+            if not (CARRY_ON.fullmatch(request.strip()) or AGREE.fullmatch(request.strip())):
                 return request
         return ""
 
