@@ -925,7 +925,7 @@ class Run:
                                 action,
                                 kind="ask",
                                 text=(
-                                    f"{told}This may not be finished: {gap} Want me to keep going?"
+                                    f"{told}This may not be finished: {gap.rstrip(' .')}. Want me to keep going?"
                                 ),
                             )
                             gap = ""

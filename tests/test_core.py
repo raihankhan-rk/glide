@@ -3389,7 +3389,7 @@ def test_second_look_says_when_it_is_still_unfinished(monkeypatch):
     )
     task.history = [{"request": "Is the page stuck?", "reply": "Should I wait?"}]
     reply = task.execute("Put the three clips on the Shotcut timeline in order")
-    assert reply == "This may not be finished: clip 3 is missing Want me to keep going?"
+    assert reply == "This may not be finished: clip 3 is missing. Want me to keep going?"
     assert task.awaiting_reply and len(asked) == 3
     assert asked[0][1] == "Done"
 
