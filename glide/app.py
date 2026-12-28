@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import desktop, health, providers, updates, voice
+from .speech import Mouth
 from .actions import POINTER, Problem, consequence, launch_command
 from .art import (
     CURSOR_COLORS,
@@ -115,6 +116,7 @@ def read_settings():
             and type(settings.guide) is bool
             and type(settings.wake) is bool
             and type(settings.parakeet) is bool
+            and type(settings.speak) is bool
             and type(settings.live) is bool
             and type(settings.live_model) is str
         ):
@@ -144,6 +146,7 @@ class Controller(QObject):
     def __init__(self, served=False):
         super().__init__()
         self.settings = read_settings()
+        self.mouth = Mouth()
         self.agent.connect(self.serve)
         self.spoken.connect(self.on_live)
         self.checked.connect(self.surveyed)
@@ -397,6 +400,7 @@ class Controller(QObject):
         self.refresh()
 
     def stop(self):
+        self.mouth.hush()
         self.wake_preview_until = 0.0
         self.cancel()
         if self.mic_test:
@@ -522,6 +526,7 @@ class Controller(QObject):
     def start(self, prompt, routine=None, script=None, *, spoken=False, primary=False):
         started = monotonic()
         self.preopened = None
+        self.mouth.hush()
         if prompt.casefold() in STOP_WORDS:
             self.cancel()
             return
@@ -704,6 +709,8 @@ class Controller(QObject):
             self.voice_turn = object()
             event.voice_code = "spoken"
             message += "\nSay “allow” or “deny”."
+            if self.speaks(self.task):
+                self.mouth.speak(event.message + "?")
         if event.kind == "approve" and event.action.kind in POINTER:
             self.overlay.mark(event.action, True, screen=self.display)
             self.bar.raise_()
@@ -818,11 +825,24 @@ class Controller(QObject):
             error or task.chat or task.awaiting_reply or task.settings.guide
         ) and acknowledgement(message, task.prompt if task.count else "")
         self.bar.say(message, error, "" if error else took, compact=compact)
+        if self.speaks(task) and not compact and message != "Stopped.":
+            self.mouth.speak(message)
         self.refresh()
         if task.spoken and not self.stream:
             self.bar.transcript(task.prompt)
         if self.call and self.call.active(getattr(task, "phone", None)):
             self.call.tell(reply_id=self.call.version + 1)
+
+    def speaks(self, task):
+        # Only answers to local speech are spoken; Gemini Live has its own voice.
+        return (
+            self.settings.speak
+            and task.spoken
+            and not getattr(task, "phone", None)
+            and not task.job
+            and not self.stream
+            and not self.on_call
+        )
 
     # ---- live voice -----------------------------------------------------------------------
 
@@ -1458,6 +1478,10 @@ class Controller(QObject):
         wake.setChecked(self.settings.wake)
         wake.setEnabled(installed)
         wake.toggled.connect(self.wake)
+        speak = Switch("Speak replies when I talk")
+        speak.setChecked(self.settings.speak)
+        speak.setEnabled(installed and sys.platform == "darwin")
+        speak.toggled.connect(partial(self.setting, "speak"))
         extra = []
         if upgraded:
             if voice.has_parakeet():
@@ -1505,6 +1529,7 @@ class Controller(QObject):
                 ),
                 *extra,
                 wake,
+                speak,
             )
         )
         layout.addLayout(
@@ -1520,7 +1545,7 @@ class Controller(QObject):
         option = "Option" if sys.platform == "darwin" else "Alt"
         layout.addWidget(
             label(
-                f"Tap right {option} to start or stop listening. Wake mode listens locally for “Milo”, “Hey Milo” or “Hey Glide”.",
+                f"Tap right {option} to start or stop listening. Wake mode listens locally for “Milo”, “Hey Milo” or “Hey Glide”. Say “Milo, stop” to cut a spoken reply short.",
                 "hint",
                 True,
             )
@@ -1980,6 +2005,18 @@ class Controller(QObject):
             if final:
                 self.mic_test.result_for_clip(text, None)
             return
+        if self.mouth.busy():
+            # The microphone hears Milo's own reply. Only "Milo …" or a bare stop cuts in.
+            asked = voice.wake(text)
+            if (text if asked is None else asked).casefold().strip(" ,.!?") in STOP_WORDS:
+                if final:
+                    self.stop()
+                else:
+                    self.mouth.hush()
+                return
+            if asked is None or self.mouth.echo(text):
+                return
+            self.mouth.hush()
         # Only a fresh local microphone turn can approve the displayed step.
         # Never interpret a late or misheard approval as another desktop request.
         command = voice.wake(text)

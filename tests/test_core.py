@@ -40,8 +40,10 @@ def simulate(monkeypatch, *, guide=False, confirm="risky", respond=None, script=
 
     monkeypatch.setattr(desktop, "capture", screen)
     monkeypatch.setattr(desktop, "label_command", lambda *_: None)
+    monkeypatch.setattr(desktop, "controls", lambda *_: [])
     looks = iter(script)
     monkeypatch.setattr(providers, "stream", lambda *_: (line for line in next(looks, ())))
+    monkeypatch.setattr(providers, "second_look", lambda *_: "")
     task = Run(device, Settings(guide=guide, confirm=confirm), received)
     return task, notices, actions
 
@@ -1701,7 +1703,7 @@ def test_reasoning_on_complex_requests_and_stalled_navigation(monkeypatch):
     )
     decisions = []
 
-    def stream(frame, prompt, history, done, settings, stop, pointer):
+    def stream(frame, prompt, history, done, settings, stop, pointer, *_):
         decisions.append(providers.needs_reasoning(prompt, history, done, settings))
         yield next(attempts)
 
@@ -1797,7 +1799,7 @@ def test_hover_guide_draws_multiple_marks_and_finishes_explanation(monkeypatch):
     )
     original = task.settings
 
-    def answer(frame, prompt, history, done, settings, stop, pointer):
+    def answer(frame, prompt, history, done, settings, stop, pointer, *_):
         assert settings.guide
         assert pointer == Action("point", "", 575, 310)
         view = providers.pointer_view(frame, pointer)
@@ -1856,7 +1858,7 @@ def test_help_defaults_to_drawing_even_for_text_only_responses(monkeypatch):
     task, _, actions = simulate(monkeypatch, respond=receive)
     task.history = [{"request": "Where should I apply?", "reply": "Use Apply."}]
 
-    def planner(frame, prompt, history, done, settings, stop, pointer):
+    def planner(frame, prompt, history, done, settings, stop, pointer, *_):
         assert settings.guide and history == task.history
         assert providers.body(settings, "", "")[1]["messages"][0]["content"] == providers.GUIDE
         if not done:
@@ -3390,3 +3392,191 @@ def test_settings_from_another_version_keep_what_they_know(monkeypatch, tmp_path
     path.write_text(json.dumps({"provider": "anthropic", "from_a_newer_version": True}))
     monkeypatch.setattr(app, "CONFIG", path)
     assert app.read_settings().provider == "anthropic"
+
+
+def test_spoken_replies_read_plainly_and_hush():
+    import sys
+
+    from glide.speech import Mouth, plain
+
+    assert plain("**Paris** is in [France](https://x.org). See https://a.b/c") == (
+        "Paris is in France. See a link"
+    )
+    long = plain("Word " * 50 + ". " + "More words here. " * 60)
+    assert long.endswith("The rest is on screen.") and len(long) < 700
+    mouth = Mouth((sys.executable, "-c", "import sys, time; sys.stdin.read(); time.sleep(5)"))
+    assert mouth.speak("Hello there")
+    assert mouth.speaking() and mouth.busy()
+    assert mouth.echo("hello there") and not mouth.echo("milo open safari")
+    mouth.hush()
+    assert not mouth.speaking() and mouth.busy()
+    assert not mouth.speak("**  **")
+
+
+def test_milo_speaks_answers_and_ignores_its_own_voice(focus):
+    class Mouth:
+        def __init__(self):
+            self.said, self.on = [], False
+
+        def speak(self, text):
+            self.said.append(text)
+            self.on = True
+
+        def busy(self):
+            return self.on
+
+        def echo(self, heard):
+            return heard.casefold().startswith("milo is") or "stop" in heard.casefold()
+
+        def hush(self):
+            self.on = False
+
+    c = focus.controller
+    c.mouth = mouth = Mouth()
+    c.settings.wake = True
+    c.mic = Event()
+
+    def speak(words):
+        c.speech(c.mic, c.voice_turn, words, True)
+
+    speak("hey milo what is the capital of France")
+    c.finish(c.task, "The capital of France is Paris.", False)
+    assert mouth.said == ["The capital of France is Paris."] and mouth.on
+    speak("the capital of France is Paris")
+    assert not c.task and mouth.on
+    speak("Milo, stop")
+    assert not mouth.on and not c.task
+    mouth.on = True
+    speak("Milo is your assistant")
+    assert mouth.on and not c.task
+    speak("Milo open a new tab")
+    assert not mouth.on and c.task.prompt == "open a new tab"
+    c.finish(c.task, "Opened a new tab", False)
+    assert len(mouth.said) == 1
+    speak("Milo what is 3 plus 3")
+    c.finish(c.task, "3 plus 3 is 6.", False)
+    assert mouth.on and c.listening
+    speak("stop")
+    assert not mouth.on and not c.listening
+    c.settings.speak = False
+    speak("Milo what is 2 plus 2")
+    c.finish(c.task, "2 plus 2 is 4.", False)
+    assert len(mouth.said) == 2
+
+
+def first(text):
+    return json.JSONDecoder().raw_decode(text[text.index("{") :])[0]
+
+
+def test_front_window_controls_reach_the_planner_in_image_coordinates():
+    named = [("button", "Export", 500, 100), ("field", "Name = clip 1", 0, 1000)]
+    plain = first(providers.context("Export", [], [], Settings(), controls=named))
+    assert plain["front window controls"] == [
+        "button 'Export' 500 100",
+        "field 'Name = clip 1' 0 1000",
+    ]
+    claude = first(
+        providers.context("Export", [], [], Settings(), pixels=(1280, 811), controls=named)
+    )
+    assert claude["front window controls"][0] == "button 'Export' 640 81"
+    assert "front window controls" not in first(providers.context("Export", [], [], Settings()))
+
+
+def test_controls_are_empty_off_macos(monkeypatch):
+    monkeypatch.setattr(desktop.sys, "platform", "linux")
+    assert desktop.controls() == []
+
+
+def test_second_look_sends_a_gap_back_before_done(monkeypatch):
+    from glide import engine
+
+    plans = iter(
+        [
+            ["click 100 300 Clip 1", "click 200 300 Clip 2", "click 300 300 Clip 3", 'done "Done"'],
+            ["drag 300 300 400 400 Clip 3", 'done "All three clips are on the timeline"'],
+        ]
+    )
+    seen, gaps = [], iter(["clip 3 is not on the timeline", ""])
+    task, _, ran = simulate(monkeypatch)
+    monkeypatch.setattr(engine, "same", lambda *_: False, raising=False)
+
+    def planner(frame, prompt, history, done, *_):
+        seen.append(list(done))
+        return (line for line in next(plans, ['done "Done"']))
+
+    monkeypatch.setattr(providers, "stream", planner)
+    monkeypatch.setattr(providers, "second_look", lambda *_: next(gaps))
+    reply = task.execute("Put the three clips on the timeline")
+    assert reply == "All three clips are on the timeline"
+    assert len(ran) == 4
+    assert any("clip 3 is not on the timeline" in step for step in seen[1])
+
+
+def test_second_look_skips_opens_questions_and_stops_after_two(monkeypatch):
+    task, _, _ = simulate(monkeypatch)
+    done = ["open app Calculator"]
+    assert not task.needs_second_look("Open Calculator", done, Action("done", "Done"))
+    edit = "Open Shotcut and then add the three clips"
+    assert task.needs_second_look(edit, ["open app Shotcut"], Action("done", "Done"))
+    titled = Action("done", 'Renamed it to "What\u2019s next?" and saved')
+    assert task.needs_second_look("Write hello", ["click 1 300 A"] * 3, titled)
+    many = ["click 1 300 A", "click 2 300 B", "type hello"]
+    assert task.needs_second_look("Write hello", many, Action("done", "Done"))
+    assert not task.needs_second_look("Write hello", many, Action("done", "Which file?"))
+    assert not task.needs_second_look("Click A", many[:1], Action("done", "Done"))
+    lookup = "Open Calculator and then compute 1234 × 5678"
+    assert not task.needs_second_look(lookup, many, Action("done", "7006652"))
+    assert task.needs_second_look(lookup, many, Action("done", "Done"))
+    rate = "Look up the euro rate and type it into cell B2"
+    assert task.needs_second_look(rate, many, Action("done", "1.08"))
+    task.second_looks = 2
+    assert not task.needs_second_look("Write hello", many, Action("done", "Done"))
+    task.last_gap = "clip 3 is missing"
+    assert task.needs_second_look("Write hello", many, Action("done", "Done"))
+    task.second_looks = 3
+    assert not task.needs_second_look("Write hello", many, Action("done", "Done"))
+
+
+def test_second_look_says_when_it_is_still_unfinished(monkeypatch):
+    from glide import engine
+
+    task, _, _ = simulate(monkeypatch)
+    monkeypatch.setattr(engine, "same", lambda *_: False, raising=False)
+    steps = ["click 100 300 A", "click 200 300 B", "click 300 300 C", 'done "Done"']
+    monkeypatch.setattr(providers, "stream", lambda *_: (line for line in steps))
+    asked = []
+    monkeypatch.setattr(
+        providers,
+        "second_look",
+        lambda frame, request, done, settings, stop, reply, latest=None: asked.append(
+            (request, reply)
+        )
+        or "clip 3 is missing",
+    )
+    task.history = [{"request": "Is the page stuck?", "reply": "Should I wait?"}]
+    reply = task.execute("Put the three clips on the Shotcut timeline in order")
+    assert reply == "This may not be finished: clip 3 is missing. Want me to keep going?"
+    assert task.awaiting_reply and len(asked) == 3
+    assert asked[0][1] == "Done"
+
+
+def test_second_look_reads_only_a_named_gap(monkeypatch):
+    replies = iter(
+        [
+            ['gap "clip 3 is missing"'],
+            ["ok"],
+            ["Looks fine, gap free."],
+            ['gap "-3 dB on clip 2"'],
+            ['gap ""'],
+        ]
+    )
+    monkeypatch.setattr(providers, "_receive", lambda *_: iter(next(replies)))
+    settings = Settings(provider="gemini")
+    look = lambda: providers.second_look(screen(), "Edit", ["click 1 300 A"], settings, Event())  # noqa: E731
+    assert look() == "clip 3 is missing"
+    assert look() == ""
+    assert look() == ""
+    assert (
+        providers.body(settings, "x", "img", system=providers.CHECK)[1]["messages"][0]["content"]
+        == providers.CHECK
+    )
