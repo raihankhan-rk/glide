@@ -1236,6 +1236,16 @@ def test_chat_stream_is_plain_text_and_needs_no_desktop(focus, monkeypatch):
         assert controller.bar.text.text() == result
 
 
+def test_a_stopped_watch_is_kept_for_keep_going(focus):
+    controller = focus.controller
+    controller.start("Tell me when it says Ready")
+    focus.timers.pop(0)()
+    controller.task.watching = True
+    controller.cancel()
+    assert controller.session[-1].request == "Tell me when it says Ready"
+    assert controller.session[-1].reply == "User changed direction"
+
+
 @pytest.mark.parametrize("ready", [True, False])
 def test_explicit_chat_leaves_live_before_sending(focus, ready):
     controller = focus.controller
@@ -3320,6 +3330,68 @@ def test_whac_a_mole_counts_as_a_game():
     assert CHASE_TASK.search("Play Whac A Mole") and CHASE_TASK.search("whackamole")
     assert not CHASE_TASK.search("click Next on each step")
     assert not CHASE_TASK.search("click each mole on the lab results page")
+
+
+def test_tell_me_when_watches_a_still_screen_without_stalling(monkeypatch):
+    from glide import engine
+
+    script = [["wait"]] * 12 + [['done "The render finished."']]
+    task, notices, actions = simulate(monkeypatch, script=script)
+    pauses = []
+    monkeypatch.setattr(task.stop, "wait", lambda seconds: pauses.append(seconds) or False)
+    assert task.execute("Tell me when the render finishes") == "The render finished."
+    assert not actions and max(pauses) == 15 and "status" in notices
+    assert not task.settings.guide
+    task, _, _ = simulate(monkeypatch, script=[["wait"]] * 12)
+    monkeypatch.setattr(task.stop, "wait", lambda seconds: False)
+    with pytest.raises(Problem):
+        task.execute("Open the downloads page")
+    assert engine.WATCH.search("let me know when Bob replies")
+    assert engine.WATCH.search("keep an eye on the build")
+    assert not engine.WATCH.search("tell me what this says")
+    from glide.conversation import text_only
+
+    assert not text_only("Tell me when the render finishes", [])
+    assert not engine.WATCH.search("tell me if 17 is prime")
+    resumed = [{"request": "Tell me when the render finishes", "awaiting_reply": True}]
+    task, _, _ = simulate(monkeypatch, script=[["wait"]] * 7 + [['done "It finished."']])
+    task.history = resumed
+    monkeypatch.setattr(task.stop, "wait", lambda seconds: False)
+    assert task.execute("keep going") == "It finished."
+    # "Keep going" typed mid-watch, before Milo asked, still watches.
+    task, _, _ = simulate(monkeypatch, script=[["wait"]] * 12 + [['done "It finished."']])
+    task.history = [{"request": "Tell me when the render finishes", "reply": engine.INTERRUPTED}]
+    pauses = []
+    monkeypatch.setattr(task.stop, "wait", lambda seconds: pauses.append(seconds) or False)
+    assert task.execute("Keep watching") == "It finished." and max(pauses) == 15
+    task, _, _ = simulate(monkeypatch, script=[["wait"]] * 12 + [['done "It finished."']])
+    task.history = [
+        {"request": "Tell me when the render finishes", "reply": engine.INTERRUPTED},
+        {"request": "Keep watching", "reply": engine.INTERRUPTED},
+    ]
+    pauses = []
+    monkeypatch.setattr(task.stop, "wait", lambda seconds: pauses.append(seconds) or False)
+    assert task.execute("keep going") == "It finished." and max(pauses) == 15
+    task.history.append({"request": "Yes", "reply": engine.INTERRUPTED})
+    assert task.unfinished_watch() == "Tell me when the render finishes"
+    task.history[-1]["reply"] = "It finished."
+    assert task.unfinished_watch() == ""
+    assert engine.WATCH_START.match("Hey Milo, tell me when it says Ready")
+    assert not engine.WATCH_START.match("Where is the Notify Me When Available button?")
+    clock = iter(range(0, 10**6, 600))
+    monkeypatch.setattr(engine, "monotonic", lambda: next(clock))
+    task, _, _ = simulate(monkeypatch, script=[["wait"]] * 30)
+    monkeypatch.setattr(task.stop, "wait", lambda seconds: False)
+    assert "hasn't happened" in task.execute("Tell me when it finishes")
+
+
+def test_settings_from_another_version_keep_what_they_know(monkeypatch, tmp_path):
+    from glide import app
+
+    path = tmp_path / "preferences.json"
+    path.write_text(json.dumps({"provider": "anthropic", "from_a_newer_version": True}))
+    monkeypatch.setattr(app, "CONFIG", path)
+    assert app.read_settings().provider == "anthropic"
 
 
 def test_spoken_replies_read_plainly_and_hush():

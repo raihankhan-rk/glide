@@ -1,6 +1,6 @@
 """Glide desktop entry point. Widgets and focus changes stay on Qt's main thread."""
 
-from dataclasses import asdict, replace
+from dataclasses import asdict, fields, replace
 from functools import partial
 import json
 import re
@@ -46,7 +46,7 @@ from .conversation import (
     voice_follow_up,
 )
 from .echo import DATA, load_library, save_library, write_local
-from .engine import Run, Settings
+from .engine import INTERRUPTED, Run, Settings
 from .live import Session
 from .mcp import Job
 from .mic_test import MicTest
@@ -97,7 +97,9 @@ def read_settings():
         settings.models.update(
             {k: v for k, v in saved.pop("models", {}).items() if k in PROVIDERS and type(v) is str}
         )
-        settings = replace(settings, **saved)
+        # A setting another version added must not reset all the others.
+        known = {item.name for item in fields(Settings)}
+        settings = replace(settings, **{k: v for k, v in saved.items() if k in known})
         for field_name, options in (
             ("cursor_style", CURSOR_STYLES),
             ("cursor_color", CURSOR_COLORS),
@@ -378,6 +380,10 @@ class Controller(QObject):
         self.overlay.hide()
         if self.task:
             self.task.stop.set()
+            if not replacing and getattr(self.task, "watching", False):
+                # Recorded so "keep going" can pick a stopped watch back up.
+                stopped = Turn(self.task.prompt, INTERRUPTED, seen_by(self.task.settings))
+                self.session = (self.session + [stopped])[-30:]
             if self.task.job:
                 self.task.job.settle("Stopped by the user or by a newer request.", True)
             self.task = None
@@ -536,9 +542,7 @@ class Controller(QObject):
                 self.bar.say(str(exc), True)
                 return
         if self.task:
-            interrupted = Turn(
-                self.task.prompt, "User changed direction", seen_by(self.task.settings)
-            )
+            interrupted = Turn(self.task.prompt, INTERRUPTED, seen_by(self.task.settings))
             self.session = (self.session + [interrupted])[-30:]
             self.cancel(replacing=True)
         else:
@@ -799,7 +803,9 @@ class Controller(QObject):
                 task.prompt,
                 message,
                 seen_by(task.settings),
-                awaiting_reply=task.awaiting_reply and not error,
+                # A watch the user stopped can still pick up with "keep going".
+                awaiting_reply=(task.awaiting_reply and not error)
+                or bool(error and getattr(task, "watching", False)),
                 chat=task.chat and not error,
             )
             self.session = (self.session + [turn])[-30:]

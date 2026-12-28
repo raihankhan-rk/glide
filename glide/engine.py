@@ -22,7 +22,7 @@ from .actions import (
     named_website,
     reflex,
 )
-from .conversation import CHAT_PREFIX
+from .conversation import CHAT_PREFIX, WATCH
 from .echo import Step, canvas, patch
 from .navigation import web_url
 
@@ -202,6 +202,21 @@ LOOKUP = re.compile(
     r"tell me|find out|look up)\b",
     re.I,
 )
+# "Tell me when …" watches an unchanging screen for up to an hour, looking less often over time.
+WATCH_LIMIT = 3600
+# A request that opens with a watch, not one that names a "Notify me when …" button.
+WATCH_START = re.compile(
+    r"\s*(?:(?:hey )?(?:glide|milo)[, ]+)?(?:please[, ]+)?(?:(?:can|could|would|will) you )?"
+    r"(?:please[, ]+)?(?:" + WATCH.pattern + ")",
+    re.I,
+)
+INTERRUPTED = "User changed direction"
+AGREE = re.compile(
+    r"(?:yes|yeah|yep|sure|ok(?:ay)?|go ahead|please do|do it)(?:[, ]+please)?[.!]?", re.I
+)
+CARRY_ON = re.compile(
+    r"(?:ok(?:ay)?[, ]+)?(?:keep (?:going|watching|looking)|continue|go on|carry on)[.!]?", re.I
+)
 # A chase clicks for seconds on its own, so only a game-like request may use one.
 CHASE_TASK = re.compile(
     r"\b(?:games?|reaction|aim(?:ing)?|click(?:ing)?[ -]speed|cps|whack|whac?k?[ -]?a[ -]?mole|moving targets?|"
@@ -210,7 +225,8 @@ CHASE_TASK = re.compile(
 )
 
 
-def stalled_reply(count, done, reason="the screen stopped changing"):
+def stalled_reply(count, done, reason=None):
+    reason = reason or "the screen stopped changing"
     notes = [line for line in done if line.startswith("say ")]
     reply = f"I've taken {count} step{'s' if count != 1 else ''} and {reason}."
     if notes:
@@ -309,6 +325,7 @@ class Run:
         self.steps = []
         self.busy = False
         self.watch = None
+        self.watching = False
         self.target = None
         self.prompt = ""
         self.spoken = False
@@ -604,6 +621,16 @@ class Run:
         self.operate(Action("open", destination), None)
         return f"Opened {destination}"
 
+    def unfinished_watch(self):
+        """The watch request that the latest turns interrupted or asked about, if any."""
+        for item in reversed(self.history):
+            if not item.get("awaiting_reply") and item.get("reply") != INTERRUPTED:
+                return ""
+            request = item.get("request", "")
+            if not (CARRY_ON.fullmatch(request.strip()) or AGREE.fullmatch(request.strip())):
+                return request
+        return ""
+
     def execute(self, prompt, routine=None, script=None):
         if self.chat:
             return self.answer(prompt)
@@ -640,7 +667,8 @@ class Run:
         ):
             self.navigation = prompt
         show_and_open = SHOW_AND_OPEN.fullmatch(prompt.strip())
-        if GUIDANCE.match(prompt.strip()) and not show_and_open:
+        # "Tell me when …" watches the screen; only other "tell me" questions are guidance.
+        if GUIDANCE.match(prompt.strip()) and not show_and_open and not WATCH_START.match(prompt):
             self.settings = replace(self.settings, guide=True)
         if not self.settings.guide and (draft := draft_launch(prompt, spoken=self.spoken)):
             return self.blank_draft(draft)
@@ -712,6 +740,16 @@ class Run:
         complex_task = providers.needs_reasoning(prompt, self.history, [], self.settings)
         # Long tasks have no step limit. They run until done, interrupted or stalled.
         still, last_look = 0, None
+        resumed = self.history[-1] if self.history else {}
+        watching = bool(
+            WATCH.search(prompt)
+            or (
+                (resumed.get("awaiting_reply") or CARRY_ON.fullmatch(prompt.strip()))
+                and WATCH.search(self.unfinished_watch())
+            )
+        )
+        self.watching = watching
+        watch_started, overtime = monotonic(), False
         turn = -1
         while True:
             turn += 1
@@ -725,9 +763,15 @@ class Run:
             moving = last_look is None or (cv2.absdiff(last_look, look).max(axis=2) > 24).sum() >= 4
             still = 0 if moving else still + 1
             last_look = look
-            if still >= STALL_LOOKS:
+            watched = monotonic() - watch_started >= WATCH_LIMIT
+            patient = watching and waits and not watched
+            # At the limit the planner still gets this screen once, so a late change counts.
+            overtime, late = watching and waits and watched, overtime
+            if (still >= STALL_LOOKS and not patient) or (overtime and late):
                 self.awaiting_reply = True
-                return stalled_reply(self.count, done)
+                return stalled_reply(
+                    self.count, done, "it still hasn't happened" if watching else None
+                )
             if inbox and turn == 0 and self.inbox_browser == "dia":
                 left, top, right, bottom = browser_bounds or (0, 0, 1000, 1000)
                 labels = {
@@ -1044,7 +1088,7 @@ class Run:
                 strikes = 0
             waiting = bool(batch) and all(cmd == "wait" for cmd in batch)
             waits = waits + 1 if waiting else 0
-            if waits >= 5 and still >= 4:
+            if waits >= 5 and still >= 4 and not watching:
                 raise Problem("The page is still loading. Try again once it’s ready.")
             # Repeated waits are normal on a slow page. After a duplicate action
             # give the planner one fresh look with explicit recovery instructions.
@@ -1071,4 +1115,8 @@ class Run:
                     if self.stop.wait(0.1):
                         break
             self.stop.wait(0.5 if any(b.startswith("open") for b in batch) else 0.12)
+            if watching and waiting:
+                # Nothing to do until it happens: look less often, up to every 15 seconds.
+                self.signal("status", "Watching")
+                self.stop.wait(min(2**waits, 15))
             self.timing("redraw", start)
