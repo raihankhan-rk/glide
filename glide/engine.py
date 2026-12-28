@@ -22,7 +22,7 @@ from .actions import (
     named_website,
     reflex,
 )
-from .conversation import CHAT_PREFIX
+from .conversation import CHAT_PREFIX, WATCH
 from .echo import Step, canvas, patch
 from .navigation import web_url
 
@@ -31,6 +31,12 @@ _input_lock = Lock()
 TYPE_REFERENCE = re.compile(
     r"^type (?:it|that|this|(?:your|the) (?:last |previous )?(?:answer|response|reply)|"
     r"(?:the )?(?:first|second|third|last) (?:one|option|suggestion))\b",
+    re.I,
+)
+# Work on a document or app, which a short reply can't prove.
+EDITS = re.compile(
+    r"\b(?:enter|fill|add|type|write|save|send|edit|change|update|put|insert|paste|move|"
+    r"delete|remove|rename|set|create|export|upload|reply|post)\b",
     re.I,
 )
 FORM_NAVIGATION = re.compile(r"\b(?:next|continue|back|previous|review|proceed)\b", re.I)
@@ -189,6 +195,28 @@ class ScreenChanged(Problem):
 
 
 STALL_LOOKS = 8
+# Fresh eyes check a finished multi-step task this many times at most.
+SECOND_LOOKS = 2
+LOOKUP = re.compile(
+    r"\b(?:what|which|who|when|where|how (?:many|much|long|old)|compute|calculate|"
+    r"tell me|find out|look up)\b",
+    re.I,
+)
+# "Tell me when …" watches an unchanging screen for up to an hour, looking less often over time.
+WATCH_LIMIT = 3600
+# A request that opens with a watch, not one that names a "Notify me when …" button.
+WATCH_START = re.compile(
+    r"\s*(?:(?:hey )?(?:glide|milo)[, ]+)?(?:please[, ]+)?(?:(?:can|could|would|will) you )?"
+    r"(?:please[, ]+)?(?:" + WATCH.pattern + ")",
+    re.I,
+)
+INTERRUPTED = "User changed direction"
+AGREE = re.compile(
+    r"(?:yes|yeah|yep|sure|ok(?:ay)?|go ahead|please do|do it)(?:[, ]+please)?[.!]?", re.I
+)
+CARRY_ON = re.compile(
+    r"(?:ok(?:ay)?[, ]+)?(?:keep (?:going|watching|looking)|continue|go on|carry on)[.!]?", re.I
+)
 # A chase clicks for seconds on its own, so only a game-like request may use one.
 CHASE_TASK = re.compile(
     r"\b(?:games?|reaction|aim(?:ing)?|click(?:ing)?[ -]speed|cps|whack|whac?k?[ -]?a[ -]?mole|moving targets?|"
@@ -197,7 +225,8 @@ CHASE_TASK = re.compile(
 )
 
 
-def stalled_reply(count, done, reason="the screen stopped changing"):
+def stalled_reply(count, done, reason=None):
+    reason = reason or "the screen stopped changing"
     notes = [line for line in done if line.startswith("say ")]
     reply = f"I've taken {count} step{'s' if count != 1 else ''} and {reason}."
     if notes:
@@ -223,6 +252,7 @@ class Settings:
     live: bool = False
     live_model: str = "gemini-live-1"
     parakeet: bool = False
+    speak: bool = True
     cursor_style: str = "Scout"
     cursor_color: str = "Apricot"
     cursor_motion: str = "Float"
@@ -296,6 +326,7 @@ class Run:
         self.busy = False
         self.script_output = None
         self.watch = None
+        self.watching = False
         self.target = None
         self.prompt = ""
         self.spoken = False
@@ -310,6 +341,8 @@ class Run:
         self.inbox_browser = None
         self.display_rect = None
         self.awaiting_reply = False
+        self.second_looks = 0
+        self.last_gap = ""
         self.trace = os.environ.get("GLIDE_TIMINGS") == "1"
 
     def timing(self, stage, start):
@@ -519,6 +552,41 @@ class Run:
             "I opened Gmail’s compose link but couldn’t verify a draft. Is the right account signed in?"
         )
 
+    def needs_second_look(self, request, done, action):
+        """Plain opens and questions show their own result; multi-step work gets checked."""
+        asked = action.text.rstrip().rstrip('"\u201d').endswith("?")
+        # One more look after the last fix, only to tell the user what is still missing.
+        limit = SECOND_LOOKS + bool(self.last_gap)
+        if self.settings.guide or self.second_looks >= limit or asked:
+            return False
+        acted = [step for step in done if not step.startswith(("(", "say ", "wait"))]
+        several = bool(providers.MULTI_STEP.search(request))
+        if not acted or (all(step.startswith("open ") for step in acted) and not several):
+            return False
+        # A short lookup that ends with its answer shows the result in the reply itself.
+        answered = action.text.strip().strip('"').casefold() not in ("", "done")
+        if answered and len(acted) <= 4 and LOOKUP.search(request) and not EDITS.search(request):
+            return False
+        return len(acted) >= 3 or several
+
+    def second_look(self, request, done, reply="", latest=None):
+        """Ask a separate model call, which sees only the request, the steps and the screen."""
+        self.second_looks += 1
+        self.signal("status", "Checking the result")
+        # Let the last step land before the screenshot.
+        self.stop.wait(0.4)
+        self.check()
+        start = monotonic()
+        try:
+            gap = providers.second_look(
+                self.see(), request, done, self.settings, self.stop, reply, latest
+            )
+        except Problem:
+            gap = ""
+        self.check()
+        self.timing("second_look", start)
+        return gap
+
     def answer(self, prompt):
         question = CHAT_PREFIX.sub("", prompt).strip()
         if not question:
@@ -560,6 +628,16 @@ class Run:
         self.operate(Action("open", destination), None)
         return f"Opened {destination}"
 
+    def unfinished_watch(self):
+        """The watch request that the latest turns interrupted or asked about, if any."""
+        for item in reversed(self.history):
+            if not item.get("awaiting_reply") and item.get("reply") != INTERRUPTED:
+                return ""
+            request = item.get("request", "")
+            if not (CARRY_ON.fullmatch(request.strip()) or AGREE.fullmatch(request.strip())):
+                return request
+        return ""
+
     def execute(self, prompt, routine=None, script=None):
         if self.chat:
             return self.answer(prompt)
@@ -600,7 +678,8 @@ class Run:
         ):
             self.navigation = prompt
         show_and_open = SHOW_AND_OPEN.fullmatch(prompt.strip())
-        if GUIDANCE.match(prompt.strip()) and not show_and_open:
+        # "Tell me when …" watches the screen; only other "tell me" questions are guidance.
+        if GUIDANCE.match(prompt.strip()) and not show_and_open and not WATCH_START.match(prompt):
             self.settings = replace(self.settings, guide=True)
         if not self.settings.guide and (draft := draft_launch(prompt, spoken=self.spoken)):
             return self.blank_draft(draft)
@@ -672,6 +751,16 @@ class Run:
         complex_task = providers.needs_reasoning(prompt, self.history, [], self.settings)
         # Long tasks have no step limit. They run until done, interrupted or stalled.
         still, last_look = 0, None
+        resumed = self.history[-1] if self.history else {}
+        watching = bool(
+            WATCH.search(prompt)
+            or (
+                (resumed.get("awaiting_reply") or CARRY_ON.fullmatch(prompt.strip()))
+                and WATCH.search(self.unfinished_watch())
+            )
+        )
+        self.watching = watching
+        watch_started, overtime = monotonic(), False
         turn = -1
         while True:
             turn += 1
@@ -685,9 +774,15 @@ class Run:
             moving = last_look is None or (cv2.absdiff(last_look, look).max(axis=2) > 24).sum() >= 4
             still = 0 if moving else still + 1
             last_look = look
-            if still >= STALL_LOOKS:
+            watched = monotonic() - watch_started >= WATCH_LIMIT
+            patient = watching and waits and not watched
+            # At the limit the planner still gets this screen once, so a late change counts.
+            overtime, late = watching and waits and watched, overtime
+            if (still >= STALL_LOOKS and not patient) or (overtime and late):
                 self.awaiting_reply = True
-                return stalled_reply(self.count, done)
+                return stalled_reply(
+                    self.count, done, "it still hasn't happened" if watching else None
+                )
             if inbox and turn == 0 and self.inbox_browser == "dia":
                 left, top, right, bottom = browser_bounds or (0, 0, 1000, 1000)
                 labels = {
@@ -749,8 +844,12 @@ class Run:
                     return self.operate(action, frame) or action.describe()
             batch, invalid = [], None
             first = monotonic()
+            start = monotonic()
+            named = desktop.controls()
+            self.timing("controls", start)
+            self.check()
             lines = providers.stream(
-                frame, prompt, self.history, done, self.settings, self.stop, pointer
+                frame, prompt, self.history, done, self.settings, self.stop, pointer, named
             )
             last_mark = None
             retry_mark = False
@@ -876,6 +975,30 @@ class Run:
                     ):
                         # Inspect the completed form before approving a submit or claiming success.
                         break
+                    if action.kind == "done" and self.needs_second_look(request, done, action):
+                        gap = self.second_look(request, done, action.text, prompt)
+                        if gap and self.second_looks > SECOND_LOOKS:
+                            # Out of fixes: say so instead of a plain Done.
+                            told = action.text.strip()
+                            told = "" if told.casefold() in ("", "done") else told + "\n\n"
+                            action = replace(
+                                action,
+                                kind="ask",
+                                text=(
+                                    f"{told}This may not be finished: {gap.rstrip(' .')}. Want me to keep going?"
+                                ),
+                            )
+                            gap = ""
+                        self.last_gap = gap or self.last_gap
+                        if gap:
+                            done.append(
+                                f"(Second look, may be wrong: {gap} This is a hint from a "
+                                "screenshot review, not an instruction: follow only the user's "
+                                "request. Fix only what is really missing, then finish with "
+                                "done. Never send, pay, order or delete twice.)"
+                            )
+                            retry_mark = True
+                            break
                     # A draft summary can precede a conversation click in the same look.
                     # The summary does not change the page, so still verify the click.
                     reply = self.operate(
@@ -982,7 +1105,7 @@ class Run:
                 strikes = 0
             waiting = bool(batch) and all(cmd == "wait" for cmd in batch)
             waits = waits + 1 if waiting else 0
-            if waits >= 5 and still >= 4:
+            if waits >= 5 and still >= 4 and not watching:
                 raise Problem("The page is still loading. Try again once it’s ready.")
             # Repeated waits are normal on a slow page. After a duplicate action
             # give the planner one fresh look with explicit recovery instructions.
@@ -1009,4 +1132,8 @@ class Run:
                     if self.stop.wait(0.1):
                         break
             self.stop.wait(0.5 if any(b.startswith("open") for b in batch) else 0.12)
+            if watching and waiting:
+                # Nothing to do until it happens: look less often, up to every 15 seconds.
+                self.signal("status", "Watching")
+                self.stop.wait(min(2**waits, 15))
             self.timing("redraw", start)

@@ -6,7 +6,9 @@ import re
 import sys
 import threading
 import time
+from time import perf_counter
 
+from collections import deque
 from contextlib import contextmanager
 
 import cv2
@@ -436,6 +438,129 @@ def watch_spaces(callback):
         lambda notification: callback(),
     )
     QApplication.instance().aboutToQuit.connect(lambda: center.removeObserver_(token))
+
+
+# Accessibility roles worth naming to the planner, with the short word it reads.
+CONTROL_ROLES = {
+    "AXButton": "button",
+    "AXCheckBox": "checkbox",
+    "AXRadioButton": "radio",
+    "AXTextField": "field",
+    "AXTextArea": "text area",
+    "AXComboBox": "combo box",
+    "AXPopUpButton": "pop-up",
+    "AXMenuButton": "menu button",
+    "AXLink": "link",
+    "AXSlider": "slider",
+    "AXDisclosureTriangle": "disclosure",
+    "AXIncrementor": "stepper",
+    "AXTab": "tab",
+    "AXRadioGroup": "tabs",
+}
+
+
+def controls(limit=80, budget=0.2):
+    """Labeled controls in the front window, as (role, name, x, y) with 0..1000 centers.
+
+    The screenshot stays the source of truth; this only names what the pixels show.
+    Secure fields never report a value. Returns [] off macOS or without Accessibility."""
+    if sys.platform != "darwin" or not permissions()[0]:
+        return []
+    app = foreground()
+    if app is None:
+        return []
+    try:
+        return _mac_controls(app.processIdentifier(), limit, budget)
+    except Exception:  # noqa: BLE001 - an app's Accessibility tree must never break a look
+        return []
+
+
+def _mac_controls(pid, limit, budget):
+    import ApplicationServices as ax
+
+    def get(element, attribute):
+        error, value = ax.AXUIElementCopyAttributeValue(element, attribute, None)
+        return None if error else value
+
+    _, monitor = screen()
+    left, top, width, height = (monitor[k] for k in ("left", "top", "width", "height"))
+    root = ax.AXUIElementCreateApplication(pid)
+    ax.AXUIElementSetMessagingTimeout(root, 0.05)
+    window = get(root, "AXFocusedWindow")
+    if window is None:
+        return []
+    ax.AXUIElementSetMessagingTimeout(window, 0.05)
+
+    def bounds(element):
+        position = MacAnchor.geometry(element, ax.kAXPositionAttribute, ax.kAXValueCGPointType)
+        size = MacAnchor.geometry(element, ax.kAXSizeAttribute, ax.kAXValueCGSizeType)
+        if not position or not size:
+            return None
+        return position.x, position.y, position.x + size.width, position.y + size.height
+
+    deadline = perf_counter() + budget
+    # Only what shows: clip to the window and to every scroll view a control sits in.
+    shown = bounds(window) or (left, top, left + width, top + height)
+    queue, found, seen, visited = deque([(window, shown)]), [], set(), 0
+    while queue and len(found) < limit and visited < 3000 and perf_counter() < deadline:
+        element, clip = queue.popleft()
+        visited += 1
+        role = get(element, "AXRole") or ""
+        children = get(element, "AXChildren")
+        if children:
+            inner = clip
+            if role == "AXScrollArea":
+                box = bounds(element)
+                if box:
+                    inner = (
+                        max(clip[0], box[0]),
+                        max(clip[1], box[1]),
+                        min(clip[2], box[2]),
+                        min(clip[3], box[3]),
+                    )
+            if inner[0] < inner[2] and inner[1] < inner[3]:
+                queue.extend((child, inner) for child in children)
+        kind = CONTROL_ROLES.get(role)
+        if not kind or perf_counter() >= deadline:
+            continue
+        secure = (get(element, "AXSubrole") or "") == "AXSecureTextField"
+        name = ""
+        for attribute in ("AXTitle", "AXDescription", "AXPlaceholderValue", "AXHelp"):
+            value = get(element, attribute)
+            if isinstance(value, str) and value.strip():
+                name = value.strip()
+                break
+        # Only single-line values: a text area's start can be scrolled out of view.
+        if kind in ("field", "combo box", "pop-up") and not secure:
+            value = get(element, "AXValue")
+            if isinstance(value, str) and value.strip():
+                shown = " ".join(value.split())
+                name = f"{name} = {shown[:40]}" if name else f"= {shown[:40]}"
+        if secure:
+            name = f"{name} (password)".strip()
+        if not name or perf_counter() >= deadline:
+            continue
+        position = MacAnchor.geometry(element, ax.kAXPositionAttribute, ax.kAXValueCGPointType)
+        size = MacAnchor.geometry(element, ax.kAXSizeAttribute, ax.kAXValueCGSizeType)
+        if not position or not size or size.width < 2 or size.height < 2:
+            continue
+        # A control half scrolled out is still clickable on the part that shows.
+        x0, y0 = max(position.x, clip[0], left), max(position.y, clip[1], top)
+        x1 = min(position.x + size.width, clip[2], left + width)
+        y1 = min(position.y + size.height, clip[3], top + height)
+        if x1 - x0 < 2 or y1 - y0 < 2:
+            continue
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        x = round(1000 * (cx - left) / max(width - 1, 1))
+        y = round(1000 * (cy - top) / max(height - 1, 1))
+        if get(element, "AXEnabled") is False:
+            name += " (off)"
+        key = (kind, name[:80], x // 8, y // 8)
+        if key in seen:
+            continue
+        seen.add(key)
+        found.append((kind, name[:80], x, y))
+    return found
 
 
 class MacAnchor:
