@@ -788,8 +788,12 @@ class Run:
                     return self.operate(action, frame) or action.describe()
             batch, invalid = [], None
             first = monotonic()
+            start = monotonic()
+            named = desktop.controls()
+            self.timing("controls", start)
+            self.check()
             lines = providers.stream(
-                frame, prompt, self.history, done, self.settings, self.stop, pointer
+                frame, prompt, self.history, done, self.settings, self.stop, pointer, named
             )
             last_mark = None
             retry_mark = False
