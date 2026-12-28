@@ -1234,6 +1234,16 @@ def test_chat_stream_is_plain_text_and_needs_no_desktop(focus, monkeypatch):
         assert controller.bar.text.text() == result
 
 
+def test_a_stopped_watch_is_kept_for_keep_going(focus):
+    controller = focus.controller
+    controller.start("Tell me when it says Ready")
+    focus.timers.pop(0)()
+    controller.task.watching = True
+    controller.cancel()
+    assert controller.session[-1].request == "Tell me when it says Ready"
+    assert controller.session[-1].reply == "User changed direction"
+
+
 @pytest.mark.parametrize("ready", [True, False])
 def test_explicit_chat_leaves_live_before_sending(focus, ready):
     controller = focus.controller

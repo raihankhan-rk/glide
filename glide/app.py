@@ -377,6 +377,10 @@ class Controller(QObject):
         self.overlay.hide()
         if self.task:
             self.task.stop.set()
+            if not replacing and getattr(self.task, "watching", False):
+                # Recorded so "keep going" can pick a stopped watch back up.
+                stopped = Turn(self.task.prompt, INTERRUPTED, seen_by(self.task.settings))
+                self.session = (self.session + [stopped])[-30:]
             if self.task.job:
                 self.task.job.settle("Stopped by the user or by a newer request.", True)
             self.task = None
