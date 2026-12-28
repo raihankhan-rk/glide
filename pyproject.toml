@@ -1,6 +1,6 @@
 [project]
 name = "glide"
-version = "0.10.0"
+version = "0.11.0"
 description = "A fast desktop assistant you steer by voice or text, with hosted or local vision models"
 requires-python = ">=3.12,<3.13"
 license = "MIT"
@@ -45,7 +45,7 @@ packages = ["glide"]
 line-length = 100
 
 [tool.glide.mac]
-build = 6
+build = 7
 bundle-id = "app.glide.desktop"
 minimum-system = "14.0"
 releases = "https://github.com/raihankhan-rk/glide/releases"
