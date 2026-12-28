@@ -790,6 +790,14 @@ class Desktop:
                 self.keyboard.release(key)
 
     def act(self, action, speed, stop):
+        if action.kind == "script":
+            # Moving the pointer stops a script, as it stops every other step.
+            start = self.mouse.position
+            moved = threading.Event()
+            ran = applescript(action.text, stop=_Either(stop, moved, self.mouse, start))
+            if moved.is_set():
+                raise Problem("You moved the pointer, so I stopped.")
+            return ran
         if stop.is_set():
             return
         if action.kind == "open":
@@ -881,3 +889,76 @@ def shortcuts(summon, cancel, takeover, talk):
     listener = Listener(on_press=press, on_release=release)
     listener.start()
     return listener
+
+
+SCRIPT_SECONDS = 60
+SCRIPT_OUTPUT = 1500
+
+
+# macOS shows its Automation and password prompts from these.
+CONSENT = (
+    "com.apple.UserNotificationCenter",
+    "com.apple.SecurityAgent",
+    "com.apple.accessibility.universalAccessAuthWarn",
+)
+
+
+def consent_showing():
+    app = foreground() if sys.platform == "darwin" else None
+    return bool(app) and app.bundleIdentifier() in CONSENT
+
+
+class _Either:
+    """A stop flag that is also set when the pointer moves away from where it was."""
+
+    def __init__(self, stop, moved, mouse, start):
+        self.stop, self.moved, self.mouse, self.start = stop, moved, mouse, start
+
+    def is_set(self):
+        here = self.mouse.position
+        if not self.moved.is_set() and math.dist(here, self.start) > 36:
+            if consent_showing():
+                # The user is answering the macOS prompt the script is waiting on.
+                self.start = here
+            else:
+                self.moved.set()
+        return self.stop.is_set() or self.moved.is_set()
+
+
+def applescript(source, timeout=SCRIPT_SECONDS, stop=None):
+    """Run an approved AppleScript. Returns (ok, what it printed or the error), trimmed.
+
+    Stop ends the script at once, so nothing keeps changing apps after the task stops."""
+    if sys.platform != "darwin":
+        return False, "AppleScript runs only on macOS."
+    import subprocess
+
+    try:
+        # The script goes through stdin, never the command line.
+        process = subprocess.Popen(
+            ["/usr/bin/osascript", "-"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+    except OSError as exc:
+        return False, f"The script could not start: {exc.strerror or exc}."
+    deadline, given = time.monotonic() + timeout, source.encode()
+    while True:
+        try:
+            out, err = process.communicate(given, timeout=0.1)
+            break
+        except subprocess.TimeoutExpired:
+            given = None
+            stopped = stop is not None and stop.is_set()
+            if stopped or time.monotonic() >= deadline:
+                process.kill()
+                process.communicate()
+                if stopped:
+                    return False, "Stopped before the script finished."
+                return False, f"The script was still running after {timeout} s and was stopped."
+    ok = process.returncode == 0
+    text = (out if ok else err).decode(errors="replace").strip()
+    text = text or ("(no output)" if ok else "failed")
+    text = text if ok else "Error: " + text
+    return ok, text if len(text) <= SCRIPT_OUTPUT else text[:SCRIPT_OUTPUT] + " …(cut)"

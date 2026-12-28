@@ -39,6 +39,8 @@ from .art import (
 from .call import Call, tunnel_ready
 from .conversation import (
     CHAT_PREFIX,
+    DESKTOP,
+    QUESTION,
     Turn,
     acknowledgement,
     history_for,
@@ -556,8 +558,14 @@ class Controller(QObject):
             try:
                 self.device = desktop.Desktop()
             except Exception:
-                self.bar.say("Could not reach the mouse and keyboard. Check OS permissions.", True)
-                return
+                words = prompt.strip().casefold()
+                if routine or script or not QUESTION.match(words) or DESKTOP.search(words):
+                    self.bar.say(
+                        "Could not reach the mouse and keyboard. Check OS permissions.", True
+                    )
+                    return
+                # A question can still get an answer without the screen.
+                chat = True
         # Collapse the editor before the first screen observation.
         self.bar.collapse_for_task()
         self.present_bar()
@@ -693,6 +701,11 @@ class Controller(QObject):
         self.follow_ups.clear()
         self.step += 1
         message = event.message + ("?" if event.kind == "approve" else "")
+        if event.kind == "approve" and event.action.kind == "script":
+            # Show the whole script, so Allow means allowing what it actually does.
+            message = "Run this AppleScript?\n" + event.action.text.strip()
+            if getattr(self.task, "job", None):
+                message += "\nIts output goes back to the agent that sent this request."
         if event.kind == "approve":
             message += "\n" + consequence(event.action)
         event.voice_code = ""

@@ -55,7 +55,11 @@ SCREEN = re.compile(
     r"\b(?:screen|visible|here|this|these|hovering|cursor|pointer|selected|selection|"
     r"page|window|clipboard|dashboard|inbox|button|menu|shortcut|key|hotkey|dropdown|"
     r"form|tab|document|spreadsheet|website|widget|icon|checkbox|dialog|screenshot|"
-    r"on my|my (?:mac|computer|desktop|files?|email|browser)|in (?:gmail|safari|dia|chrome))\b"
+    r"on my|my (?:mac|computer|desktop|files?|emails?|browser|notes|reminders|calendars?|"
+    r"contacts|photos|messages|downloads|inbox|(?:upcoming )?(?:events|meetings))|(?:how many|any) unread(?: (?:do|have|are)|(?=[?.!]*$))|"
+    r"unread (?:e?mails?|messages|texts|chats|dms|notifications)|"
+    r"in (?:gmail|safari|dia|chrome|notes|reminders|calendar|finder|contacts)|in mail(?=[?.!]*$)|"
+    r"the (?:notes|reminders|calendar|finder|mail|messages|contacts|photos|music) app)\b"
 )
 DESKTOP = re.compile(
     r"\b(?:click|tap|press|type|paste|copy|open|launch|visit|navigate|go to|bring up|"
