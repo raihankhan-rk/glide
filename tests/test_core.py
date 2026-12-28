@@ -3322,6 +3322,76 @@ def test_whac_a_mole_counts_as_a_game():
     assert not CHASE_TASK.search("click each mole on the lab results page")
 
 
+def test_spoken_replies_read_plainly_and_hush():
+    import sys
+
+    from glide.speech import Mouth, plain
+
+    assert plain("**Paris** is in [France](https://x.org). See https://a.b/c") == (
+        "Paris is in France. See a link"
+    )
+    long = plain("Word " * 50 + ". " + "More words here. " * 60)
+    assert long.endswith("The rest is on screen.") and len(long) < 700
+    mouth = Mouth((sys.executable, "-c", "import sys, time; sys.stdin.read(); time.sleep(5)"))
+    assert mouth.speak("Hello there")
+    assert mouth.speaking() and mouth.busy()
+    assert mouth.echo("hello there") and not mouth.echo("milo open safari")
+    mouth.hush()
+    assert not mouth.speaking() and mouth.busy()
+    assert not mouth.speak("**  **")
+
+
+def test_milo_speaks_answers_and_ignores_its_own_voice(focus):
+    class Mouth:
+        def __init__(self):
+            self.said, self.on = [], False
+
+        def speak(self, text):
+            self.said.append(text)
+            self.on = True
+
+        def busy(self):
+            return self.on
+
+        def echo(self, heard):
+            return heard.casefold().startswith("milo is") or "stop" in heard.casefold()
+
+        def hush(self):
+            self.on = False
+
+    c = focus.controller
+    c.mouth = mouth = Mouth()
+    c.settings.wake = True
+    c.mic = Event()
+
+    def speak(words):
+        c.speech(c.mic, c.voice_turn, words, True)
+
+    speak("hey milo what is the capital of France")
+    c.finish(c.task, "The capital of France is Paris.", False)
+    assert mouth.said == ["The capital of France is Paris."] and mouth.on
+    speak("the capital of France is Paris")
+    assert not c.task and mouth.on
+    speak("Milo, stop")
+    assert not mouth.on and not c.task
+    mouth.on = True
+    speak("Milo is your assistant")
+    assert mouth.on and not c.task
+    speak("Milo open a new tab")
+    assert not mouth.on and c.task.prompt == "open a new tab"
+    c.finish(c.task, "Opened a new tab", False)
+    assert len(mouth.said) == 1
+    speak("Milo what is 3 plus 3")
+    c.finish(c.task, "3 plus 3 is 6.", False)
+    assert mouth.on and c.listening
+    speak("stop")
+    assert not mouth.on and not c.listening
+    c.settings.speak = False
+    speak("Milo what is 2 plus 2")
+    c.finish(c.task, "2 plus 2 is 4.", False)
+    assert len(mouth.said) == 2
+
+
 def first(text):
     return json.JSONDecoder().raw_decode(text[text.index("{") :])[0]
 
