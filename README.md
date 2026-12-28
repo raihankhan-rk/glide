@@ -165,7 +165,7 @@ Unlock a Secret Service keyring to save keys, or set the corresponding environme
 <p align="center"><img src="docs/assets/home.png" width="600" alt="Glide Home listening, with every health check passing"></p>
 
 [docs/benchmarks.md](docs/benchmarks.md) compares each release on the same Mac tasks: launch speed, Calculator, browsing, approvals, long tasks, interruption and a Shotcut edit.
-In v0.10.0, every task passed except the Shotcut edit. Milo still reports it done before all three clips are on the timeline.
+In v0.11.0, the new AppleScript, watch and spoken-reply rows passed. The Shotcut edit still fails, but Milo now says when it may not be finished in 2 of 3 runs.
 The harness in [bench/macos](bench/macos) reruns them, and each release adds a column.
 
 ## Contribute
